@@ -12,6 +12,6 @@ trait BelongsToSite
 {
     public static function bootBelongsToSite(): void
     {
-        static::addGlobalScope(new SiteScope());
+        static::addGlobalScope(new SiteScope);
     }
 }

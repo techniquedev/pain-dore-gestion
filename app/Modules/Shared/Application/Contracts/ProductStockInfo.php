@@ -14,6 +14,5 @@ final class ProductStockInfo
         public readonly bool $allowNegativeStock,
         public readonly string $alertThreshold,
         public readonly string $stockUnitCode,
-    ) {
-    }
+    ) {}
 }

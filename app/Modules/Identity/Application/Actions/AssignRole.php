@@ -25,8 +25,7 @@ final class AssignRole
         private readonly Outbox $outbox,
         private readonly CurrentSite $currentSite,
         private readonly PermissionResolver $resolver,
-    ) {
-    }
+    ) {}
 
     public function handle(string $actorId, string $userId, string $siteId, string $roleCode): string
     {

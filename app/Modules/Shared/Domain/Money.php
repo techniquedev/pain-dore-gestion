@@ -12,9 +12,7 @@ use JsonSerializable;
  */
 final class Money implements JsonSerializable
 {
-    private function __construct(public readonly int $amount)
-    {
-    }
+    private function __construct(public readonly int $amount) {}
 
     public static function fcfa(int $amount): self
     {

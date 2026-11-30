@@ -13,25 +13,39 @@ final class Permissions
 {
     // Identity
     public const USER_VIEW = 'identity.user.view';
+
     public const USER_MANAGE = 'identity.user.manage';
+
     public const ROLE_ASSIGN = 'identity.role.assign';
+
     public const SITE_MANAGE = 'identity.site.manage';
 
     // Catalog
     public const PRODUCT_VIEW = 'catalog.product.view';
+
     public const PRODUCT_CREATE = 'catalog.product.create';
+
     public const PRODUCT_UPDATE = 'catalog.product.update';
+
     public const PRICE_UPDATE = 'catalog.price.update';
+
     public const RECIPE_VIEW = 'catalog.recipe.view';
+
     public const RECIPE_MANAGE = 'catalog.recipe.manage';
 
     // Inventory
     public const STOCK_VIEW = 'inventory.level.view';
+
     public const MOVEMENT_IN = 'inventory.movement.in';
+
     public const MOVEMENT_OUT = 'inventory.movement.out';
+
     public const MOVEMENT_ADJUST = 'inventory.movement.adjust';
+
     public const COUNT_MANAGE = 'inventory.count.manage';
+
     public const TRANSFER_MANAGE = 'inventory.transfer.manage';
+
     public const STOCK_VIEW_ALL_SITES = 'inventory.level.view_all_sites';
 
     // Sync

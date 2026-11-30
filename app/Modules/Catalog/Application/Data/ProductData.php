@@ -17,8 +17,7 @@ final class ProductData
         public readonly string $alertThreshold = '0',
         public readonly bool $allowNegativeStock = false,
         public readonly ?Money $price = null,       // prix enseigne, produits finis
-    ) {
-    }
+    ) {}
 
     /** @param array<string, mixed> $input données validées par la FormRequest */
     public static function fromArray(array $input): self

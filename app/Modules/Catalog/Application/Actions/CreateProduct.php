@@ -25,8 +25,7 @@ final class CreateProduct
     public function __construct(
         private readonly Authorizer $authorizer,
         private readonly Outbox $outbox,
-    ) {
-    }
+    ) {}
 
     public function handle(string $actorId, ProductData $data): Product
     {

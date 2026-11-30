@@ -14,9 +14,7 @@ use Illuminate\Auth\Access\AuthorizationException;
  */
 final class Authorizer
 {
-    public function __construct(private readonly PermissionResolver $resolver)
-    {
-    }
+    public function __construct(private readonly PermissionResolver $resolver) {}
 
     /** @throws AuthorizationException */
     public function ensure(string $userId, string $permission, ?string $siteId = null): void

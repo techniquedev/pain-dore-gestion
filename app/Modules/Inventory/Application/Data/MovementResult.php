@@ -15,6 +15,5 @@ final class MovementResult
         public readonly array $movementIds,
         public readonly array $balances,
         public readonly array $belowThreshold,
-    ) {
-    }
+    ) {}
 }

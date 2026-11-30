@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     /*
     | Rôle de l'instance : "central" (PlanetHoster) ou "site" (boulangerie).

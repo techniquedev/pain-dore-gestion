@@ -37,8 +37,7 @@ final class RecordStockMovement
         private readonly Outbox $outbox,
         private readonly ProductLookup $products,
         private readonly CurrentSite $currentSite,
-    ) {
-    }
+    ) {}
 
     /**
      * @param  list<MovementLine>  $lines

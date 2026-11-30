@@ -16,8 +16,7 @@ final class Quantity implements JsonSerializable
     private function __construct(
         public readonly int $milli,
         public readonly string $unit,
-    ) {
-    }
+    ) {}
 
     /** Accepte "12", "12.5", "-0.250", "12,5". */
     public static function of(string|int $value, string $unit): self

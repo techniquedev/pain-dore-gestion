@@ -18,7 +18,7 @@ final class Fixtures
     /** @return array{site: string, warehouse: string, unit: string, product: string, admin: string, cashier: string} */
     public static function bakery(bool $allowNegative = false, string $threshold = '0'): array
     {
-        (new IdentitySeeder())->run();
+        (new IdentitySeeder)->run();
         $now = now('UTC');
 
         $ids = [

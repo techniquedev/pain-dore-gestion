@@ -19,6 +19,5 @@ final class MovementLine
         public readonly MovementType $type,
         public readonly string $quantity,
         public readonly ?string $reason = null,
-    ) {
-    }
+    ) {}
 }

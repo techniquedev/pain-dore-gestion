@@ -69,7 +69,8 @@ it('est atomique : une erreur après l’écriture du mouvement ne laisse rien',
     $f = Fixtures::bakery();
     inventoryMove($f, MovementType::In, '10');
 
-    app()->instance(Outbox::class, new class implements Outbox {
+    app()->instance(Outbox::class, new class implements Outbox
+    {
         public function record(string $type, string $entity, string $entityId, int $version, array $payload, ?string $siteId): string
         {
             throw new RuntimeException('panne simulée');

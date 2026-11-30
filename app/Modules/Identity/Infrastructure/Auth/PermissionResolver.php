@@ -18,9 +18,7 @@ final class PermissionResolver
     /** @var array<string, array<string, true>> */
     private array $cache = [];
 
-    public function __construct(private readonly CurrentSite $site)
-    {
-    }
+    public function __construct(private readonly CurrentSite $site) {}
 
     public function has(string $userId, string $permission, ?string $siteId = null): bool
     {

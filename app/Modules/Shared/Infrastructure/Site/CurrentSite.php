@@ -14,8 +14,7 @@ final class CurrentSite
     public function __construct(
         private readonly string $role,
         private ?string $siteId,
-    ) {
-    }
+    ) {}
 
     public function role(): string
     {
