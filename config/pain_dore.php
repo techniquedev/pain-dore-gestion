@@ -1,0 +1,28 @@
+<?php
+
+return [
+    /*
+    | Rôle de l'instance : "central" (PlanetHoster) ou "site" (boulangerie).
+    | Une seule base de code, deux modes.
+    */
+    'role' => env('APP_ROLE', 'site'),
+
+    /* Identifiant UUIDv7 du site, écrit par `php artisan site:register`. */
+    'site_id' => env('PAIN_DORE_SITE_ID'),
+
+    'timezone_display' => 'Africa/Porto-Novo',
+
+    'sync' => [
+        'central_url' => env('PAIN_DORE_CENTRAL_URL'),
+        'site_token' => env('PAIN_DORE_SITE_TOKEN'),
+        'push_interval_seconds' => 30,
+        'batch_size' => 500,
+        'max_backoff_seconds' => 300,
+        'schema_version' => 1,
+    ],
+
+    'security' => [
+        'session_lifetime_minutes' => 480,
+        'max_failed_logins' => 5,
+    ],
+];

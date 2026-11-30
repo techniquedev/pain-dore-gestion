@@ -1,0 +1,60 @@
+# Le Pain Doré : socle technique v1
+
+Ce dossier contient le code du socle, conforme au document « Architecture technique v1 ».
+Il ne contient pas Laravel lui-même : `setup.sh` crée le projet Laravel 12 (kit officiel React :
+Inertia + React + TypeScript + Tailwind), installe les paquets, puis applique ce code par-dessus.
+
+## Installation (10 minutes)
+
+Prérequis : PHP 8.3+, Composer 2, Node 22, Git, MariaDB 10.6+. Sous Windows, utiliser Git Bash.
+
+```bash
+bash setup.sh ../pain-dore-app
+cd ../pain-dore-app
+# créer les bases pain_dore et pain_dore_test, renseigner DB_* dans .env
+php artisan migrate
+php artisan db:seed --class="App\Modules\Identity\Database\Seeders\IdentitySeeder"
+vendor/bin/pest
+vendor/bin/phpstan analyse && vendor/bin/pint --test
+```
+
+## Ce qui est en place
+
+| Partie | Contenu |
+|---|---|
+| **Shared** | `Id` (UUIDv7, BINARY(16)), `Money` (F CFA entiers), `Quantity` (millièmes, jamais de float), `Transaction` (3 tentatives en cas d'interblocage), cast `BinaryUuid`, `UuidBuilder` (conversion automatique texte ↔ binaire dans les requêtes Eloquent), `SiteScope` (filtre `site_id` implicite), macros de migration `uuidPrimary()`, `uuidRef()` et `commonColumns()`, contrats `Outbox` et `ProductLookup` |
+| **Identity** | Tables `sites`, `users`, `roles`, `permissions`, `role_permission`, `user_site_roles`, `audit_logs` ; catalogue des permissions et matrice des 5 rôles (`Permissions.php`, à valider le 03/12) ; `Gate::before` (chaque permission est une *ability* : `$this->authorize('inventory.movement.in')`) ; `Authorizer` pour revérifier dans les Actions ; Action `AssignRole` (central uniquement) ; seeder idempotent |
+| **Catalog** | Tables `units`, `product_categories`, `products`, `product_prices`, `recipes`, `recipe_lines` avec contraintes CHECK ; Action `CreateProduct` (produit + prix + audit + outbox dans une transaction) ; `DatabaseProductLookup` |
+| **Inventory** | Tables `warehouses`, `stock_movements` (journal en ajout seul), `stock_levels` (CHECK : jamais négatif sauf autorisation), `stock_counts`, `stock_count_lines`, `stock_transfers` ; Action `RecordStockMovement` (verrou `FOR UPDATE` ordonné, invariants, alerte de seuil) ; commande `inventory:verify` planifiée chaque nuit à 02:30 sur les sites |
+| **Sync** | Tables `sync_outbox`, `sync_inbox`, `sync_changes` (journal `server_seq` du central), `sync_cursors`, `sync_conflicts` ; `DatabaseOutbox` (refuse d'écrire hors transaction) |
+| **Tests** | Tests d'architecture (dépendances entre modules, `DB::` cantonné, domaine sans Laravel) ; `RecordStockMovement` : cas nominal, refus de droit, invariant, atomicité, seuil ; **concurrence** : 25 sorties simultanées dans 25 processus pour un stock de 20 (20 réussissent, 5 sont refusées, niveau final 0) |
+| **Qualité** | PHPStan niveau 8 (Larastan), Pint (strict_types), GitHub Actions avec un service MariaDB (style, analyse, migrations aller-retour, tests, build front) |
+
+## Comment écrire une nouvelle fonctionnalité
+
+1. **Migration** dans `app/Modules/<Module>/Database/migrations`, avec `$table->uuidPrimary()` et `$table->commonColumns(...)`.
+2. **Modèle** dans `Infrastructure/Models` : il étend `BaseModel`, déclare ses `$uuidColumns` et utilise `BelongsToSite` si la table est multisite. Il ne contient que des relations, des casts et des scopes.
+3. **Action** dans `Application/Actions`, sur le modèle de `RecordStockMovement` :
+   valider l'entrée → `Authorizer::ensure()` → `Transaction::run()` { écritures + `Outbox::record()` }.
+   Les mails, PDF et appels réseau passent par `Transaction::afterCommit()`.
+4. **Contrôleur** mince dans `Http/`, et routes dans `Http/routes.php` (chargées automatiquement) :
+   `FormRequest` → `$this->authorize('perm')` → Action → réponse Inertia ou JSON.
+5. **Permission** ajoutée dans `Identity/Domain/Permissions.php`, puis relancer le seeder.
+6. **Test Pest** dans `app/Modules/<Module>/Tests` : cas nominal, refus de droit, invariant violé.
+7. **Module transverse** (Production, Caisse…) : si un module a besoin des données d'un autre, ajouter un contrat dans `Shared/Application/Contracts`, implémenté par le module propriétaire. Pas d'accès direct à ses tables.
+
+## Choix pris en écrivant le socle (écarts avec le document ou précisions)
+
+- **`ProductLookup` dans Shared** : Inventory a besoin des infos produit (seuil, négatif autorisé). Le document interdit de lire les tables d'un autre module et ne fait dépendre Inventory que d'Identity et de Shared. Le contrat vit donc dans Shared et Catalog l'implémente. Même principe pour `Outbox`, implémenté par Sync.
+- **Tables du framework** (`sessions.user_id`, `personal_access_tokens.tokenable_id`) en CHAR(36) et non BINARY(16), car Laravel et Sanctum y écrivent l'identifiant en texte. Les tables métier restent en BINARY(16).
+- **Lignes `stock_levels` créées à zéro avant la transaction** : dans la transaction, on ne verrouille ainsi que des lignes existantes. Cela évite les interblocages sur verrou d'intervalle quand plusieurs caisses vendent un produit neuf au même moment.
+- **Table `sync_changes` ajoutée** : c'est le journal `server_seq` du central, décrit dans la section synchro du document mais absent de la liste des tables.
+- **Pas de table de lignes de transfert** : les lignes d'un transfert sont les mouvements `transfer_out` du site A (`reference_id` = transfert), recopiés en `transfer_in` à la réception chez B.
+
+## Reste à faire, dans l'ordre du découpage
+
+1. **Sync** : commande `sync:push` (lots de 500 signés HMAC-SHA256, délai d'attente doublé jusqu'à 5 minutes), endpoint central d'inbox idempotente, `sync:pull` par curseur, règle de version sur les référentiels, écran « Conflits », indicateur de dernière synchro.
+2. **Inventory** : Actions d'inventaire physique (validation → mouvements `count`), d'envoi et de réception de transfert.
+3. **Identity** : écrans de connexion (verrouillage après 5 échecs, session de 8 h), gestion des comptes, `site:register`.
+4. **Écrans React** des modules Catalog et Inventory, et stockage hors ligne de la PWA (lecture seule).
+5. **Installeur** du serveur de site (PowerShell) et **déploiement de recette** sur PlanetHoster (cron `schedule:run` chaque minute). Avant S3, vérifier l'intervalle minimal du cron, l'accès SSH et la version de MariaDB.

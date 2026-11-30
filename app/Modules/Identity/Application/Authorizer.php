@@ -1,0 +1,28 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Identity\Application;
+
+use App\Modules\Identity\Infrastructure\Auth\PermissionResolver;
+use Illuminate\Auth\Access\AuthorizationException;
+
+/**
+ * Revérification des droits dans les Actions (le contrôleur a déjà fait
+ * authorize(), l'écran a masqué ; l'Action vérifie une dernière fois).
+ * Interface publique du module Identity pour les autres modules.
+ */
+final class Authorizer
+{
+    public function __construct(private readonly PermissionResolver $resolver)
+    {
+    }
+
+    /** @throws AuthorizationException */
+    public function ensure(string $userId, string $permission, ?string $siteId = null): void
+    {
+        if (! $this->resolver->has($userId, $permission, $siteId)) {
+            throw new AuthorizationException("Permission refusée : {$permission}");
+        }
+    }
+}
