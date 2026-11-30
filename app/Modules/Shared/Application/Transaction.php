@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Shared\Application;
 
+use Closure;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -18,16 +19,16 @@ final class Transaction
     /**
      * @template T
      *
-     * @param  callable(): T  $callback
+     * @param  Closure(): T  $callback
      * @return T
      */
-    public static function run(callable $callback): mixed
+    public static function run(Closure $callback): mixed
     {
         return DB::transaction($callback, self::ATTEMPTS);
     }
 
     /** Exécute après validation (mail, PDF, appel réseau). Jamais dans la transaction. */
-    public static function afterCommit(callable $callback): void
+    public static function afterCommit(Closure $callback): void
     {
         DB::afterCommit($callback);
     }

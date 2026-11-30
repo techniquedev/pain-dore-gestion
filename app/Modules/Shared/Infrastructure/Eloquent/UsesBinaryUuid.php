@@ -11,6 +11,9 @@ use App\Modules\Shared\Infrastructure\Casts\BinaryUuid;
  * Clé primaire UUIDv7 en BINARY(16), générée par l'application.
  * Les colonnes *_id déclarées dans $uuidColumns sont castées aussi.
  *
+ * La classe qui utilise ce trait déclare protected array $uuidColumns (list<string>)
+ * et protected static string $builder = UuidBuilder::class (conversion dans les where).
+ *
  * @property string $id
  */
 trait UsesBinaryUuid
@@ -19,7 +22,7 @@ trait UsesBinaryUuid
     {
         $this->usesUniqueIds = true;
         $this->mergeCasts(array_fill_keys(
-            array_merge([$this->getKeyName()], $this->uuidColumns ?? []),
+            array_merge([$this->getKeyName()], $this->uuidColumns),
             BinaryUuid::class,
         ));
     }
@@ -49,10 +52,5 @@ trait UsesBinaryUuid
     protected function getKeyForSaveQuery(): mixed
     {
         return Id::toBytes((string) ($this->original[$this->getKeyName()] ?? $this->getAttributes()[$this->getKeyName()]));
-    }
-
-    public function newEloquentBuilder($query): UuidBuilder
-    {
-        return new UuidBuilder($query);
     }
 }

@@ -34,8 +34,15 @@ class UuidBuilder extends Builder
         return parent::where(...func_get_args());
     }
 
-    /** @param  mixed  $values */
-    public function whereIn($column, $values, $boolean = 'and', $not = false)
+    /**
+     * whereIn n'existe pas sur le Builder Eloquent (il passe par __call) :
+     * on l'intercepte pour convertir les UUID texte des colonnes binaires.
+     *
+     * @param  string|\Illuminate\Contracts\Database\Query\Expression  $column
+     * @param  mixed  $values
+     * @return $this
+     */
+    public function whereIn($column, $values, string $boolean = 'and', bool $not = false): static
     {
         if (is_string($column) && $this->isUuidColumn($column)) {
             $values = $this->convertMany($values);
@@ -45,8 +52,12 @@ class UuidBuilder extends Builder
         return $this;
     }
 
-    /** @param  mixed  $values */
-    public function whereNotIn($column, $values, $boolean = 'and')
+    /**
+     * @param  string|\Illuminate\Contracts\Database\Query\Expression  $column
+     * @param  mixed  $values
+     * @return $this
+     */
+    public function whereNotIn($column, $values, string $boolean = 'and'): static
     {
         return $this->whereIn($column, $values, $boolean, true);
     }

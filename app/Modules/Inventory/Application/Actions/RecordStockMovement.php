@@ -65,10 +65,11 @@ final class RecordStockMovement
             }
             $deltas[$i] = $line->type->sign() === -1 ? $qty->negate() : $qty;
 
-            $infos[$i] = $this->products->stockInfo($line->productId);
-            if ($infos[$i] === null || ! $infos[$i]->isActive) {
+            $info = $this->products->stockInfo($line->productId);
+            if ($info === null || ! $info->isActive) {
                 throw new BusinessRuleViolation('Produit introuvable ou inactif.');
             }
+            $infos[$i] = $info;
             $sites[$i] = $this->warehouseSite($line->warehouseId);
         }
 

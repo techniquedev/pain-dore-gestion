@@ -19,6 +19,9 @@ abstract class BaseModel extends Model
     /** @var list<string> colonnes BINARY(16) autres que la clé primaire */
     protected array $uuidColumns = ['site_id', 'created_by'];
 
+    /** Convertit les UUID texte en binaire dans les where (voir UsesBinaryUuid). */
+    protected static string $builder = UuidBuilder::class;
+
     protected $guarded = [];
 
     protected $dateFormat = 'Y-m-d H:i:s.u';
