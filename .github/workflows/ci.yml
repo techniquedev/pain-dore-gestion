@@ -60,10 +60,11 @@ jobs:
           DB_USERNAME: root
           DB_PASSWORD: root
 
-      - name: Tests (Pest, MariaDB réelle)
-        run: vendor/bin/pest --compact
-
+      # Avant les tests : les pages Inertia rendues par les tests ont besoin du manifest Vite.
       - name: Front-end (types + build)
         run: |
           npm run types --if-present
           npm run build
+
+      - name: Tests (Pest, MariaDB réelle)
+        run: vendor/bin/pest --compact
