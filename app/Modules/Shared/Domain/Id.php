@@ -25,7 +25,11 @@ final class Id
         return is_string($value) && preg_match(self::PATTERN, $value) === 1;
     }
 
-    /** Chaîne UUID -> 16 octets. Les valeurs déjà binaires sont rendues telles quelles. */
+    /**
+     * Chaîne UUID -> 16 octets. Les valeurs déjà binaires sont rendues telles quelles.
+     *
+     * @return ($value is null ? null : string)
+     */
     public static function toBytes(?string $value): ?string
     {
         if ($value === null) {
@@ -41,7 +45,11 @@ final class Id
         return Uuid::fromString($value)->getBytes();
     }
 
-    /** 16 octets -> chaîne UUID. Les chaînes UUID sont rendues telles quelles. */
+    /**
+     * 16 octets -> chaîne UUID. Les chaînes UUID sont rendues telles quelles.
+     *
+     * @return ($value is null ? null : string)
+     */
     public static function fromBytes(?string $value): ?string
     {
         if ($value === null) {

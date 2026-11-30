@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Identity;
 
 use App\Modules\Identity\Infrastructure\Auth\PermissionResolver;
+use App\Modules\Identity\Infrastructure\Console\CreateAdminCommand;
 use App\Modules\Shared\Infrastructure\ModuleServiceProvider;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Gate;
@@ -24,6 +25,10 @@ final class IdentityServiceProvider extends ModuleServiceProvider
     public function boot(): void
     {
         parent::boot();
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([CreateAdminCommand::class]);
+        }
 
         // Toute permission déclarée est une ability Gate : $this->authorize('inventory.movement.in').
         // Les Policies restent possibles pour des règles liées à un objet précis.

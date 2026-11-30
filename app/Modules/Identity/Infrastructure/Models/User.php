@@ -17,6 +17,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property string $name
  * @property string $email
  * @property bool $is_active
+ * @property string|null $created_by
  */
 class User extends Authenticatable
 {
