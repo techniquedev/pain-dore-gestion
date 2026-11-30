@@ -28,7 +28,7 @@ return new class extends Migration
             $table->decimal('quantity', 14, 3);                  // signé : + entrée, - sortie
             $table->decimal('balance_after', 14, 3);
             $table->string('reference_type', 50)->nullable();    // purchase, production, sale, transfer, count
-            $table->binary('reference_id', 16)->nullable();
+            $table->binary('reference_id', 16, fixed: true)->nullable();
             $table->string('reason')->nullable();
             $table->dateTime('occurred_at', 6);
             $table->commonColumns(siteScoped: true);
@@ -59,7 +59,7 @@ return new class extends Migration
             $table->enum('status', ['open', 'validated', 'cancelled'])->default('open');
             $table->dateTime('started_at', 6);
             $table->dateTime('validated_at', 6)->nullable();
-            $table->binary('validated_by', 16)->nullable();
+            $table->binary('validated_by', 16, fixed: true)->nullable();
             $table->commonColumns(siteScoped: true);
             $table->foreign('warehouse_id')->references('id')->on('warehouses');
         });
@@ -83,11 +83,11 @@ return new class extends Migration
             $table->string('number', 30)->unique();
             $table->uuidRef('from_warehouse_id');
             $table->uuidRef('to_site_id');
-            $table->binary('to_warehouse_id', 16)->nullable();
+            $table->binary('to_warehouse_id', 16, fixed: true)->nullable();
             $table->enum('status', ['sent', 'received', 'cancelled'])->default('sent');
             $table->dateTime('sent_at', 6);
             $table->dateTime('received_at', 6)->nullable();
-            $table->binary('received_by', 16)->nullable();
+            $table->binary('received_by', 16, fixed: true)->nullable();
             $table->commonColumns(siteScoped: true);              // site_id = site expéditeur (autorité)
             $table->foreign('from_warehouse_id')->references('id')->on('warehouses');
             $table->foreign('to_site_id')->references('id')->on('sites');

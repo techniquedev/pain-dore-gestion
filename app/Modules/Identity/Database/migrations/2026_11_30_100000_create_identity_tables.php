@@ -54,11 +54,11 @@ return new class extends Migration
 
         Schema::create('audit_logs', function (Blueprint $table) {
             $table->uuidPrimary();
-            $table->binary('site_id', 16)->nullable()->index();
-            $table->binary('user_id', 16)->nullable();
+            $table->binary('site_id', 16, fixed: true)->nullable()->index();
+            $table->binary('user_id', 16, fixed: true)->nullable();
             $table->string('action', 100);                  // ex. catalog.product.updated
             $table->string('entity', 100);
-            $table->binary('entity_id', 16);
+            $table->binary('entity_id', 16, fixed: true);
             $table->json('before')->nullable();
             $table->json('after')->nullable();
             $table->dateTime('created_at', 6);

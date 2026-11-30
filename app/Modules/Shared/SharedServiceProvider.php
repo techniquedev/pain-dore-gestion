@@ -37,18 +37,18 @@ final class SharedServiceProvider extends ServiceProvider
     {
         Blueprint::macro('uuidPrimary', function (string $column = 'id') {
             /** @var Blueprint $this */
-            $this->binary($column, 16)->primary();
+            $this->binary($column, 16, fixed: true)->primary();
         });
 
         Blueprint::macro('uuidRef', function (string $column) {
             /** @var Blueprint $this */
-            return $this->binary($column, 16);
+            return $this->binary($column, 16, fixed: true);
         });
 
         Blueprint::macro('commonColumns', function (bool $siteScoped = true, bool $softDeletes = false, bool $nullableSite = false) {
             /** @var Blueprint $this */
             if ($siteScoped) {
-                $site = $this->binary('site_id', 16);
+                $site = $this->binary('site_id', 16, fixed: true);
                 if ($nullableSite) {
                     $site->nullable();
                 }
@@ -57,7 +57,7 @@ final class SharedServiceProvider extends ServiceProvider
             $this->unsignedInteger('version')->default(1);
             $this->dateTime('created_at', 6)->nullable();
             $this->dateTime('updated_at', 6)->nullable();
-            $this->binary('created_by', 16)->nullable();
+            $this->binary('created_by', 16, fixed: true)->nullable();
             if ($softDeletes) {
                 $this->dateTime('deleted_at', 6)->nullable();
             }
