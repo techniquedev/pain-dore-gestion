@@ -34,7 +34,7 @@ export const NativeSelect = forwardRef<HTMLSelectElement, SelectHTMLAttributes<H
     <select
         ref={ref}
         className={cn(
-            'border-input text-pd-ink focus-visible:ring-pd-accent h-10 w-full rounded-md border bg-white px-3 text-sm focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50',
+            'border-input text-pd-ink focus-visible:ring-pd-accent touch:h-11 h-10 w-full rounded-md border bg-white px-3 text-sm focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50',
             className,
         )}
         {...props}

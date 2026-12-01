@@ -1,3 +1,4 @@
+import { OnlineOnly } from '@/shared/online-only';
 import { Link, useForm } from '@inertiajs/react';
 import { LoaderCircle } from 'lucide-react';
 import { type FormEventHandler } from 'react';
@@ -79,10 +80,12 @@ export default function Login({ status, canResetPassword }: { status?: string; c
                     Rester connecté sur ce poste
                 </label>
 
-                <button type="submit" className={authButtonClass} disabled={processing}>
-                    {processing && <LoaderCircle className="size-4 animate-spin" />}
-                    Se connecter
-                </button>
+                <OnlineOnly>
+                    <button type="submit" className={authButtonClass} disabled={processing}>
+                        {processing && <LoaderCircle className="size-4 animate-spin" />}
+                        Se connecter
+                    </button>
+                </OnlineOnly>
             </form>
         </AuthLayout>
     );

@@ -31,6 +31,8 @@ export interface SharedData {
     auth: Auth;
     navigation: NavGroup[];
     flash: { success: string | null };
+    /** Présent quand la page vient du cache hors connexion (public/sw-data.js) : date ISO de la réponse. */
+    offline_cached_at?: string;
     errors: Record<string, string>;
     [key: string]: unknown;
 }

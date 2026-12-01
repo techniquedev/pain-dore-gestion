@@ -8,6 +8,7 @@ import { Badge } from '@/shared/badge';
 import { type Column, DataTable } from '@/shared/data-table';
 import { Field } from '@/shared/form';
 import { formatFcfa, formatUnits } from '@/shared/format';
+import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { SegmentedControl } from '@/shared/segmented-control';
 import {
@@ -106,16 +107,18 @@ export default function StocksIndex({ overview, sites, selectedSite, consolidate
                         >
                             {formatUnits(cell.stock, r.stock_unit_short, r.stock_unit_plural)}
                         </span>
-                        <button
-                            type="button"
-                            disabled={!can.minimum}
-                            onClick={() => setEditing({ siteId: s.id, siteCode: s.code, material: r, cell })}
-                            className="text-pd-muted enabled:hover:text-pd-accent-strong block w-full text-right text-xs"
-                            title={can.minimum ? 'Modifier le minimum de ce site' : undefined}
-                        >
-                            min {formatUnits(cell.minimum, r.stock_unit_short, r.stock_unit_plural)}
-                            {cell.overridden && ' (site)'}
-                        </button>
+                        <OnlineOnly>
+                            <button
+                                type="button"
+                                disabled={!can.minimum}
+                                onClick={() => setEditing({ siteId: s.id, siteCode: s.code, material: r, cell })}
+                                className="text-pd-muted enabled:hover:text-pd-accent-strong block w-full text-right text-xs"
+                                title={can.minimum ? 'Modifier le minimum de ce site' : undefined}
+                            >
+                                min {formatUnits(cell.minimum, r.stock_unit_short, r.stock_unit_plural)}
+                                {cell.overridden && ' (site)'}
+                            </button>
+                        </OnlineOnly>
                     </span>
                 );
             },
@@ -129,9 +132,11 @@ export default function StocksIndex({ overview, sites, selectedSite, consolidate
                 subtitle="Magasin central (MAG-MP) et magasins des sites — stocks valorisés au coût de référence"
                 actions={
                     movementForm && (
-                        <Button onClick={() => setMoving(true)}>
-                            <Plus className="size-4" /> Nouveau mouvement
-                        </Button>
+                        <OnlineOnly>
+                            <Button onClick={() => setMoving(true)}>
+                                <Plus className="size-4" /> Nouveau mouvement
+                            </Button>
+                        </OnlineOnly>
                     )
                 }
             />
@@ -216,23 +221,27 @@ function MinimumDialog({
                             Laisser vide pour appliquer le minimum global de la matière. La modification est tracée dans le journal d’audit.
                         </DialogDescription>
                     </DialogHeader>
-                    {formErrors.action && <p className="text-pd-danger text-sm font-medium">{formErrors.action}</p>}
-                    <Field id="min-qty" label={`Minimum (${material.stock_unit_plural})`} error={formErrors.quantity}>
-                        <Input
-                            id="min-qty"
-                            inputMode="decimal"
-                            value={data.quantity}
-                            onChange={(e) => setData('quantity', e.target.value)}
-                            className="w-40"
-                        />
-                    </Field>
+                    <OnlineFieldset>
+                        {formErrors.action && <p className="text-pd-danger text-sm font-medium">{formErrors.action}</p>}
+                        <Field id="min-qty" label={`Minimum (${material.stock_unit_plural})`} error={formErrors.quantity}>
+                            <Input
+                                id="min-qty"
+                                inputMode="decimal"
+                                value={data.quantity}
+                                onChange={(e) => setData('quantity', e.target.value)}
+                                className="w-40"
+                            />
+                        </Field>
+                    </OnlineFieldset>
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" onClick={onClose}>
                             Annuler
                         </Button>
-                        <Button type="submit" disabled={processing}>
-                            Enregistrer
-                        </Button>
+                        <OnlineOnly>
+                            <Button type="submit" disabled={processing}>
+                                Enregistrer
+                            </Button>
+                        </OnlineOnly>
                     </DialogFooter>
                 </form>
             </DialogContent>

@@ -6,6 +6,7 @@ import AppLayout from '@/layouts/app-layout';
 import { Badge } from '@/shared/badge';
 import { Card } from '@/shared/card';
 import { Field, NativeSelect } from '@/shared/form';
+import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { type Option, type SharedData } from '@/types';
 import { router, useForm, usePage } from '@inertiajs/react';
@@ -50,9 +51,11 @@ export default function SitesIndex({
                 subtitle="Chaque site et ses emplacements de stockage. Un site désactivé garde son historique."
                 actions={
                     can.manage && (
-                        <Button onClick={() => setEditing('new')}>
-                            <Plus className="size-4" /> Nouveau site
-                        </Button>
+                        <OnlineOnly>
+                            <Button onClick={() => setEditing('new')}>
+                                <Plus className="size-4" /> Nouveau site
+                            </Button>
+                        </OnlineOnly>
                     )
                 }
             />
@@ -96,13 +99,15 @@ export default function SitesIndex({
                                         </span>
                                         {!l.is_active && <Badge variant="neutral">Inactif</Badge>}
                                         {can.manage && (
-                                            <button
-                                                type="button"
-                                                onClick={() => setLocation({ site, location: l })}
-                                                className="text-pd-accent hover:text-pd-accent-strong text-sm font-semibold"
-                                            >
-                                                Modifier
-                                            </button>
+                                            <OnlineOnly>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setLocation({ site, location: l })}
+                                                    className="text-pd-accent hover:text-pd-accent-strong text-sm font-semibold"
+                                                >
+                                                    Modifier
+                                                </button>
+                                            </OnlineOnly>
                                         )}
                                     </li>
                                 ))}
@@ -111,22 +116,28 @@ export default function SitesIndex({
 
                         {can.manage && (
                             <div className="mt-4 flex gap-2">
-                                <Button size="sm" variant="outline" onClick={() => setEditing(site)}>
-                                    Modifier le site
-                                </Button>
-                                {site.is_active && (
-                                    <Button size="sm" variant="outline" onClick={() => setLocation({ site, location: null })}>
-                                        <Plus className="size-4" /> Emplacement
+                                <OnlineOnly>
+                                    <Button size="sm" variant="outline" onClick={() => setEditing(site)}>
+                                        Modifier le site
                                     </Button>
+                                </OnlineOnly>
+                                {site.is_active && (
+                                    <OnlineOnly>
+                                        <Button size="sm" variant="outline" onClick={() => setLocation({ site, location: null })}>
+                                            <Plus className="size-4" /> Emplacement
+                                        </Button>
+                                    </OnlineOnly>
                                 )}
-                                <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    className={site.is_active ? 'text-pd-danger hover:bg-pd-danger-soft hover:text-pd-danger' : undefined}
-                                    onClick={() => setToggling(site)}
-                                >
-                                    {site.is_active ? 'Désactiver' : 'Réactiver'}
-                                </Button>
+                                <OnlineOnly>
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        className={site.is_active ? 'text-pd-danger hover:bg-pd-danger-soft hover:text-pd-danger' : undefined}
+                                        onClick={() => setToggling(site)}
+                                    >
+                                        {site.is_active ? 'Désactiver' : 'Réactiver'}
+                                    </Button>
+                                </OnlineOnly>
                             </div>
                         )}
                     </Card>
@@ -161,18 +172,20 @@ export default function SitesIndex({
                                 <Button variant="outline" onClick={() => setToggling(null)}>
                                     Annuler
                                 </Button>
-                                <Button
-                                    variant={toggling.is_active ? 'destructive' : 'default'}
-                                    onClick={() =>
-                                        router.post(
-                                            route(toggling.is_active ? 'admin.sites.deactivate' : 'admin.sites.reactivate', toggling.id),
-                                            {},
-                                            { preserveScroll: true, onFinish: () => setToggling(null) },
-                                        )
-                                    }
-                                >
-                                    {toggling.is_active ? 'Désactiver' : 'Réactiver'}
-                                </Button>
+                                <OnlineOnly>
+                                    <Button
+                                        variant={toggling.is_active ? 'destructive' : 'default'}
+                                        onClick={() =>
+                                            router.post(
+                                                route(toggling.is_active ? 'admin.sites.deactivate' : 'admin.sites.reactivate', toggling.id),
+                                                {},
+                                                { preserveScroll: true, onFinish: () => setToggling(null) },
+                                            )
+                                        }
+                                    >
+                                        {toggling.is_active ? 'Désactiver' : 'Réactiver'}
+                                    </Button>
+                                </OnlineOnly>
                             </DialogFooter>
                         </>
                     )}
@@ -210,41 +223,45 @@ function SiteDialog({ site, types, onClose }: { site: Site | null; types: Option
                         <DialogTitle>{site ? `Modifier ${site.code}` : 'Nouveau site'}</DialogTitle>
                         <DialogDescription>{site ? 'Le code du site ne change pas.' : 'Le code est définitif (ex. SITE4).'}</DialogDescription>
                     </DialogHeader>
-                    {formErrors.action && <p className="text-pd-danger text-sm font-medium">{formErrors.action}</p>}
-                    {site === null && (
-                        <Field id="code" label="Code" error={formErrors.code}>
-                            <Input
-                                id="code"
-                                value={data.code}
-                                onChange={(e) => setData('code', e.target.value.toUpperCase())}
-                                maxLength={20}
-                                required
-                                className="w-40"
-                            />
+                    <OnlineFieldset>
+                        {formErrors.action && <p className="text-pd-danger text-sm font-medium">{formErrors.action}</p>}
+                        {site === null && (
+                            <Field id="code" label="Code" error={formErrors.code}>
+                                <Input
+                                    id="code"
+                                    value={data.code}
+                                    onChange={(e) => setData('code', e.target.value.toUpperCase())}
+                                    maxLength={20}
+                                    required
+                                    className="w-40"
+                                />
+                            </Field>
+                        )}
+                        <Field id="site-name" label="Nom" error={formErrors.name}>
+                            <Input id="site-name" value={data.name} onChange={(e) => setData('name', e.target.value)} required />
                         </Field>
-                    )}
-                    <Field id="site-name" label="Nom" error={formErrors.name}>
-                        <Input id="site-name" value={data.name} onChange={(e) => setData('name', e.target.value)} required />
-                    </Field>
-                    <Field id="type" label="Type" error={formErrors.type}>
-                        <NativeSelect id="type" value={data.type} onChange={(e) => setData('type', e.target.value)}>
-                            {types.map((t) => (
-                                <option key={t.value} value={t.value}>
-                                    {t.label}
-                                </option>
-                            ))}
-                        </NativeSelect>
-                    </Field>
-                    <Field id="address" label="Adresse (facultatif)" error={formErrors.address}>
-                        <Input id="address" value={data.address} onChange={(e) => setData('address', e.target.value)} />
-                    </Field>
+                        <Field id="type" label="Type" error={formErrors.type}>
+                            <NativeSelect id="type" value={data.type} onChange={(e) => setData('type', e.target.value)}>
+                                {types.map((t) => (
+                                    <option key={t.value} value={t.value}>
+                                        {t.label}
+                                    </option>
+                                ))}
+                            </NativeSelect>
+                        </Field>
+                        <Field id="address" label="Adresse (facultatif)" error={formErrors.address}>
+                            <Input id="address" value={data.address} onChange={(e) => setData('address', e.target.value)} />
+                        </Field>
+                    </OnlineFieldset>
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" onClick={onClose}>
                             Annuler
                         </Button>
-                        <Button type="submit" disabled={processing}>
-                            Enregistrer
-                        </Button>
+                        <OnlineOnly>
+                            <Button type="submit" disabled={processing}>
+                                Enregistrer
+                            </Button>
+                        </OnlineOnly>
                     </DialogFooter>
                 </form>
             </DialogContent>

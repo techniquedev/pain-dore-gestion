@@ -3,6 +3,7 @@ import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
 import { Card } from '@/shared/card';
 import { Field, NativeSelect } from '@/shared/form';
+import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { type Option } from '@/types';
 import { Link, useForm } from '@inertiajs/react';
@@ -60,99 +61,109 @@ export default function UsersCreate({ sites, roles, central }: Props) {
             )}
 
             <form onSubmit={submit} className="grid max-w-3xl gap-5">
-                <Card title="Identité">
-                    <div className="grid gap-5 sm:grid-cols-2">
-                        <Field id="name" label="Nom complet" error={formErrors.name} className="sm:col-span-2">
-                            <Input id="name" value={data.name} onChange={(e) => setData('name', e.target.value)} required autoComplete="off" />
-                        </Field>
-                        <Field id="email" label="Identifiant (adresse e-mail)" error={formErrors.email}>
-                            <Input
-                                id="email"
-                                type="email"
-                                value={data.email}
-                                onChange={(e) => setData('email', e.target.value)}
-                                required
-                                autoComplete="off"
-                            />
-                        </Field>
-                        <Field id="phone" label="Téléphone (facultatif)" error={formErrors.phone}>
-                            <Input id="phone" type="tel" value={data.phone} onChange={(e) => setData('phone', e.target.value)} autoComplete="off" />
-                        </Field>
-                    </div>
-                </Card>
+                <OnlineFieldset>
+                    <Card title="Identité">
+                        <div className="grid gap-5 sm:grid-cols-2">
+                            <Field id="name" label="Nom complet" error={formErrors.name} className="sm:col-span-2">
+                                <Input id="name" value={data.name} onChange={(e) => setData('name', e.target.value)} required autoComplete="off" />
+                            </Field>
+                            <Field id="email" label="Identifiant (adresse e-mail)" error={formErrors.email}>
+                                <Input
+                                    id="email"
+                                    type="email"
+                                    value={data.email}
+                                    onChange={(e) => setData('email', e.target.value)}
+                                    required
+                                    autoComplete="off"
+                                />
+                            </Field>
+                            <Field id="phone" label="Téléphone (facultatif)" error={formErrors.phone}>
+                                <Input
+                                    id="phone"
+                                    type="tel"
+                                    value={data.phone}
+                                    onChange={(e) => setData('phone', e.target.value)}
+                                    autoComplete="off"
+                                />
+                            </Field>
+                        </div>
+                    </Card>
 
-                <Card title="Poste et site">
-                    <div className="grid gap-5 sm:grid-cols-2">
-                        <Field id="role" label="Poste" error={formErrors.role}>
-                            <NativeSelect id="role" value={data.role} onChange={(e) => setData('role', e.target.value)} required>
-                                <option value="">Choisir…</option>
-                                {roles.map((r) => (
-                                    <option key={r.value} value={r.value}>
-                                        {r.label}
-                                    </option>
-                                ))}
-                            </NativeSelect>
-                        </Field>
-                        <Field id="site_id" label="Site" error={formErrors.site_id}>
-                            <NativeSelect id="site_id" value={data.site_id} onChange={(e) => setData('site_id', e.target.value)} required>
-                                <option value="">Choisir…</option>
-                                {sites.map((s) => (
-                                    <option key={s.id} value={s.id}>
-                                        {s.code} · {s.name}
-                                    </option>
-                                ))}
-                            </NativeSelect>
-                        </Field>
-                    </div>
-                </Card>
+                    <Card title="Poste et site">
+                        <div className="grid gap-5 sm:grid-cols-2">
+                            <Field id="role" label="Poste" error={formErrors.role}>
+                                <NativeSelect id="role" value={data.role} onChange={(e) => setData('role', e.target.value)} required>
+                                    <option value="">Choisir…</option>
+                                    {roles.map((r) => (
+                                        <option key={r.value} value={r.value}>
+                                            {r.label}
+                                        </option>
+                                    ))}
+                                </NativeSelect>
+                            </Field>
+                            <Field id="site_id" label="Site" error={formErrors.site_id}>
+                                <NativeSelect id="site_id" value={data.site_id} onChange={(e) => setData('site_id', e.target.value)} required>
+                                    <option value="">Choisir…</option>
+                                    {sites.map((s) => (
+                                        <option key={s.id} value={s.id}>
+                                            {s.code} · {s.name}
+                                        </option>
+                                    ))}
+                                </NativeSelect>
+                            </Field>
+                        </div>
+                    </Card>
 
-                <Card title="Accès">
-                    <div className="grid gap-5 sm:grid-cols-2">
-                        <Field id="password" label="Mot de passe" hint="8 caractères au moins." error={formErrors.password}>
-                            <Input
-                                id="password"
-                                type="password"
-                                value={data.password}
-                                onChange={(e) => setData('password', e.target.value)}
-                                required
-                                autoComplete="new-password"
-                            />
-                        </Field>
-                        <Field id="password_confirmation" label="Confirmation du mot de passe" error={formErrors.password_confirmation}>
-                            <Input
-                                id="password_confirmation"
-                                type="password"
-                                value={data.password_confirmation}
-                                onChange={(e) => setData('password_confirmation', e.target.value)}
-                                required
-                                autoComplete="new-password"
-                            />
-                        </Field>
-                        <Field id="pin" label="Code PIN" hint="4 à 6 chiffres, pour la connexion rapide (prochain lot)." error={formErrors.pin}>
-                            <Input
-                                id="pin"
-                                type="password"
-                                inputMode="numeric"
-                                pattern="\d{4,6}"
-                                maxLength={6}
-                                value={data.pin}
-                                onChange={(e) => setData('pin', e.target.value.replace(/\D/g, ''))}
-                                required
-                                autoComplete="off"
-                                className="w-40 tracking-[0.3em]"
-                            />
-                        </Field>
-                    </div>
-                </Card>
+                    <Card title="Accès">
+                        <div className="grid gap-5 sm:grid-cols-2">
+                            <Field id="password" label="Mot de passe" hint="8 caractères au moins." error={formErrors.password}>
+                                <Input
+                                    id="password"
+                                    type="password"
+                                    value={data.password}
+                                    onChange={(e) => setData('password', e.target.value)}
+                                    required
+                                    autoComplete="new-password"
+                                />
+                            </Field>
+                            <Field id="password_confirmation" label="Confirmation du mot de passe" error={formErrors.password_confirmation}>
+                                <Input
+                                    id="password_confirmation"
+                                    type="password"
+                                    value={data.password_confirmation}
+                                    onChange={(e) => setData('password_confirmation', e.target.value)}
+                                    required
+                                    autoComplete="new-password"
+                                />
+                            </Field>
+                            <Field id="pin" label="Code PIN" hint="4 à 6 chiffres, pour la connexion rapide (prochain lot)." error={formErrors.pin}>
+                                <Input
+                                    id="pin"
+                                    type="password"
+                                    inputMode="numeric"
+                                    pattern="\d{4,6}"
+                                    maxLength={6}
+                                    value={data.pin}
+                                    onChange={(e) => setData('pin', e.target.value.replace(/\D/g, ''))}
+                                    required
+                                    autoComplete="off"
+                                    className="w-40 tracking-[0.3em]"
+                                />
+                            </Field>
+                        </div>
+                    </Card>
 
-                <div className="flex gap-3">
-                    <Button type="submit" disabled={processing || !central}>
-                        Créer le compte
-                    </Button>
-                    <Button variant="outline" asChild>
-                        <Link href={route('admin.users.index')}>Annuler</Link>
-                    </Button>
-                </div>
+                    <div className="flex gap-3">
+                        <OnlineOnly>
+                            <Button type="submit" disabled={processing || !central}>
+                                Créer le compte
+                            </Button>
+                        </OnlineOnly>
+                        <Button variant="outline" asChild>
+                            <Link href={route('admin.users.index')}>Annuler</Link>
+                        </Button>
+                    </div>
+                </OnlineFieldset>
             </form>
         </AppLayout>
     );

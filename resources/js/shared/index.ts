@@ -5,5 +5,6 @@ export { DataTable, type Column } from './data-table';
 export { Field, NativeSelect } from './form';
 export { TIME_ZONE, formatDate, formatDateTime, formatFcfa, formatQuantity, formatUnits, unitWord } from './format';
 export { KpiCard } from './kpi-card';
+export { OFFLINE_HINT, OnlineFieldset, OnlineOnly } from './online-only';
 export { PageHeader } from './page-header';
 export { SegmentedControl } from './segmented-control';

@@ -7,6 +7,7 @@ import { CostHeader } from '@/shared/cost-header';
 import { type Column, DataTable } from '@/shared/data-table';
 import { Field } from '@/shared/form';
 import { formatFcfa, formatUnits } from '@/shared/format';
+import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { SegmentedControl } from '@/shared/segmented-control';
 import { type CatalogAbilities, type Category, type FinishedProduct, type RawMaterial, type RecipeSummary } from '@/types/catalog';
@@ -136,16 +137,20 @@ export default function ProductsIndex({ tab, products, materials, categories, re
                 actions={
                     <>
                         {can.category && (
-                            <Button variant="outline" onClick={() => setCategoryOpen(true)}>
-                                <Plus className="size-4" /> Catégorie
-                            </Button>
+                            <OnlineOnly>
+                                <Button variant="outline" onClick={() => setCategoryOpen(true)}>
+                                    <Plus className="size-4" /> Catégorie
+                                </Button>
+                            </OnlineOnly>
                         )}
                         {can.recipe && (
-                            <Button asChild>
-                                <Link href={route('admin.recipes.create')}>
-                                    <Plus className="size-4" /> Fiche technique
-                                </Link>
-                            </Button>
+                            <OnlineOnly>
+                                <Button asChild>
+                                    <Link href={route('admin.recipes.create')}>
+                                        <Plus className="size-4" /> Fiche technique
+                                    </Link>
+                                </Button>
+                            </OnlineOnly>
                         )}
                     </>
                 }
@@ -199,17 +204,21 @@ function CategoryDialog({ onClose }: { onClose: () => void }) {
                         <DialogTitle>Nouvelle catégorie de produits</DialogTitle>
                         <DialogDescription>Disponible immédiatement pour classer les produits finis.</DialogDescription>
                     </DialogHeader>
-                    {formErrors.action && <p className="text-pd-danger text-sm font-medium">{formErrors.action}</p>}
-                    <Field id="category-name" label="Nom" error={formErrors.name}>
-                        <Input id="category-name" value={data.name} onChange={(e) => setData('name', e.target.value)} required maxLength={100} />
-                    </Field>
+                    <OnlineFieldset>
+                        {formErrors.action && <p className="text-pd-danger text-sm font-medium">{formErrors.action}</p>}
+                        <Field id="category-name" label="Nom" error={formErrors.name}>
+                            <Input id="category-name" value={data.name} onChange={(e) => setData('name', e.target.value)} required maxLength={100} />
+                        </Field>
+                    </OnlineFieldset>
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" onClick={onClose}>
                             Annuler
                         </Button>
-                        <Button type="submit" disabled={processing}>
-                            Ajouter
-                        </Button>
+                        <OnlineOnly>
+                            <Button type="submit" disabled={processing}>
+                                Ajouter
+                            </Button>
+                        </OnlineOnly>
                     </DialogFooter>
                 </form>
             </DialogContent>

@@ -24,3 +24,9 @@ Homestead.yaml
 npm-debug.log
 yarn-error.log
 /phpunit.xml
+# PWA : fichiers générés par vite-plugin-pwa (npm run build)
+/public/sw.js
+/public/sw.js.map
+/public/workbox-*.js
+/public/workbox-*.js.map
+/public/manifest.webmanifest
