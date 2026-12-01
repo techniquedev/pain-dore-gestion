@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
 import { Badge } from '@/shared/badge';
+import { CostHeader } from '@/shared/cost-header';
 import { type Column, DataTable } from '@/shared/data-table';
 import { Field } from '@/shared/form';
 import { formatFcfa, formatUnits } from '@/shared/format';
@@ -62,7 +63,7 @@ const productColumns: Column<FinishedProduct>[] = [
                 <span className="text-pd-muted">—</span>
             ),
     },
-    { key: 'cost', header: 'Coût de revient', align: 'right', cell: (p) => <span className="whitespace-nowrap tabular-nums">{money(p.cost)}</span> },
+    { key: 'cost', header: <CostHeader />, align: 'right', cell: (p) => <span className="whitespace-nowrap tabular-nums">{money(p.cost)}</span> },
 ];
 
 const materialColumns: Column<RawMaterial>[] = [

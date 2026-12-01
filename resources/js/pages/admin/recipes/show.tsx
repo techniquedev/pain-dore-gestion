@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { Badge } from '@/shared/badge';
 import { Card } from '@/shared/card';
+import { CostHeader } from '@/shared/cost-header';
 import { type Column, DataTable } from '@/shared/data-table';
 import { NativeSelect } from '@/shared/form';
 import { formatDateTime, formatFcfa, formatQuantity } from '@/shared/format';
@@ -99,7 +100,7 @@ const productColumns: Column<ProductRow>[] = [
     },
     {
         key: 'cost',
-        header: 'Coût de revient',
+        header: <CostHeader />,
         align: 'right',
         cell: (p) => <span className="tabular-nums">{p.cost === null ? '—' : formatFcfa(p.cost)}</span>,
     },
