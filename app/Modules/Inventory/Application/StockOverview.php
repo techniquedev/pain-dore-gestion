@@ -70,10 +70,11 @@ final class StockOverview
             $wid = (string) Id::fromBytes($w->id);
             $rows = [];
             foreach ($materials as $m) {
-                $stock = $levels[$wid][$m->id] ?? '0';
-                $row = $this->cell($m, $stock, Decimal::normalize($m->alertThreshold));
+                $stock = $levels[$wid][$m->id] ?? null;
+                $row = $this->cell($m, $stock ?? '0', Decimal::normalize($m->alertThreshold));
                 $value = Decimal::add($value, (string) $row['value']);
-                if ($row['state'] !== self::OK) {
+                // Pas d'alerte pour une matière jamais stockée dans cet emplacement.
+                if ($stock !== null && $row['state'] !== self::OK) {
                     $below[] = $this->alert($m, (string) $w->code, 'central', $row);
                 }
                 $rows[] = $this->identity($m) + $row;

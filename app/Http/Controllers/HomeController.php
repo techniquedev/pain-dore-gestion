@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Modules\Identity\Domain\Permissions;
+use App\Modules\Inventory\Application\MovementHistory;
 use App\Modules\Inventory\Application\StockAccess;
 use App\Modules\Inventory\Application\StockOverview;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -19,6 +21,8 @@ use Inertia\Response;
  */
 final class HomeController extends Controller
 {
+    private const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
     public function dashboard(): RedirectResponse
     {
         return Gate::allows(Permissions::ALL_SITES) ? to_route('overview') : to_route('home');
@@ -44,10 +48,51 @@ final class HomeController extends Controller
         return Inertia::render('home', ['stock' => $stock]);
     }
 
-    public function overview(): Response
+    /**
+     * Tableau de bord Direction Générale (maquette §3). Indicateurs réels de la
+     * semaine 2 : stock des matières et mouvements ; les autres arrivent par lot.
+     * Le stock est une photo « à ce jour » ; la période filtre les mouvements.
+     */
+    public function overview(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history): Response
     {
         $this->authorize(Permissions::ALL_SITES);
+        $filters = $request->validate([
+            'site' => ['nullable', 'uuid'], 'mode' => ['nullable', 'in:day,month,year'], 'date' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        $userId = $this->currentUser($request)->id;
+        $tz = (string) config('pain_dore.timezone_display', 'Africa/Porto-Novo');
 
-        return Inertia::render('overview');
+        $mode = (string) ($filters['mode'] ?? 'day');
+        $date = isset($filters['date']) ? CarbonImmutable::parse((string) $filters['date'], $tz) : CarbonImmutable::now($tz);
+        [$from, $to, $label] = match ($mode) {
+            'month' => [$date->startOfMonth(), $date->endOfMonth(), self::MONTHS[$date->month - 1].' '.$date->year],
+            'year' => [$date->startOfYear(), $date->endOfYear(), $date->format('Y')],
+            default => [$date, $date, $date->format('d/m/Y')],
+        };
+
+        $sites = $access->filterSites($userId);
+        $selected = isset($filters['site']) && in_array($filters['site'], array_column($sites, 'id'), true) ? (string) $filters['site'] : null;
+        $visible = $access->visibleSiteIds($userId);
+        $stock = $overview->build($selected !== null ? [$selected] : $visible);
+
+        $siteRows = [];
+        foreach ($sites as $site) {
+            if ($selected !== null && $site['id'] !== $selected) {
+                continue;
+            }
+            $one = $overview->build([$site['id']]);
+            $siteRows[] = $site + ['below_count' => $one['below_count'], 'value' => $one['value']];
+        }
+
+        return Inertia::render('overview', [
+            'period' => ['mode' => $mode, 'date' => $date->format('Y-m-d'), 'label' => $label],
+            'sites' => $sites,
+            'selectedSite' => $selected,
+            'stock' => ['value' => $stock['value'], 'below_count' => $stock['below_count'], 'below' => array_map(
+                fn (array $b) => ['name' => (string) $b['name'], 'location' => (string) $b['location']], $stock['below'],
+            )],
+            'siteRows' => $siteRows,
+            'movements' => $history->search($visible, ['site' => $selected, 'from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')], 1, 10)['rows'],
+        ]);
     }
 }
