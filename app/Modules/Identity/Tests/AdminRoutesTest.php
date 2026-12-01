@@ -159,7 +159,7 @@ it('affiche la matrice rôles → écrans', function () {
     $this->get('/admin/roles')->assertInertia(fn (Assert $page) => $page
         ->has('roles', 12)
         ->where('roles.0.label', 'Directeur Général')
-        ->where('roles.0.screens', ['Pilotage › Tableau de bord', 'Administration › Utilisateurs', 'Administration › Rôles & droits', 'Administration › Sites & emplacements'])
+        ->where('roles.0.screens', ['Pilotage › Tableau de bord', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Rôles & droits', 'Administration › Sites & emplacements'])
         ->where('roles.10.label', 'Caissière')
         ->where('roles.10.screens', []));
 });

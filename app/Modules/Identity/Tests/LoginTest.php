@@ -102,7 +102,7 @@ it('construit le menu à partir des permissions', function () {
         ->where('navigation.0.key', 'pilotage')
         ->where('navigation.1.key', 'admin')
         ->where('navigation.1.label', 'Administration')
-        ->where('navigation.1.screens.0.url', '/admin/users')
+        ->where('navigation.1.screens.0.url', '/admin/products')
         ->has('navigation', 2));
 });
 

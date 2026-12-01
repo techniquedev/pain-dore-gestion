@@ -32,6 +32,9 @@ final class Screens
     {
         return [
             ['key' => 'overview', 'group' => 'pilotage', 'label' => 'Tableau de bord', 'route' => 'overview', 'permissions' => [Permissions::ALL_SITES]],
+            ['key' => 'stock', 'group' => 'stocks', 'label' => 'Magasin & stocks', 'route' => 'stocks.index', 'permissions' => [Permissions::STOCK_VIEW]],
+            ['key' => 'movements', 'group' => 'stocks', 'label' => 'Mouvements', 'route' => 'stocks.movements', 'permissions' => [Permissions::STOCK_VIEW]],
+            ['key' => 'products', 'group' => 'admin', 'label' => 'Produits & tarifs', 'route' => 'admin.products.index', 'permissions' => [Permissions::PRICE_UPDATE, Permissions::RECIPE_VIEW]],
             ['key' => 'users', 'group' => 'admin', 'label' => 'Utilisateurs', 'route' => 'admin.users.index', 'permissions' => [Permissions::USER_MANAGE, Permissions::USER_VIEW]],
             ['key' => 'roles', 'group' => 'admin', 'label' => 'Rôles & droits', 'route' => 'admin.roles.index', 'permissions' => [Permissions::ROLE_VIEW]],
             ['key' => 'sites', 'group' => 'admin', 'label' => 'Sites & emplacements', 'route' => 'admin.sites.index', 'permissions' => [Permissions::SITE_MANAGE, Permissions::SITE_VIEW]],

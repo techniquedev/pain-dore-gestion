@@ -52,6 +52,18 @@ export function formatQuantity(quantity: string, unit?: string): string {
     return unit ? `${text} ${unit}` : text;
 }
 
+/** Singulier jusqu'à 1,99, pluriel à partir de 2 (règle française) ; comparaison sur la partie entière. */
+export function unitWord(quantity: string, singular: string, plural: string): string {
+    const whole = quantity.trim().replace(/^-/, '').split(/[.,]/)[0];
+
+    return BigInt(whole || '0') >= 2n ? plural : singular;
+}
+
+/** formatUnits('19.52', 'sac', 'sacs') → « 19,52 sacs ». */
+export function formatUnits(quantity: string, singular: string, plural: string): string {
+    return formatQuantity(quantity, unitWord(quantity, singular, plural));
+}
+
 function parts(value: Date | string, options: Intl.DateTimeFormatOptions): Record<string, string> {
     const date = typeof value === 'string' ? new Date(value) : value;
     const formatter = new Intl.DateTimeFormat('fr-FR', { timeZone: TIME_ZONE, hourCycle: 'h23', ...options });

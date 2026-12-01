@@ -23,6 +23,8 @@
         </include>
     </source>
     <php>
+        <!-- Les tests d’architecture analysent tout le code : 128 Mo ne suffisent plus. -->
+        <ini name="memory_limit" value="512M"/>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_ROLE" value="site"/>
         <!-- Indépendant du .env local : chaque test fixe lui-même le site courant. -->

@@ -40,6 +40,8 @@ final class Permissions
 
     public const PRICE_UPDATE = 'catalog.price.update';
 
+    public const CATEGORY_MANAGE = 'catalog.category.manage';
+
     public const RECIPE_VIEW = 'catalog.recipe.view';
 
     public const RECIPE_MANAGE = 'catalog.recipe.manage';
@@ -59,6 +61,8 @@ final class Permissions
 
     public const STOCK_VIEW_ALL_SITES = 'inventory.level.view_all_sites';
 
+    public const MINIMUM_MANAGE = 'inventory.minimum.manage';
+
     // Sync
     public const CONFLICT_RESOLVE = 'sync.conflict.resolve';
 
@@ -76,7 +80,8 @@ final class Permissions
             self::PRODUCT_VIEW => 'Consulter les produits',
             self::PRODUCT_CREATE => 'Créer des produits',
             self::PRODUCT_UPDATE => 'Modifier des produits',
-            self::PRICE_UPDATE => 'Modifier les prix',
+            self::PRICE_UPDATE => 'Modifier les prix et les coûts de référence',
+            self::CATEGORY_MANAGE => 'Ajouter des catégories de produits',
             self::RECIPE_VIEW => 'Consulter les fiches techniques',
             self::RECIPE_MANAGE => 'Gérer les fiches techniques',
             self::STOCK_VIEW => 'Consulter les niveaux de stock',
@@ -86,6 +91,7 @@ final class Permissions
             self::COUNT_MANAGE => 'Réaliser des inventaires',
             self::TRANSFER_MANAGE => 'Transférer entre sites',
             self::STOCK_VIEW_ALL_SITES => 'Voir le stock de tous les sites',
+            self::MINIMUM_MANAGE => 'Modifier les stocks minimums',
             self::CONFLICT_RESOLVE => 'Résoudre les conflits de synchronisation',
         ];
     }

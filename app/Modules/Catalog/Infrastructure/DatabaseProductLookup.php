@@ -6,31 +6,75 @@ namespace App\Modules\Catalog\Infrastructure;
 
 use App\Modules\Shared\Application\Contracts\ProductLookup;
 use App\Modules\Shared\Application\Contracts\ProductStockInfo;
+use App\Modules\Shared\Domain\Decimal;
 use App\Modules\Shared\Domain\Id;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 final class DatabaseProductLookup implements ProductLookup
 {
     public function stockInfo(string $productId): ?ProductStockInfo
     {
-        $row = DB::table('products as p')
-            ->join('units as u', 'u.id', '=', 'p.stock_unit_id')
-            ->where('p.id', Id::toBytes($productId))
-            ->whereNull('p.deleted_at')
-            ->first(['p.name', 'p.type', 'p.is_active', 'p.allow_negative_stock', 'p.alert_threshold', 'u.code as unit_code']);
+        return $this->stockInfos([$productId])[Id::fromBytes($productId)] ?? null;
+    }
 
-        if ($row === null) {
-            return null;
+    public function stockInfos(array $productIds): array
+    {
+        if ($productIds === []) {
+            return [];
         }
 
-        return new ProductStockInfo(
-            id: $productId,
-            name: (string) $row->name,
-            type: (string) $row->type,
-            isActive: (bool) $row->is_active,
-            allowNegativeStock: (bool) $row->allow_negative_stock,
-            alertThreshold: (string) $row->alert_threshold,
-            stockUnitCode: (string) $row->unit_code,
-        );
+        return $this->load($this->query()->whereIn('p.id', array_map(fn (string $id) => Id::toBytes($id), $productIds)));
+    }
+
+    public function rawMaterials(): array
+    {
+        return array_values($this->load($this->query()->where('p.type', 'raw')->where('p.is_active', true)));
+    }
+
+    private function query(): Builder
+    {
+        return DB::table('products as p')
+            ->join('units as u', 'u.id', '=', 'p.stock_unit_id')
+            ->leftJoin('units as pu', 'pu.id', '=', 'p.purchase_unit_id')
+            ->leftJoin('product_costs as c', fn ($j) => $j->on('c.product_id', '=', 'p.id')->whereNull('c.valid_to'))
+            ->whereNull('p.deleted_at')
+            ->orderBy('p.sku');
+    }
+
+    /** @return array<string, ProductStockInfo> */
+    private function load(Builder $query): array
+    {
+        $rows = $query->get([
+            'p.id', 'p.sku', 'p.name', 'p.type', 'p.is_active', 'p.allow_negative_stock', 'p.alert_threshold',
+            'u.code as unit_code', 'u.short_label as unit_short', 'u.short_plural as unit_plural', 'u.factor_to_base as unit_factor',
+            'pu.label as purchase_label', 'pu.short_label as purchase_short', 'pu.short_plural as purchase_plural', 'pu.factor_to_base as purchase_factor',
+            'c.amount as reference_cost',
+        ]);
+
+        $result = [];
+        foreach ($rows as $row) {
+            $id = (string) Id::fromBytes($row->id);
+            $result[$id] = new ProductStockInfo(
+                id: $id,
+                name: (string) $row->name,
+                type: (string) $row->type,
+                isActive: (bool) $row->is_active,
+                allowNegativeStock: (bool) $row->allow_negative_stock,
+                alertThreshold: (string) $row->alert_threshold,
+                stockUnitCode: (string) $row->unit_code,
+                sku: (string) $row->sku,
+                stockUnitShort: (string) ($row->unit_short ?? $row->unit_code),
+                stockUnitPlural: (string) ($row->unit_plural ?? $row->unit_short ?? $row->unit_code),
+                purchaseUnitLabel: $row->purchase_label === null ? null : (string) $row->purchase_label,
+                purchaseUnitShort: $row->purchase_short === null ? null : (string) $row->purchase_short,
+                purchaseUnitPlural: $row->purchase_plural === null ? null : (string) $row->purchase_plural,
+                purchaseFactor: $row->purchase_factor === null ? null
+                    : Decimal::trim(Decimal::div((string) $row->purchase_factor, (string) $row->unit_factor)),
+                referenceCost: $row->reference_cost === null ? null : (int) $row->reference_cost,
+            );
+        }
+
+        return $result;
     }
 }

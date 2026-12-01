@@ -111,8 +111,10 @@ it('calcule les écrans accessibles de chaque rôle depuis ses permissions', fun
     $screens = collect(app(Accounts::class)->roles())->pluck('screens', 'code');
 
     expect($screens['director'])->toBe([
-        'Pilotage › Tableau de bord', 'Administration › Utilisateurs', 'Administration › Rôles & droits', 'Administration › Sites & emplacements',
+        'Pilotage › Tableau de bord', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Rôles & droits', 'Administration › Sites & emplacements',
     ])->and($screens['controller'])->toBe($screens['director'])
-        ->and($screens['manager'])->toBe(['Administration › Utilisateurs', 'Administration › Sites & emplacements'])
+        ->and($screens['manager'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Sites & emplacements'])
+        ->and($screens['central_storekeeper'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements'])
+        ->and($screens['site_storekeeper'])->toBe($screens['central_storekeeper'])
         ->and($screens['cashier'])->toBe([]);
 });

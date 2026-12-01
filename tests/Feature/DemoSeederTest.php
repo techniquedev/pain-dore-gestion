@@ -21,12 +21,12 @@ it('crée le jeu de démonstration et reste idempotent', function () {
     $this->seed(DemoSeeder::class);
 
     expect($first)->toBe([
-        'sites' => 4, 'users' => 12, 'user_site_roles' => 12, 'units' => 4, 'product_categories' => 3,
-        'products' => 9, 'product_prices' => 4, 'warehouses' => 24,
+        'sites' => 4, 'users' => 12, 'user_site_roles' => 12, 'units' => 16, 'product_categories' => 6,
+        'products' => 28, 'product_prices' => 30, 'warehouses' => 24,
     ])->and(demoCounts())->toBe($first)
-        ->and(DB::table('products')->where('type', 'raw')->count())->toBe(5)
+        ->and(DB::table('products')->where('type', 'raw')->count())->toBe(12)
         ->and(DB::table('product_prices as pp')->join('products as p', 'p.id', '=', 'pp.product_id')
-            ->where('p.sku', 'PF-BAGUETTE')->value('pp.amount'))->toBe(250);
+            ->where('p.sku', 'PF-01')->where('pp.price_type', 'retail')->value('pp.amount'))->toBe(150);
 });
 
 it('crée les 4 sites typés et les emplacements des sites 1 à 3', function () {

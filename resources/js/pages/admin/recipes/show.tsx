@@ -1,0 +1,159 @@
+import { Button } from '@/components/ui/button';
+import AppLayout from '@/layouts/app-layout';
+import { Badge } from '@/shared/badge';
+import { Card } from '@/shared/card';
+import { type Column, DataTable } from '@/shared/data-table';
+import { NativeSelect } from '@/shared/form';
+import { formatDateTime, formatFcfa, formatQuantity } from '@/shared/format';
+import { KpiCard } from '@/shared/kpi-card';
+import { PageHeader } from '@/shared/page-header';
+import { Link, router } from '@inertiajs/react';
+import { ArrowLeft } from 'lucide-react';
+
+interface Line {
+    ingredient_id: string;
+    sku: string;
+    name: string;
+    quantity: string;
+    unit_id: string;
+    unit: string;
+    reference_cost: number | null;
+    purchase_unit_label: string | null;
+    line_cost: number | null;
+}
+
+interface ProductRow {
+    id: string;
+    sku: string;
+    name: string;
+    format: string | null;
+    expected_pieces: string | null;
+    cost: number | null;
+}
+
+export interface RecipeDetail {
+    code: string;
+    revision: number;
+    is_latest: boolean;
+    name: string;
+    kind: 'standard' | 'eps';
+    batch_label: string;
+    dough_weight_grams: string | null;
+    expected_pieces: string | null;
+    eps: string | null;
+    instructions: string | null;
+    batch_cost: number | null;
+    lines: Line[];
+    products: ProductRow[];
+    versions: { revision: number; created_at: string | null; author: string | null }[];
+}
+
+const lineColumns: Column<Line>[] = [
+    { key: 'sku', header: 'Code', cell: (l) => <span className="font-medium">{l.sku}</span> },
+    { key: 'name', header: 'Matière', cell: (l) => l.name },
+    { key: 'qty', header: 'Quantité', align: 'right', cell: (l) => <span className="tabular-nums">{formatQuantity(l.quantity, l.unit === 'pc' ? 'unités' : l.unit)}</span> },
+    {
+        key: 'ref',
+        header: 'Coût de référence',
+        align: 'right',
+        cell: (l) =>
+            l.reference_cost === null ? (
+                <Badge variant="warning">À saisir</Badge>
+            ) : (
+                <span className="tabular-nums">
+                    {formatFcfa(l.reference_cost)}
+                    {l.purchase_unit_label && <span className="block text-xs text-pd-muted">{l.purchase_unit_label}</span>}
+                </span>
+            ),
+    },
+    { key: 'cost', header: 'Coût', align: 'right', cell: (l) => <span className="tabular-nums">{l.line_cost === null ? '—' : formatFcfa(l.line_cost)}</span> },
+];
+
+const productColumns: Column<ProductRow>[] = [
+    { key: 'sku', header: 'Code', cell: (p) => <span className="font-medium">{p.sku}</span> },
+    {
+        key: 'name',
+        header: 'Produit',
+        cell: (p) => (
+            <Link href={route('admin.products.show', p.id)} className="hover:text-pd-accent-strong">
+                {p.name}
+            </Link>
+        ),
+    },
+    { key: 'format', header: 'Format', cell: (p) => p.format ?? '—' },
+    { key: 'pieces', header: 'Pièces attendues', align: 'right', cell: (p) => <span className="tabular-nums">{p.expected_pieces === null ? '—' : formatQuantity(p.expected_pieces)}</span> },
+    { key: 'cost', header: 'Coût de revient', align: 'right', cell: (p) => <span className="tabular-nums">{p.cost === null ? '—' : formatFcfa(p.cost)}</span> },
+];
+
+export default function RecipeShow({ recipe, can }: { recipe: RecipeDetail; can: { manage: boolean } }) {
+    return (
+        <AppLayout title={`Fiche ${recipe.code}`}>
+            <Link href={route('admin.products.index')} className="mb-3 inline-flex items-center gap-1.5 text-sm text-pd-muted hover:text-pd-ink">
+                <ArrowLeft className="size-4" /> Produits & tarifs
+            </Link>
+            <PageHeader
+                title={`${recipe.code} · ${recipe.name}`}
+                subtitle={`Fiche technique ${recipe.kind === 'eps' ? 'EPS (équivalent pain standard, RG-01)' : 'standard'} · par ${recipe.batch_label}`}
+                actions={
+                    <>
+                        <label className="flex items-center gap-2 text-sm text-pd-muted">
+                            Version
+                            <NativeSelect
+                                value={recipe.revision}
+                                onChange={(e) => router.get(route('admin.recipes.show', recipe.code), { revision: e.target.value }, { preserveScroll: true })}
+                                className="w-56"
+                            >
+                                {recipe.versions.map((v) => (
+                                    <option key={v.revision} value={v.revision}>
+                                        v{v.revision} · {formatDateTime(v.created_at)}
+                                        {v.author ? ` · ${v.author}` : ''}
+                                    </option>
+                                ))}
+                            </NativeSelect>
+                        </label>
+                        {can.manage && recipe.is_latest && (
+                            <Button asChild>
+                                <Link href={route('admin.recipes.edit', recipe.code)}>Nouvelle version</Link>
+                            </Button>
+                        )}
+                    </>
+                }
+            />
+
+            {!recipe.is_latest && (
+                <p className="mb-4 rounded-[10px] bg-pd-warning-soft px-4 py-2.5 text-sm font-medium text-pd-warning">
+                    Version archivée (v{recipe.revision}) : consultable, non modifiable. Les coûts sont calculés avec les coûts de référence actuels.
+                </p>
+            )}
+
+            <div className="mb-5 grid gap-4 sm:grid-cols-3">
+                <KpiCard label="Unité de production" value={<span className="text-xl">{recipe.batch_label}</span>} />
+                {recipe.kind === 'eps' ? (
+                    <KpiCard
+                        label="Rendement théorique"
+                        value={`${formatQuantity(recipe.eps ?? '0')} EPS`}
+                        sub={`${formatQuantity(recipe.dough_weight_grams ?? '0', 'g')} de pâte ÷ 146 g (minimum 400)`}
+                    />
+                ) : (
+                    <KpiCard label="Pièces attendues" value={formatQuantity(recipe.expected_pieces ?? '0')} sub="par unité de production" />
+                )}
+                <KpiCard label="Coût matières" value={recipe.batch_cost === null ? '—' : formatFcfa(recipe.batch_cost)} sub="par unité de production" />
+            </div>
+
+            <h2 className="mb-3 text-base font-semibold text-pd-ink">Matières</h2>
+            <DataTable columns={lineColumns} rows={recipe.lines} rowKey={(l) => l.ingredient_id} />
+
+            <h2 className="mt-8 mb-3 text-base font-semibold text-pd-ink">Produits fabriqués avec cette fiche</h2>
+            <DataTable columns={productColumns} rows={recipe.products} rowKey={(p) => p.id} empty="Aucun produit n’utilise cette fiche." />
+            {recipe.kind === 'eps' && (
+                <p className="mt-2 text-xs text-pd-muted">Pièces attendues = poids de pâte ÷ grammage du produit ; coût de revient = coût matières × grammage ÷ poids de pâte.</p>
+            )}
+
+            {recipe.instructions && (
+                <Card title="Instructions" className="mt-8">
+                    <p className="text-sm whitespace-pre-line">{recipe.instructions}</p>
+                </Card>
+            )}
+        </AppLayout>
+    );
+}

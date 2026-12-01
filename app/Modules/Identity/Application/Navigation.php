@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Identity\Application;
 
 use App\Modules\Identity\Domain\Screens;
+use Illuminate\Support\Facades\Route;
 
 /**
  * Menu de l'application : groupes de la barre d'icônes et écrans de chacun,
@@ -21,6 +22,9 @@ final class Navigation
     {
         $groups = [];
         foreach (Screens::accessibleWith($permissions) as $screen) {
+            if (! Route::has($screen['route'])) {
+                continue;   // écran déclaré mais pas encore livré
+            }
             $groups[$screen['group']][] = [
                 'key' => $screen['key'],
                 'label' => $screen['label'],

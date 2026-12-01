@@ -23,6 +23,11 @@ return [
         'schema_version' => 1,
     ],
 
+    'production' => [
+        // RG-01 : rendement minimum d'une unité de production (sac de farine), en EPS de 146 g.
+        'min_eps_per_batch' => 400,
+    ],
+
     'security' => [
         'session_lifetime_minutes' => 480,
         'max_failed_logins' => 5,
