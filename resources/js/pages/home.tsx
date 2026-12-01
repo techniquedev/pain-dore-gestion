@@ -1,10 +1,19 @@
 import { GROUP_ICONS } from '@/components/app/navigation';
+import { MovementDialog } from '@/components/stock/movement-dialog';
+import { StockCards } from '@/components/stock/stock-cards';
+import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { Card } from '@/shared/card';
 import { PageHeader } from '@/shared/page-header';
 import { type SharedData } from '@/types';
+import { type MovementForm, type StockOverviewData } from '@/types/stock';
 import { Link, usePage } from '@inertiajs/react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Plus } from 'lucide-react';
+import { useState } from 'react';
+
+interface Props {
+    stock: { overview: Pick<StockOverviewData, 'value' | 'below' | 'below_count'>; movementForm: MovementForm | null } | null;
+}
 
 function greeting(date: Date): string {
     const hour = Number(new Intl.DateTimeFormat('fr-FR', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Africa/Porto-Novo' }).format(date));
@@ -13,15 +22,33 @@ function greeting(date: Date): string {
 }
 
 /** Accueil des rôles hors Direction : poste, site et raccourcis vers leurs écrans. */
-export default function Home() {
+export default function Home({ stock }: Props) {
     const { auth, navigation } = usePage<SharedData>().props;
+    const [moving, setMoving] = useState(false);
     const firstName = auth.user.name.split(' ')[0];
     const context = [auth.user.role_label, auth.user.site_name].filter(Boolean).join(' · ');
     const shortcuts = navigation.flatMap((group) => group.screens.map((screen) => ({ ...screen, group })));
 
     return (
         <AppLayout title="Accueil">
-            <PageHeader title={`${greeting(new Date())} ${firstName}`} subtitle={context || 'Aucun poste attribué pour le moment.'} />
+            <PageHeader
+                title={`${greeting(new Date())} ${firstName}`}
+                subtitle={context || 'Aucun poste attribué pour le moment.'}
+                actions={
+                    stock?.movementForm && (
+                        <Button onClick={() => setMoving(true)}>
+                            <Plus className="size-4" /> Nouveau mouvement
+                        </Button>
+                    )
+                }
+            />
+
+            {stock && (
+                <section aria-label="Stocks de mes sites" className="mb-6">
+                    <StockCards overview={stock.overview} />
+                </section>
+            )}
+            {moving && stock?.movementForm && <MovementDialog form={stock.movementForm} onClose={() => setMoving(false)} />}
 
             {shortcuts.length === 0 ? (
                 <Card>

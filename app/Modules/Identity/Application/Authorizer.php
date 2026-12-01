@@ -16,6 +16,11 @@ final class Authorizer
 {
     public function __construct(private readonly PermissionResolver $resolver) {}
 
+    public function allows(string $userId, string $permission, ?string $siteId = null): bool
+    {
+        return $this->resolver->has($userId, $permission, $siteId);
+    }
+
     /** @throws AuthorizationException */
     public function ensure(string $userId, string $permission, ?string $siteId = null): void
     {

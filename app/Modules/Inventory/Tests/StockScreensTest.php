@@ -1,0 +1,188 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\User;
+use App\Modules\Inventory\Application\Actions\RecordStockMovement;
+use App\Modules\Inventory\Application\Actions\SetStockMinimum;
+use App\Modules\Inventory\Application\Data\MovementLine;
+use App\Modules\Inventory\Application\MovementHistory;
+use App\Modules\Inventory\Application\StockOverview;
+use App\Modules\Inventory\Domain\MovementType;
+use App\Modules\Shared\Domain\BusinessRuleViolation;
+use App\Modules\Shared\Domain\Id;
+use Database\Seeders\DemoSeeder;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
+
+uses(RefreshDatabase::class);
+
+/** Jeu de démonstration complet ; ids utiles par code. */
+function stockDemo(): array
+{
+    test()->seed(DemoSeeder::class);
+    $user = fn (string $email) => (string) Id::fromBytes(DB::table('users')->where('email', $email)->value('id'));
+    $site = fn (string $code) => (string) Id::fromBytes(DB::table('sites')->where('code', $code)->value('id'));
+    $warehouse = fn (string $site, string $code) => (string) Id::fromBytes(DB::table('warehouses as w')->join('sites as s', 's.id', '=', 'w.site_id')
+        ->where('s.code', $site)->where('w.code', $code)->value('w.id'));
+    $product = fn (string $sku) => (string) Id::fromBytes(DB::table('products')->where('sku', $sku)->value('id'));
+
+    return [
+        'director' => $user('directeur@paindore.demo'), 'central' => $user('magasinier.central@paindore.demo'),
+        'site_storekeeper' => $user('magasinier.site@paindore.demo'), 'cashier' => $user('caissiere@paindore.demo'),
+        'site1' => $site('SITE1'), 'site2' => $site('SITE2'),
+        'mag_mp' => $warehouse('SITE1', 'MAG-MP'), 'mag_s1' => $warehouse('SITE1', 'MAG-S1'), 'mag_s2' => $warehouse('SITE2', 'MAG-S2'),
+        'flour' => $product('MP-01'), 'yeast' => $product('MP-02'), 'eggs' => $product('MP-06'),
+    ];
+}
+
+function levelOf(string $warehouse, string $product): string
+{
+    return (string) DB::table('stock_levels')->where('warehouse_id', Id::toBytes($warehouse))->where('product_id', Id::toBytes($product))->value('quantity');
+}
+
+it('crée les stocks initiaux par des mouvements d’entrée, sans doublon', function () {
+    $d = stockDemo();
+    $movements = DB::table('stock_movements')->count();
+    test()->seed(DemoSeeder::class);
+
+    expect($movements)->toBe(12 + 7 * 3)
+        ->and(DB::table('stock_movements')->count())->toBe($movements)
+        ->and(DB::table('stock_movements')->distinct()->pluck('type')->all())->toBe(['in'])
+        ->and(levelOf($d['mag_mp'], $d['flour']))->toBe('1350.000')
+        ->and(levelOf($d['mag_s1'], $d['flour']))->toBe('976.000');
+});
+
+it('reproduit le magasin central de la maquette : valeur, unités d’achat, levure sous le minimum', function () {
+    $d = stockDemo();
+    $overview = app(StockOverview::class)->build(null);
+    $central = collect($overview['central'][0]['rows'])->keyBy('sku');
+
+    expect($overview['central'][0]['code'])->toBe('MAG-MP')
+        ->and($central->sum('value'))->toBe(1759900)
+        ->and($central['MP-01'])->toMatchArray(['stock_purchase' => '27', 'minimum_purchase' => '10', 'value' => 769500, 'state' => 'ok'])
+        ->and($central['MP-02'])->toMatchArray(['stock_purchase' => '3', 'minimum_purchase' => '4', 'state' => 'below'])
+        ->and(collect($overview['sites'])->pluck('code')->all())->toBe(['SITE1', 'SITE2', 'SITE3'])
+        ->and(collect($overview['site_rows'])->firstWhere('sku', 'MP-01')['cells'][$d['site1']])->toMatchArray(['stock' => '976', 'stock_purchase' => '19.52'])
+        ->and(collect($overview['below'])->where('scope', 'central')->pluck('sku')->all())->toBe(['MP-02'])
+        ->and($overview['value'])->toBeGreaterThan(1759900);
+});
+
+it('convertit une saisie en unités d’achat dans l’unité de stock', function () {
+    $d = stockDemo();
+
+    app(RecordStockMovement::class)->handle($d['central'], [
+        new MovementLine($d['mag_mp'], $d['flour'], MovementType::Out, '2.5', 'Bon de sortie vers MAG-S1', MovementLine::UNIT_PURCHASE),
+        new MovementLine($d['mag_mp'], $d['eggs'], MovementType::Out, '1', null, MovementLine::UNIT_PURCHASE),
+    ]);
+
+    expect(levelOf($d['mag_mp'], $d['flour']))->toBe('1225.000')     // 1 350 - 2,5 × 50
+        ->and(levelOf($d['mag_mp'], $d['eggs']))->toBe('690.000');    // 720 - 1 plateau de 30
+});
+
+it('bloque une sortie au-delà du stock (RG-04) avec un message en français', function () {
+    $d = stockDemo();
+
+    expect(fn () => app(RecordStockMovement::class)->handle($d['central'], [new MovementLine($d['mag_mp'], $d['yeast'], MovementType::Out, '16')]))
+        ->toThrow(BusinessRuleViolation::class, 'Stock insuffisant pour Levure boulangère : disponible 15 kg, demandé 16 kg.');
+    expect(levelOf($d['mag_mp'], $d['yeast']))->toBe('15.000');
+});
+
+it('exige un motif pour un ajustement et la permission d’ajuster', function () {
+    $d = stockDemo();
+
+    expect(fn () => app(RecordStockMovement::class)->handle($d['director'], [new MovementLine($d['mag_mp'], $d['yeast'], MovementType::Adjustment, '-1')]))
+        ->toThrow(BusinessRuleViolation::class, 'motif est obligatoire')
+        ->and(fn () => app(RecordStockMovement::class)->handle($d['central'], [new MovementLine($d['mag_mp'], $d['yeast'], MovementType::Adjustment, '-1', 'Casse')]))
+        ->toThrow(AuthorizationException::class);
+
+    app(RecordStockMovement::class)->handle($d['director'], [new MovementLine($d['mag_mp'], $d['yeast'], MovementType::Adjustment, '-1', 'Sachet abîmé')]);
+    expect(levelOf($d['mag_mp'], $d['yeast']))->toBe('14.000');
+});
+
+it('limite le magasinier de site aux emplacements de son site', function () {
+    $d = stockDemo();
+
+    app(RecordStockMovement::class)->handle($d['site_storekeeper'], [new MovementLine($d['mag_s2'], $d['flour'], MovementType::Out, '10')]);
+    expect(fn () => app(RecordStockMovement::class)->handle($d['site_storekeeper'], [new MovementLine($d['mag_s1'], $d['flour'], MovementType::Out, '10')]))
+        ->toThrow(AuthorizationException::class);
+});
+
+it('surcharge le minimum d’un site, trace l’audit, puis revient au minimum global', function () {
+    $d = stockDemo();
+
+    app(SetStockMinimum::class)->handle($d['director'], $d['site2'], $d['flour'], '600');
+    $cell = fn () => collect(app(StockOverview::class)->build(null)['site_rows'])->firstWhere('sku', 'MP-01')['cells'][$d['site2']];
+    expect($cell())->toMatchArray(['minimum' => '600', 'overridden' => true, 'state' => 'below'])
+        ->and(DB::table('audit_logs')->where('action', 'inventory.minimum.changed')->count())->toBe(1);
+
+    app(SetStockMinimum::class)->handle($d['director'], $d['site2'], $d['flour'], null);
+    expect($cell())->toMatchArray(['minimum' => '500', 'overridden' => false])
+        ->and(fn () => app(SetStockMinimum::class)->handle($d['site_storekeeper'], $d['site2'], $d['flour'], '1'))->toThrow(AuthorizationException::class);
+});
+
+it('filtre l’historique des mouvements et donne le solde après chaque mouvement', function () {
+    $d = stockDemo();
+    app(RecordStockMovement::class)->handle($d['central'], [new MovementLine($d['mag_mp'], $d['flour'], MovementType::Out, '50')]);
+
+    $result = app(MovementHistory::class)->search(null, ['warehouse' => $d['mag_mp'], 'product' => $d['flour']]);
+    expect($result['total'])->toBe(2)
+        ->and($result['rows'][0])->toMatchArray(['type' => 'out', 'type_label' => 'Sortie', 'quantity' => '-50', 'balance_after' => '1300', 'author' => 'Magasinier central (démo)'])
+        ->and(app(MovementHistory::class)->search([$d['site2']], [])['total'])->toBe(7)
+        ->and(app(MovementHistory::class)->search(null, ['type' => 'out'])['total'])->toBe(1);
+});
+
+it('protège les écrans de stock : visiteur, caissière, magasinier, directeur', function () {
+    $d = stockDemo();
+    $as = fn (string $id) => test()->actingAs(User::query()->findOrFail($id));
+
+    $this->get('/stocks')->assertRedirect('/login');
+    $this->get('/stocks/movements')->assertRedirect('/login');
+
+    $as($d['cashier']);
+    $this->get('/stocks')->assertForbidden();
+    $this->get('/stocks/movements')->assertForbidden();
+    $this->post('/stocks/movements', [])->assertForbidden();
+    $this->post('/stocks/minimums', [])->assertForbidden();
+
+    $as($d['site_storekeeper']);
+    $this->get('/stocks')->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('stocks/index')->has('overview.central', 0)->where('overview.sites.0.code', 'SITE2')->has('overview.sites', 1)
+        ->where('consolidated', false)->where('movementForm.types', [['value' => 'in', 'label' => 'Entrée'], ['value' => 'out', 'label' => 'Sortie']]));
+    $this->get('/home')->assertInertia(fn (Assert $page) => $page->has('stock.overview.value')->has('stock.movementForm'));
+
+    $as($d['director']);
+    $this->get('/stocks')->assertOk()->assertInertia(fn (Assert $page) => $page->where('consolidated', true)->has('sites', 3)->where('can.minimum', true));
+    $this->get("/stocks?site={$d['site2']}")->assertInertia(fn (Assert $page) => $page->where('selectedSite', $d['site2'])->has('overview.central', 0));
+    $this->get('/stocks/movements?type=in')->assertOk()->assertInertia(fn (Assert $page) => $page->component('stocks/movements')->where('history.total', 33));
+});
+
+it('enregistre un mouvement depuis l’écran et affiche l’erreur métier sous le formulaire', function () {
+    $d = stockDemo();
+    $this->actingAs(User::query()->findOrFail($d['central']));
+
+    $this->post('/stocks/movements', [
+        'warehouse_id' => $d['mag_mp'], 'type' => 'out', 'reason' => '',
+        'lines' => [['product_id' => $d['flour'], 'quantity' => '1', 'unit' => 'purchase'], ['product_id' => $d['eggs'], 'quantity' => '30', 'unit' => 'stock']],
+    ])->assertSessionHasNoErrors()->assertSessionHas('success', '2 mouvements enregistrés.');
+
+    $this->from('/stocks')->post('/stocks/movements', [
+        'warehouse_id' => $d['mag_mp'], 'type' => 'out', 'lines' => [['product_id' => $d['yeast'], 'quantity' => '100', 'unit' => 'stock']],
+    ])->assertRedirect('/stocks')->assertSessionHasErrors(['action' => 'Stock insuffisant pour Levure boulangère : disponible 15 kg, demandé 100 kg.']);
+
+    $this->post('/stocks/movements', ['warehouse_id' => $d['mag_mp'], 'type' => 'adjustment', 'lines' => [['product_id' => $d['yeast'], 'quantity' => '-1', 'unit' => 'stock']]])
+        ->assertSessionHasErrors(['reason' => 'Le motif est obligatoire pour un ajustement.']);
+
+    expect(levelOf($d['mag_mp'], $d['flour']))->toBe('1300.000');
+});
+
+it('modifie le minimum d’un site depuis l’écran (direction)', function () {
+    $d = stockDemo();
+    $this->actingAs(User::query()->findOrFail($d['director']));
+
+    $this->post('/stocks/minimums', ['site_id' => $d['site2'], 'product_id' => $d['flour'], 'quantity' => '450'])
+        ->assertSessionHasNoErrors()->assertSessionHas('success', 'Minimum du site enregistré.');
+    expect(DB::table('stock_minimums')->value('quantity'))->toBe('450.000');
+});

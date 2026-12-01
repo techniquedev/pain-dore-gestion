@@ -25,6 +25,18 @@ enum MovementType: string
         };
     }
 
+    public function label(): string
+    {
+        return match ($this) {
+            self::In => 'Entrée',
+            self::Out => 'Sortie',
+            self::Adjustment => 'Ajustement',
+            self::TransferOut => 'Transfert sortant',
+            self::TransferIn => 'Transfert entrant',
+            self::Count => 'Inventaire',
+        };
+    }
+
     public function permission(): string
     {
         return match ($this) {

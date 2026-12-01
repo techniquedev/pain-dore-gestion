@@ -86,5 +86,7 @@ it('est atomique : une erreur après l’écriture du mouvement ne laisse rien',
 
 it('refuse une quantité mal formée ou à plus de 3 décimales', function (string $qty) {
     $f = Fixtures::bakery();
-    inventoryMove($f, MovementType::In, $qty);
-})->throws(InvalidArgumentException::class)->with(['1.2345', 'abc']);
+    // Erreur métier (affichée sous le formulaire) et rien n'est écrit.
+    expect(fn () => inventoryMove($f, MovementType::In, $qty))->toThrow(BusinessRuleViolation::class, '3 décimales au plus');
+    expect(DB::table('stock_movements')->count())->toBe(0);
+})->with(['1.2345', 'abc']);

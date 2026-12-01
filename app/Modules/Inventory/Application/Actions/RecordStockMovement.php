@@ -7,16 +7,19 @@ namespace App\Modules\Inventory\Application\Actions;
 use App\Modules\Identity\Application\Authorizer;
 use App\Modules\Inventory\Application\Data\MovementLine;
 use App\Modules\Inventory\Application\Data\MovementResult;
+use App\Modules\Inventory\Domain\MovementType;
 use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
 use App\Modules\Shared\Application\Contracts\ProductStockInfo;
 use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
+use App\Modules\Shared\Domain\Decimal;
 use App\Modules\Shared\Domain\Id;
 use App\Modules\Shared\Domain\Quantity;
 use App\Modules\Shared\Infrastructure\Site\CurrentSite;
 use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 use RuntimeException;
 
 /**
@@ -54,9 +57,25 @@ final class RecordStockMovement
         $infos = [];
         $sites = [];
         foreach ($lines as $i => $line) {
-            $this->authorizer->ensure($actorId, $line->type->permission());
+            $sites[$i] = $this->warehouseSite($line->warehouseId);
+            // Le droit est vérifié sur le site de l'emplacement (un magasinier n'agit que sur ses sites).
+            $this->authorizer->ensure($actorId, $line->type->permission(), (string) Id::fromBytes($sites[$i]));
 
-            $qty = Quantity::of($line->quantity, 'stock');
+            $info = $this->products->stockInfo($line->productId);
+            if ($info === null || ! $info->isActive) {
+                throw new BusinessRuleViolation('Produit introuvable ou inactif.');
+            }
+            $infos[$i] = $info;
+
+            if ($line->type === MovementType::Adjustment && trim((string) $line->reason) === '') {
+                throw new BusinessRuleViolation("Le motif est obligatoire pour un ajustement ({$info->name}).");
+            }
+
+            try {
+                $qty = Quantity::of($this->inStockUnit($line, $info), 'stock');
+            } catch (InvalidArgumentException) {
+                throw new BusinessRuleViolation("Quantité invalide pour {$info->name} (3 décimales au plus).");
+            }
             if ($qty->isZero()) {
                 throw new BusinessRuleViolation('Une quantité nulle ne crée pas de mouvement.');
             }
@@ -64,13 +83,6 @@ final class RecordStockMovement
                 throw new BusinessRuleViolation('Pour une entrée ou une sortie, saisir une quantité positive.');
             }
             $deltas[$i] = $line->type->sign() === -1 ? $qty->negate() : $qty;
-
-            $info = $this->products->stockInfo($line->productId);
-            if ($info === null || ! $info->isActive) {
-                throw new BusinessRuleViolation('Produit introuvable ou inactif.');
-            }
-            $infos[$i] = $info;
-            $sites[$i] = $this->warehouseSite($line->warehouseId);
         }
 
         // 2. Lignes de niveau manquantes créées à zéro AVANT la transaction : dans la
@@ -109,9 +121,10 @@ final class RecordStockMovement
                 $current = Quantity::of((string) $level->quantity, 'stock');
                 $next = $current->add($deltas[$i]);
                 if ($next->isNegative() && ! $info->allowNegativeStock) {
+                    // RG-04 : le stock d'un emplacement ne devient jamais négatif.
                     throw new BusinessRuleViolation(sprintf(
-                        'Stock insuffisant pour %s : disponible %s %s, demandé %s.',
-                        $info->name, $current->toDecimal(), $info->stockUnitCode, $deltas[$i]->negate()->toDecimal(),
+                        'Stock insuffisant pour %s : disponible %s, demandé %s.',
+                        $info->name, self::display($current, $info), self::display($deltas[$i]->negate(), $info),
                     ));
                 }
 
@@ -167,6 +180,33 @@ final class RecordStockMovement
         });
     }
 
+    /** Quantité de la ligne dans l'unité de stock (conversion exacte depuis l'unité d'achat). */
+    private function inStockUnit(MovementLine $line, ProductStockInfo $info): string
+    {
+        try {
+            $quantity = Decimal::normalize($line->quantity);
+        } catch (InvalidArgumentException) {
+            throw new BusinessRuleViolation("Quantité invalide pour {$info->name} (3 décimales au plus).");
+        }
+        if ($line->unit === MovementLine::UNIT_STOCK) {
+            return $quantity;
+        }
+        if ($line->unit !== MovementLine::UNIT_PURCHASE || $info->purchaseFactor === null) {
+            throw new BusinessRuleViolation("{$info->name} n’a pas d’unité d’achat : saisir la quantité en {$info->stockUnitCode}.");
+        }
+
+        return Decimal::round(Decimal::mul($quantity, $info->purchaseFactor), 3);
+    }
+
+    /** « 15 kg », « 2,5 sacs (125 kg) » pour les messages. */
+    private static function display(Quantity $quantity, ProductStockInfo $info): string
+    {
+        $stock = str_replace('.', ',', Decimal::trim($quantity->toDecimal()));
+        $unit = Decimal::compare(Decimal::trim(ltrim($quantity->toDecimal(), '-')), '2') >= 0 ? $info->stockUnitPlural : $info->stockUnitShort;
+
+        return $stock.' '.($unit !== '' ? $unit : $info->stockUnitCode);
+    }
+
     /** Site propriétaire de l'entrepôt (binaire), après contrôle d'appartenance au site courant. */
     private function warehouseSite(string $warehouseId): string
     {
@@ -174,7 +214,8 @@ final class RecordStockMovement
         if ($warehouse === null || ! $warehouse->is_active) {
             throw new BusinessRuleViolation('Entrepôt introuvable ou inactif.');
         }
-        if ($this->currentSite->isSite() && $warehouse->site_id !== Id::toBytes($this->currentSite->id())) {
+        // Serveur de site configuré : seuls ses emplacements (sans site configuré, pas de filtrage, comme SiteScope).
+        if ($this->currentSite->isSite() && $this->currentSite->id() !== null && $warehouse->site_id !== Id::toBytes($this->currentSite->id())) {
             throw new BusinessRuleViolation("Cet entrepôt n'appartient pas à ce site.");
         }
 

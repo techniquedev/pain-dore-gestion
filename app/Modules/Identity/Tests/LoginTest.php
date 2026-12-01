@@ -100,10 +100,13 @@ it('construit le menu à partir des permissions', function () {
 
     $this->get('/home')->assertInertia(fn (Assert $page) => $page
         ->where('navigation.0.key', 'pilotage')
-        ->where('navigation.1.key', 'admin')
-        ->where('navigation.1.label', 'Administration')
-        ->where('navigation.1.screens.0.url', '/admin/products')
-        ->has('navigation', 2));
+        ->where('navigation.1.key', 'stocks')
+        ->where('navigation.1.screens.0.url', '/stocks')
+        ->where('navigation.1.screens.1.url', '/stocks/movements')
+        ->where('navigation.2.key', 'admin')
+        ->where('navigation.2.label', 'Administration')
+        ->where('navigation.2.screens.0.url', '/admin/products')
+        ->has('navigation', 3));
 });
 
 it('redirige la racine et un visiteur vers la connexion', function () {

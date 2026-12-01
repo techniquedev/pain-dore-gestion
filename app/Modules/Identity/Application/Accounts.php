@@ -51,6 +51,33 @@ final class Accounts
         ];
     }
 
+    /** Id d'un compte actif par son e-mail (seeders, commandes), ou null. */
+    public function idByEmail(string $email): ?string
+    {
+        $id = DB::table('users')->where('email', mb_strtolower(trim($email)))->where('is_active', true)->whereNull('deleted_at')->value('id');
+
+        return $id === null ? null : (string) Id::fromBytes((string) $id);
+    }
+
+    /**
+     * Noms d'utilisateurs, pour afficher l'auteur d'une écriture dans un autre module.
+     *
+     * @param  list<string>  $userIds
+     * @return array<string, string> id => nom
+     */
+    public function names(array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+        $result = [];
+        foreach (DB::table('users')->whereIn('id', array_map(fn (string $id) => Id::toBytes($id), $userIds))->get(['id', 'name']) as $u) {
+            $result[(string) Id::fromBytes($u->id)] = (string) $u->name;
+        }
+
+        return $result;
+    }
+
     /**
      * Sites que l'utilisateur peut consulter : tous avec la vue Direction,
      * sinon ses sites d'affectation.
