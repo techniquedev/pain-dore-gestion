@@ -6,7 +6,7 @@ Inertia + React + TypeScript + Tailwind), installe les paquets, puis applique ce
 
 ## Installation (10 minutes)
 
-Prérequis : PHP 8.3+, Composer 2, Node 22, Git, MariaDB 10.6+. Sous Windows, utiliser Git Bash.
+Prérequis : PHP 8.4+ (extensions `bcmath`, `pdo_mysql`, `intl`), Composer 2, Node 22, Git, MariaDB 10.6+. Sous Windows, utiliser Git Bash.
 
 ```bash
 bash setup.sh ../pain-dore-app
@@ -22,7 +22,7 @@ vendor/bin/phpstan analyse && vendor/bin/pint --test
 
 | Partie | Contenu |
 |---|---|
-| **Shared** | `Id` (UUIDv7, BINARY(16)), `Money` (F CFA entiers), `Quantity` (millièmes, jamais de float), `Transaction` (3 tentatives en cas d'interblocage), cast `BinaryUuid`, `UuidBuilder` (conversion automatique texte ↔ binaire dans les requêtes Eloquent), `SiteScope` (filtre `site_id` implicite), macros de migration `uuidPrimary()`, `uuidRef()` et `commonColumns()`, contrats `Outbox` et `ProductLookup` |
+| **Shared** | `Id` (UUIDv7, BINARY(16)), `Money` (F CFA entiers), `Quantity` (millièmes, jamais de float), `Decimal` (calculs exacts avec l'extension PHP `bcmath`, déclarée `ext-bcmath` dans `composer.json`), `Transaction` (3 tentatives en cas d'interblocage), cast `BinaryUuid`, `UuidBuilder` (conversion automatique texte ↔ binaire dans les requêtes Eloquent), `SiteScope` (filtre `site_id` implicite), macros de migration `uuidPrimary()`, `uuidRef()` et `commonColumns()`, contrats `Outbox` et `ProductLookup` |
 | **Identity** | Tables `sites`, `users`, `roles`, `permissions`, `role_permission`, `user_site_roles`, `audit_logs` ; catalogue des permissions et matrice des 5 rôles (`Permissions.php`, à valider le 03/12) ; `Gate::before` (chaque permission est une *ability* : `$this->authorize('inventory.movement.in')`) ; `Authorizer` pour revérifier dans les Actions ; Action `AssignRole` (central uniquement) ; seeder idempotent |
 | **Catalog** | Tables `units`, `product_categories`, `products`, `product_prices`, `recipes`, `recipe_lines` avec contraintes CHECK ; Action `CreateProduct` (produit + prix + audit + outbox dans une transaction) ; `DatabaseProductLookup` |
 | **Inventory** | Tables `warehouses`, `stock_movements` (journal en ajout seul), `stock_levels` (CHECK : jamais négatif sauf autorisation), `stock_counts`, `stock_count_lines`, `stock_transfers` ; Action `RecordStockMovement` (verrou `FOR UPDATE` ordonné, invariants, alerte de seuil) ; commande `inventory:verify` planifiée chaque nuit à 02:30 sur les sites |
@@ -57,4 +57,11 @@ vendor/bin/phpstan analyse && vendor/bin/pint --test
 2. **Inventory** : Actions d'inventaire physique (validation → mouvements `count`), d'envoi et de réception de transfert.
 3. **Identity** : écrans de connexion (verrouillage après 5 échecs, session de 8 h), gestion des comptes, `site:register`.
 4. **Écrans React** des modules Catalog et Inventory, et stockage hors ligne de la PWA (lecture seule).
-5. **Installeur** du serveur de site (PowerShell) et **déploiement de recette** sur PlanetHoster (cron `schedule:run` chaque minute). Avant S3, vérifier l'intervalle minimal du cron, l'accès SSH et la version de MariaDB.
+5. **Installeur** du serveur de site (PowerShell) et **déploiement de recette** sur PlanetHoster (cron `schedule:run` chaque minute). Avant S3, faire les vérifications ci-dessous.
+
+## À vérifier sur le compte PlanetHoster
+
+- Intervalle minimal du cron (`schedule:run` chaque minute).
+- Accès SSH.
+- Version de MariaDB (10.6+).
+- PHP 8.4 disponible dans N0C, avec l'extension `bcmath`.
