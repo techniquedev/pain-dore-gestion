@@ -9,6 +9,7 @@ use App\Modules\Shared\Domain\BusinessRuleViolation;
 use App\Modules\Shared\Infrastructure\Site\CurrentSite;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\Support\Fixtures;
 
 /*
@@ -18,6 +19,25 @@ use Tests\Support\Fixtures;
  * exactement 20 réussissent, 5 sont refusées, niveau final 0, jamais négatif.
  */
 uses(DatabaseTruncation::class);
+
+/*
+ * DatabaseTruncation vide la base AVANT le test, pas après : ses données
+ * validées (site COT01, emplacements, produits) restaient visibles des tests
+ * suivants en RefreshDatabase, qui ne font que des transactions annulées.
+ * On laisse donc la base vide derrière nous (toutes les tables sauf migrations).
+ */
+afterEach(function () {
+    $tables = array_diff(
+        Schema::getTableListing(DB::getDatabaseName(), schemaQualified: false),
+        ['migrations'],
+    );
+
+    Schema::withoutForeignKeyConstraints(function () use ($tables) {
+        foreach ($tables as $table) {
+            DB::table($table)->truncate();
+        }
+    });
+});
 
 it('reste exact sous 25 sorties simultanées', function () {
     if (! function_exists('pcntl_fork')) {
@@ -69,4 +89,4 @@ it('reste exact sous 25 sorties simultanées', function () {
         ->and(DB::table('stock_movements')->where('type', 'out')->count())->toBe(20);
 
     $this->artisan('inventory:verify')->assertSuccessful();
-});
+})->group('concurrency');

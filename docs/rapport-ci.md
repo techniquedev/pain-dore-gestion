@@ -42,3 +42,40 @@ En attente du push. `gh` n'est pas installé sur le poste : il faut suivre l'ong
 
 - Statut du workflow CI : à compléter.
 - **Test de concurrence « reste exact sous 25 sorties simultanées »** : à compléter. Il n'a jamais tourné : il est ignoré sous Windows (pas de `pcntl`), et la CI ne pouvait pas l'atteindre tant que `composer install` échouait.
+
+## Correctif : le test de concurrence polluait la base (CI : 20 échecs, 145 réussis)
+
+### Cause
+
+Le test `ConcurrentStockMovementTest` tourne enfin sous Linux et **passe**. Mais il utilise `DatabaseTruncation`, qui vide la base *avant* le test, pas après : ses données validées (site COT01, emplacement MAG, produit, comptes) restaient en base. Les tests suivants en `RefreshDatabase` ne refont pas les migrations (déjà faites dans le processus) et ne travaillent que dans des transactions annulées : ils retrouvaient ces données. D'où `Duplicate entry 'COT01' for key 'sites_code_unique'` (RecordStockMovementTest, WarehouseTest), 4 sites au lieu de 3 et l'emplacement « MAG » au lieu de « MAG-MP » (StockScreensTest). Sous Windows, le test est ignoré avant d'écrire quoi que ce soit : le problème ne pouvait pas y apparaître.
+
+### Modifications
+
+| Fichier | Modification |
+|---|---|
+| `ConcurrentStockMovementTest.php` | `afterEach` : vide toutes les tables du schéma sauf `migrations` (`Schema::withoutForeignKeyConstraints`, soit `SET FOREIGN_KEY_CHECKS=0` puis `TRUNCATE` table par table, et les contrôles sont réactivés même en cas d'erreur). Ce que le test vérifie ne change pas. Il est placé dans le groupe Pest `concurrency`. Les processus enfants se terminent par `SIGKILL` et n'exécutent donc pas ce nettoyage : seul le parent le fait. |
+| `ci.yml` | « Tests (Pest, MariaDB réelle) » : `pest --compact --exclude-group=concurrency`. Nouvelle étape « Test de concurrence » ensuite : `pest --compact --group=concurrency`, avec un résultat visible séparément dans GitHub. |
+| `package-lock.json` | `npm audit fix` (sans `--force`), en deux passes : 25 → 8 → **0 vulnérabilité**. `package.json` est inchangé, sans aucun changement de version majeure. |
+
+### Vérification locale (ordre de la CI simulé)
+
+Sous Windows, le test de concurrence est ignoré avant d'écrire en base. Un test temporaire (non commité) a donc reproduit son comportement : `DatabaseTruncation`, `Fixtures::bakery()` et une entrée de 20 validée, puis les mêmes fichiers dans l'ordre de la CI.
+
+| Exécution | Résultat |
+|---|---|
+| Test temporaire **sans** `afterEach`, puis `RecordStockMovementTest`, puis `StockScreensTest` | **12 échecs**, 9 réussis : « actual size 4 matches expected size 3 », `'MAG'` au lieu de `'MAG-MP'`. L'échec de la CI est reproduit. |
+| Test temporaire **avec** `afterEach`, puis les mêmes fichiers | **21 réussis** (223 assertions) |
+| `pest --list-tests --group=concurrency` / `--exclude-group=concurrency` | 1 test (le test de concurrence) / il n'apparaît pas |
+| `pint --test` sur le test modifié | OK |
+| `npm run lint`, `format:check`, `test:js`, `types`, `build` après `npm audit fix` | OK |
+
+La suite complète n'a pas été lancée (mémoire du poste).
+
+### npm audit
+
+Avant : 25 vulnérabilités (3 faibles, 6 modérées, 13 hautes, 3 critiques). La première passe de `npm audit fix` en a laissé 8 (7 modérées, 1 haute : `brace-expansion` et `minimatch` sous `@typescript-eslint/*`), toutes marquées « corrigeables sans `--force` ». La seconde passe les a corrigées. **Il n'en reste aucune.**
+
+### CI
+
+- Étape « Tests (Pest, MariaDB réelle) » : à compléter.
+- Étape « Test de concurrence » : à compléter.

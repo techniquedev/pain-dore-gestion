@@ -72,5 +72,10 @@ jobs:
           npm run types --if-present
           npm run build
 
+      # Le test de concurrence (processus forkés, données validées) tourne à part :
+      # son résultat est visible séparément et il ne peut pas polluer la suite principale.
       - name: Tests (Pest, MariaDB réelle)
-        run: vendor/bin/pest --compact
+        run: vendor/bin/pest --compact --exclude-group=concurrency
+
+      - name: Test de concurrence
+        run: vendor/bin/pest --compact --group=concurrency
