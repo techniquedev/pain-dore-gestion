@@ -36,6 +36,20 @@ final class Sites
         ];
     }
 
+    /** @return array{id: string, code: string, name: string, type: string, is_active: bool}|null site non supprimé */
+    public function find(string $siteId): ?array
+    {
+        $site = DB::table('sites')->where('id', Id::toBytes($siteId))->whereNull('deleted_at')->first(['code', 'name', 'type', 'is_active']);
+        if ($site === null) {
+            return null;
+        }
+
+        return [
+            'id' => (string) Id::fromBytes($siteId), 'code' => (string) $site->code, 'name' => (string) $site->name,
+            'type' => (string) $site->type, 'is_active' => (bool) $site->is_active,
+        ];
+    }
+
     /**
      * Sites non supprimés, actifs puis désactivés, par code.
      *

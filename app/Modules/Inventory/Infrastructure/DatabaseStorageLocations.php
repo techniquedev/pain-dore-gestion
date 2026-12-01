@@ -21,12 +21,13 @@ final class DatabaseStorageLocations implements StorageLocations
             ->whereIn('site_id', array_map(fn (string $id) => Id::toBytes($id), $siteIds))
             ->whereNull('deleted_at')
             ->orderBy('code')
-            ->get(['site_id', 'code', 'name', 'type', 'is_active']);
+            ->get(['id', 'site_id', 'code', 'name', 'type', 'is_active']);
 
         $result = [];
         foreach ($rows as $row) {
             $type = WarehouseType::tryFrom((string) $row->type);
             $result[(string) Id::fromBytes($row->site_id)][] = [
+                'id' => (string) Id::fromBytes($row->id),
                 'code' => (string) $row->code,
                 'name' => (string) $row->name,
                 'type' => (string) $row->type,
@@ -36,5 +37,10 @@ final class DatabaseStorageLocations implements StorageLocations
         }
 
         return $result;
+    }
+
+    public function types(): array
+    {
+        return array_map(fn (WarehouseType $t) => ['value' => $t->value, 'label' => $t->label()], WarehouseType::cases());
     }
 }

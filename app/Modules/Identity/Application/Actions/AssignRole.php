@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Identity\Application\Actions;
 
 use App\Modules\Identity\Application\Authorizer;
+use App\Modules\Identity\Application\DirectorGuard;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Identity\Infrastructure\Auth\PermissionResolver;
 use App\Modules\Shared\Application\Contracts\Outbox;
@@ -25,6 +26,7 @@ final class AssignRole
         private readonly Outbox $outbox,
         private readonly CurrentSite $currentSite,
         private readonly PermissionResolver $resolver,
+        private readonly DirectorGuard $directors,
     ) {}
 
     public function handle(string $actorId, string $userId, string $siteId, string $roleCode): string
@@ -68,6 +70,8 @@ final class AssignRole
                 DB::table('user_site_roles')->where('id', $existing->id)
                     ->update(['role_id' => $role->id, 'version' => $version, 'updated_at' => $now]);
             }
+
+            $this->directors->ensureOneRemains();
 
             DB::table('audit_logs')->insert([
                 'id' => Id::toBytes(Id::generate()), 'site_id' => Id::toBytes($siteId), 'user_id' => Id::toBytes($actorId),

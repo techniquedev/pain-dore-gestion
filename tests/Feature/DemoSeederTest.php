@@ -22,14 +22,14 @@ it('crée le jeu de démonstration et reste idempotent', function () {
 
     expect($first)->toBe([
         'sites' => 4, 'users' => 12, 'user_site_roles' => 12, 'units' => 4, 'product_categories' => 3,
-        'products' => 9, 'product_prices' => 4, 'warehouses' => 8,
+        'products' => 9, 'product_prices' => 4, 'warehouses' => 24,
     ])->and(demoCounts())->toBe($first)
         ->and(DB::table('products')->where('type', 'raw')->count())->toBe(5)
         ->and(DB::table('product_prices as pp')->join('products as p', 'p.id', '=', 'pp.product_id')
             ->where('p.sku', 'PF-BAGUETTE')->value('pp.amount'))->toBe(250);
 });
 
-it('crée les 4 sites typés et les emplacements du SITE1', function () {
+it('crée les 4 sites typés et les emplacements des sites 1 à 3', function () {
     $this->seed(DemoSeeder::class);
 
     expect(DB::table('sites')->orderBy('code')->get(['code', 'name', 'type'])->map(fn ($s) => (array) $s)->all())->toBe([
@@ -42,8 +42,11 @@ it('crée les 4 sites typés et les emplacements du SITE1', function () {
     $site1 = DB::table('sites')->where('code', 'SITE1')->value('id');
     expect(DB::table('warehouses')->where('site_id', $site1)->orderBy('code')->pluck('type', 'code')->all())->toBe([
         'ATL-B' => 'workshop_bakery', 'ATL-P' => 'workshop_pastry', 'ATL-YG' => 'workshop_dairy', 'CF-01' => 'cold_room',
-        'MAG-MP' => 'raw_materials', 'MAG-S1' => 'central_store', 'STK-PF' => 'finished_goods', 'STK-V1' => 'sales_stock',
+        'MAG-MP' => 'central_store', 'MAG-S1' => 'raw_materials', 'STK-PF' => 'finished_goods', 'STK-V1' => 'sales_stock',
     ]);
+    $site3 = DB::table('sites')->where('code', 'SITE3')->value('id');
+    expect(DB::table('warehouses')->where('site_id', $site3)->orderBy('code')->pluck('code')->all())
+        ->toBe(['ATL-B', 'ATL-P', 'ATL-YG', 'CF-03', 'CF-B', 'MAG-S3', 'STK-PF', 'STK-VB']);
 });
 
 it('crée un compte par rôle, mot de passe Demo@2026 et PIN hachés', function () {

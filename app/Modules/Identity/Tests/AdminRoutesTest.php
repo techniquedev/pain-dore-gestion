@@ -177,6 +177,7 @@ it('affiche chaque site avec ses emplacements', function () {
         ->has('sites.2.locations', 8)
         ->where('sites.2.locations.0.code', 'ATL-B')
         ->where('sites.2.locations.0.name', 'Atelier boulangerie')
+        ->has('locationTypes', 8)
         ->where('can.manage', false));
 });
 

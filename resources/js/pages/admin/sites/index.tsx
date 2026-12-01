@@ -10,14 +10,9 @@ import { type Option, type SharedData } from '@/types';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { MapPin, Plus } from 'lucide-react';
 import { type FormEventHandler, useState } from 'react';
+import { LocationDialog, type LocationRow } from '@/components/admin/location-dialog';
 
-interface Location {
-    code: string;
-    name: string;
-    type: string;
-    type_label: string;
-    is_active: boolean;
-}
+type Location = LocationRow;
 
 interface Site {
     id: string;
@@ -32,10 +27,11 @@ interface Site {
 
 type SiteForm = { code: string; name: string; type: string; address: string };
 
-export default function SitesIndex({ sites, types, can }: { sites: Site[]; types: Option[]; can: { manage: boolean } }) {
+export default function SitesIndex({ sites, types, locationTypes, can }: { sites: Site[]; types: Option[]; locationTypes: Option[]; can: { manage: boolean } }) {
     const { errors } = usePage<SharedData>().props;
     const [editing, setEditing] = useState<Site | 'new' | null>(null);
     const [toggling, setToggling] = useState<Site | null>(null);
+    const [location, setLocation] = useState<{ site: Site; location: Location | null } | null>(null);
 
     return (
         <AppLayout title="Sites & emplacements">
@@ -82,10 +78,22 @@ export default function SitesIndex({ sites, types, can }: { sites: Site[]; types
                         ) : (
                             <ul className="divide-y divide-pd-line rounded-[10px] border border-pd-line">
                                 {site.locations.map((l) => (
-                                    <li key={l.code} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                                    <li key={l.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
                                         <span className="w-20 shrink-0 font-semibold text-pd-ink">{l.code}</span>
-                                        <span className="flex-1 text-pd-ink">{l.name}</span>
+                                        <span className="flex-1 text-pd-ink">
+                                            {l.name}
+                                            <span className="block text-xs text-pd-muted">{l.type_label}</span>
+                                        </span>
                                         {!l.is_active && <Badge variant="neutral">Inactif</Badge>}
+                                        {can.manage && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setLocation({ site, location: l })}
+                                                className="text-sm font-semibold text-pd-accent hover:text-pd-accent-strong"
+                                            >
+                                                Modifier
+                                            </button>
+                                        )}
                                     </li>
                                 ))}
                             </ul>
@@ -94,8 +102,13 @@ export default function SitesIndex({ sites, types, can }: { sites: Site[]; types
                         {can.manage && (
                             <div className="mt-4 flex gap-2">
                                 <Button size="sm" variant="outline" onClick={() => setEditing(site)}>
-                                    Modifier
+                                    Modifier le site
                                 </Button>
+                                {site.is_active && (
+                                    <Button size="sm" variant="outline" onClick={() => setLocation({ site, location: null })}>
+                                        <Plus className="size-4" /> Emplacement
+                                    </Button>
+                                )}
                                 <Button
                                     size="sm"
                                     variant="ghost"
@@ -109,6 +122,16 @@ export default function SitesIndex({ sites, types, can }: { sites: Site[]; types
                     </Card>
                 ))}
             </div>
+
+            {location !== null && (
+                <LocationDialog
+                    site={location.site}
+                    location={location.location}
+                    sites={sites.filter((s) => s.is_active)}
+                    types={locationTypes}
+                    onClose={() => setLocation(null)}
+                />
+            )}
 
             {editing !== null && <SiteDialog site={editing === 'new' ? null : editing} types={types} onClose={() => setEditing(null)} />}
 

@@ -15,7 +15,10 @@ interface StorageLocations
      * Clé : UUID du site ; valeur : ses emplacements triés par code.
      *
      * @param  list<string>  $siteIds  UUID des sites voulus
-     * @return array<string, list<array{code: string, name: string, type: string, type_label: string, is_active: bool}>>
+     * @return array<string, list<array{id: string, code: string, name: string, type: string, type_label: string, is_active: bool}>>
      */
     public function bySite(array $siteIds): array;
+
+    /** @return list<array{value: string, label: string}> types d'emplacement proposés à la saisie */
+    public function types(): array;
 }

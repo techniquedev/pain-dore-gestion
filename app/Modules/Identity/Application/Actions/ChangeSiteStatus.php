@@ -6,6 +6,7 @@ namespace App\Modules\Identity\Application\Actions;
 
 use App\Modules\Identity\Application\AuditTrail;
 use App\Modules\Identity\Application\Authorizer;
+use App\Modules\Identity\Application\DirectorGuard;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Identity\Infrastructure\Auth\PermissionResolver;
 use App\Modules\Shared\Application\Contracts\Outbox;
@@ -28,6 +29,7 @@ final class ChangeSiteStatus
         private readonly AuditTrail $audit,
         private readonly CurrentSite $currentSite,
         private readonly PermissionResolver $resolver,
+        private readonly DirectorGuard $directors,
     ) {}
 
     public function deactivate(string $actorId, string $siteId): void
@@ -65,6 +67,9 @@ final class ChangeSiteStatus
             $version = (int) $site->version + 1;
             DB::table('sites')->where('id', Id::toBytes($siteId))
                 ->update(['is_active' => $active, 'version' => $version, 'updated_at' => now('UTC')]);
+            if (! $active) {
+                $this->directors->ensureOneRemains();
+            }
 
             $action = $active ? 'identity.site.reactivated' : 'identity.site.deactivated';
             $this->audit->record($actorId, $action, 'sites', $siteId, $siteId, ['is_active' => ! $active], ['is_active' => $active]);

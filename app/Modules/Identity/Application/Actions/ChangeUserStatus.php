@@ -6,6 +6,7 @@ namespace App\Modules\Identity\Application\Actions;
 
 use App\Modules\Identity\Application\AuditTrail;
 use App\Modules\Identity\Application\Authorizer;
+use App\Modules\Identity\Application\DirectorGuard;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Identity\Infrastructure\Auth\PermissionResolver;
 use App\Modules\Shared\Application\Contracts\Outbox;
@@ -19,7 +20,8 @@ use Illuminate\Support\Facades\DB;
  * Désactivation et réactivation d'un compte (jamais de suppression), utilisée
  * par DeactivateUser et ReactivateUser. Uniquement sur le central : le compte
  * est un référentiel synchronisé vers les sites. Un compte désactivé ne peut
- * plus se connecter et perd toutes ses permissions.
+ * plus se connecter et perd toutes ses permissions. Le dernier Directeur
+ * Général actif ne peut pas être désactivé (DirectorGuard).
  */
 final class ChangeUserStatus
 {
@@ -29,6 +31,7 @@ final class ChangeUserStatus
         private readonly AuditTrail $audit,
         private readonly CurrentSite $currentSite,
         private readonly PermissionResolver $resolver,
+        private readonly DirectorGuard $directors,
     ) {}
 
     public function handle(string $actorId, string $userId, bool $active): void
@@ -57,6 +60,9 @@ final class ChangeUserStatus
                 $changes['remember_token'] = null;     // invalide les cookies « se souvenir de moi »
             }
             DB::table('users')->where('id', Id::toBytes($userId))->update($changes);
+            if (! $active) {
+                $this->directors->ensureOneRemains();
+            }
 
             $action = $active ? 'identity.user.reactivated' : 'identity.user.deactivated';
             $this->audit->record($actorId, $action, 'users', $userId, null, ['is_active' => ! $active], ['is_active' => $active]);
