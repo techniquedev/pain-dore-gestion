@@ -43,9 +43,12 @@ export default function AppLayout({ title, children }: { title?: string; childre
     return (
         <TooltipProvider delayDuration={200}>
             {title && <Head title={title} />}
-            <div className="flex min-h-svh bg-pd-page">
+            <div className="bg-pd-page flex min-h-svh">
                 {/* Barre d'icônes */}
-                <nav aria-label="Groupes" className="sticky top-0 hidden h-svh w-16 shrink-0 flex-col items-center gap-2 border-r border-pd-line bg-white py-4 lg:flex">
+                <nav
+                    aria-label="Groupes"
+                    className="border-pd-line sticky top-0 hidden h-svh w-16 shrink-0 flex-col items-center gap-2 border-r bg-white py-4 lg:flex"
+                >
                     <Link href={route('dashboard')} aria-label="Accueil" className="mb-3">
                         <BrandMark />
                     </Link>
@@ -73,13 +76,16 @@ export default function AppLayout({ title, children }: { title?: string; childre
 
                 {/* Panneau de sous-menu */}
                 {group && panelOpen && (
-                    <aside aria-label={group.label} className="sticky top-0 hidden h-svh w-56 shrink-0 flex-col border-r border-pd-line bg-white lg:flex">
-                        <div className="flex h-16 items-center justify-between border-b border-pd-line px-4">
-                            <span className="text-[15px] font-semibold text-pd-ink">{group.label}</span>
+                    <aside
+                        aria-label={group.label}
+                        className="border-pd-line sticky top-0 hidden h-svh w-56 shrink-0 flex-col border-r bg-white lg:flex"
+                    >
+                        <div className="border-pd-line flex h-16 items-center justify-between border-b px-4">
+                            <span className="text-pd-ink text-[15px] font-semibold">{group.label}</span>
                             <button
                                 type="button"
                                 onClick={() => togglePanel(false)}
-                                className="rounded-md p-1 text-pd-muted hover:bg-pd-head hover:text-pd-ink"
+                                className="text-pd-muted hover:bg-pd-head hover:text-pd-ink rounded-md p-1"
                                 aria-label="Replier le menu"
                             >
                                 <ChevronsLeft className="size-4" />
@@ -97,7 +103,7 @@ export default function AppLayout({ title, children }: { title?: string; childre
                             <button
                                 type="button"
                                 onClick={() => togglePanel(true)}
-                                className="hidden h-16 items-center border-b border-pd-line bg-white px-2 text-pd-muted hover:text-pd-ink lg:flex"
+                                className="border-pd-line text-pd-muted hover:text-pd-ink hidden h-16 items-center border-b bg-white px-2 lg:flex"
                                 aria-label="Déplier le menu"
                             >
                                 <ChevronsRight className="size-4" />
@@ -110,7 +116,10 @@ export default function AppLayout({ title, children }: { title?: string; childre
 
                     <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-6 lg:px-8">
                         {flash.success && (
-                            <div role="status" className="mb-4 flex items-center gap-2 rounded-[10px] bg-pd-success-soft px-4 py-2.5 text-sm font-medium text-pd-success">
+                            <div
+                                role="status"
+                                className="bg-pd-success-soft text-pd-success mb-4 flex items-center gap-2 rounded-[10px] px-4 py-2.5 text-sm font-medium"
+                            >
                                 <CheckCircle2 className="size-4" aria-hidden />
                                 {flash.success}
                             </div>
@@ -123,7 +132,7 @@ export default function AppLayout({ title, children }: { title?: string; childre
             {/* Tiroir : tablette et mobile */}
             <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
                 <SheetContent side="left" className="w-72 overflow-y-auto p-0">
-                    <div className="flex h-16 items-center gap-3 border-b border-pd-line px-4">
+                    <div className="border-pd-line flex h-16 items-center gap-3 border-b px-4">
                         <BrandMark className="size-8" />
                         <SheetTitle className="text-[15px]">Le Pain Doré</SheetTitle>
                         <SheetDescription className="sr-only">Menu de l’application</SheetDescription>
@@ -134,7 +143,7 @@ export default function AppLayout({ title, children }: { title?: string; childre
                             onClick={() => setDrawerOpen(false)}
                             className={cn(
                                 'flex items-center gap-2 rounded-[10px] px-3 py-2 text-sm',
-                                onHome ? 'bg-pd-accent-soft font-semibold text-pd-accent-strong' : 'text-pd-neutral',
+                                onHome ? 'bg-pd-accent-soft text-pd-accent-strong font-semibold' : 'text-pd-neutral',
                             )}
                         >
                             <House className="size-4" /> Accueil
@@ -144,7 +153,7 @@ export default function AppLayout({ title, children }: { title?: string; childre
 
                             return (
                                 <section key={g.key} aria-label={g.label}>
-                                    <h2 className="mb-1.5 flex items-center gap-2 px-3 text-xs font-semibold tracking-wide text-pd-muted uppercase">
+                                    <h2 className="text-pd-muted mb-1.5 flex items-center gap-2 px-3 text-xs font-semibold tracking-wide uppercase">
                                         <Icon className="size-4" aria-hidden /> {g.label}
                                     </h2>
                                     <ScreenList group={g} currentUrl={url} onNavigate={() => setDrawerOpen(false)} />
@@ -158,9 +167,21 @@ export default function AppLayout({ title, children }: { title?: string; childre
     );
 }
 
-function RailButton({ label, active, href, onClick, children }: { label: string; active: boolean; href?: string; onClick?: () => void; children: ReactNode }) {
+function RailButton({
+    label,
+    active,
+    href,
+    onClick,
+    children,
+}: {
+    label: string;
+    active: boolean;
+    href?: string;
+    onClick?: () => void;
+    children: ReactNode;
+}) {
     const className = cn(
-        'flex size-10 items-center justify-center rounded-[10px] transition-colors focus-visible:ring-2 focus-visible:ring-pd-accent focus-visible:outline-none',
+        'focus-visible:ring-pd-accent flex size-10 items-center justify-center rounded-[10px] transition-colors focus-visible:ring-2 focus-visible:outline-none',
         active ? 'bg-pd-accent-soft text-pd-accent-strong' : 'text-pd-muted hover:bg-pd-head hover:text-pd-ink',
     );
 

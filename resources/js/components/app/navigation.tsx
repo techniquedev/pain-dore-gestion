@@ -44,7 +44,9 @@ export function ScreenList({ group, currentUrl, onNavigate }: { group: NavGroup;
                             aria-current={active ? 'page' : undefined}
                             className={cn(
                                 'block rounded-[10px] px-3 py-2 text-sm transition-colors',
-                                active ? 'bg-pd-accent-soft font-semibold text-pd-accent-strong' : 'text-pd-neutral hover:bg-pd-head hover:text-pd-ink',
+                                active
+                                    ? 'bg-pd-accent-soft text-pd-accent-strong font-semibold'
+                                    : 'text-pd-neutral hover:bg-pd-head hover:text-pd-ink',
                             )}
                         >
                             {screen.label}
@@ -59,7 +61,10 @@ export function ScreenList({ group, currentUrl, onNavigate }: { group: NavGroup;
 /** Marque : pastille dorée. */
 export function BrandMark({ className }: { className?: string }) {
     return (
-        <span className={cn('flex size-9 items-center justify-center rounded-[10px] bg-pd-accent text-[15px] font-bold text-white', className)} aria-hidden>
+        <span
+            className={cn('bg-pd-accent flex size-9 items-center justify-center rounded-[10px] text-[15px] font-bold text-white', className)}
+            aria-hidden
+        >
             PD
         </span>
     );

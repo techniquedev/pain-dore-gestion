@@ -7,7 +7,9 @@
         "dev": "vite",
         "format": "prettier --write resources/",
         "format:check": "prettier --check resources/",
-        "lint": "eslint . --fix",
+        "lint": "eslint .",
+        "lint:fix": "eslint . --fix",
+        "test:js": "node --test \"tests/js/*.test.mjs\"",
         "types": "tsc --noEmit"
     },
     "devDependencies": {

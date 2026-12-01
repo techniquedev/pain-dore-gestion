@@ -51,7 +51,11 @@ export default function RecipeFormPage({ recipe, materials, units }: Props) {
         return material ? units.filter((u) => u.base_code === baseOf(material.stock_unit)) : [];
     };
 
-    const setLine = (index: number, patch: Partial<LineForm>) => setData('lines', data.lines.map((l, i) => (i === index ? { ...l, ...patch } : l)));
+    const setLine = (index: number, patch: Partial<LineForm>) =>
+        setData(
+            'lines',
+            data.lines.map((l, i) => (i === index ? { ...l, ...patch } : l)),
+        );
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
@@ -68,19 +72,28 @@ export default function RecipeFormPage({ recipe, materials, units }: Props) {
                         : 'Matières et quantités par unité de production (ex. par sac de farine).'
                 }
             />
-            {formErrors.action && <p className="mb-4 rounded-[10px] bg-pd-danger-soft px-4 py-2.5 text-sm font-medium text-pd-danger">{formErrors.action}</p>}
+            {formErrors.action && (
+                <p className="bg-pd-danger-soft text-pd-danger mb-4 rounded-[10px] px-4 py-2.5 text-sm font-medium">{formErrors.action}</p>
+            )}
 
             <form onSubmit={submit} className="grid max-w-4xl gap-5">
                 <Card title="Fiche">
                     <div className="grid gap-5 sm:grid-cols-2">
                         <Field id="code" label="Code" hint="ex. R-BOUL-02" error={formErrors.code}>
-                            <Input id="code" value={data.code} onChange={(e) => setData('code', e.target.value.toUpperCase())} readOnly={recipe !== null} maxLength={20} required />
+                            <Input
+                                id="code"
+                                value={data.code}
+                                onChange={(e) => setData('code', e.target.value.toUpperCase())}
+                                readOnly={recipe !== null}
+                                maxLength={20}
+                                required
+                            />
                         </Field>
                         <Field id="name" label="Nom" error={formErrors.name}>
                             <Input id="name" value={data.name} onChange={(e) => setData('name', e.target.value)} required />
                         </Field>
                         <div className="grid gap-1.5 sm:col-span-2">
-                            <span className="text-[13px] font-medium text-pd-neutral">Type de fiche</span>
+                            <span className="text-pd-neutral text-[13px] font-medium">Type de fiche</span>
                             <SegmentedControl
                                 label="Type de fiche"
                                 options={[
@@ -92,11 +105,22 @@ export default function RecipeFormPage({ recipe, materials, units }: Props) {
                             />
                         </div>
                         <Field id="batch" label="Unité de production" hint="ex. 1 sac de farine (50 kg)" error={formErrors.batch_label}>
-                            <Input id="batch" value={data.batch_label} onChange={(e) => setData('batch_label', e.target.value)} required maxLength={100} />
+                            <Input
+                                id="batch"
+                                value={data.batch_label}
+                                onChange={(e) => setData('batch_label', e.target.value)}
+                                required
+                                maxLength={100}
+                            />
                         </Field>
                         {data.kind === 'standard' ? (
                             <Field id="pieces" label="Pièces attendues" error={formErrors.expected_pieces}>
-                                <Input id="pieces" inputMode="decimal" value={data.expected_pieces} onChange={(e) => setData('expected_pieces', e.target.value)} />
+                                <Input
+                                    id="pieces"
+                                    inputMode="decimal"
+                                    value={data.expected_pieces}
+                                    onChange={(e) => setData('expected_pieces', e.target.value)}
+                                />
                             </Field>
                         ) : (
                             <Field
@@ -105,7 +129,12 @@ export default function RecipeFormPage({ recipe, materials, units }: Props) {
                                 hint="Pièces de chaque produit = poids ÷ grammage. Au moins 58 400 g (400 EPS de 146 g)."
                                 error={formErrors.dough_weight_grams}
                             >
-                                <Input id="dough" inputMode="decimal" value={data.dough_weight_grams} onChange={(e) => setData('dough_weight_grams', e.target.value)} />
+                                <Input
+                                    id="dough"
+                                    inputMode="decimal"
+                                    value={data.dough_weight_grams}
+                                    onChange={(e) => setData('dough_weight_grams', e.target.value)}
+                                />
                             </Field>
                         )}
                     </div>
@@ -114,12 +143,17 @@ export default function RecipeFormPage({ recipe, materials, units }: Props) {
                 <Card
                     title="Matières par unité de production"
                     actions={
-                        <Button type="button" variant="outline" size="sm" onClick={() => setData('lines', [...data.lines, { ingredient_id: '', quantity: '', unit_id: '' }])}>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setData('lines', [...data.lines, { ingredient_id: '', quantity: '', unit_id: '' }])}
+                        >
                             <Plus className="size-4" /> Ligne
                         </Button>
                     }
                 >
-                    {formErrors.lines && <p className="mb-3 text-xs font-medium text-pd-danger">{formErrors.lines}</p>}
+                    {formErrors.lines && <p className="text-pd-danger mb-3 text-xs font-medium">{formErrors.lines}</p>}
                     <div className="grid gap-3">
                         {data.lines.map((line, i) => (
                             <div key={i} className="grid items-start gap-3 sm:grid-cols-[1fr_8rem_12rem_auto]">
@@ -135,8 +169,18 @@ export default function RecipeFormPage({ recipe, materials, units }: Props) {
                                         </option>
                                     ))}
                                 </NativeSelect>
-                                <Input aria-label={`Quantité ligne ${i + 1}`} inputMode="decimal" placeholder="Quantité" value={line.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} />
-                                <NativeSelect aria-label={`Unité ligne ${i + 1}`} value={line.unit_id} onChange={(e) => setLine(i, { unit_id: e.target.value })}>
+                                <Input
+                                    aria-label={`Quantité ligne ${i + 1}`}
+                                    inputMode="decimal"
+                                    placeholder="Quantité"
+                                    value={line.quantity}
+                                    onChange={(e) => setLine(i, { quantity: e.target.value })}
+                                />
+                                <NativeSelect
+                                    aria-label={`Unité ligne ${i + 1}`}
+                                    value={line.unit_id}
+                                    onChange={(e) => setLine(i, { unit_id: e.target.value })}
+                                >
                                     <option value="">Unité…</option>
                                     {unitsFor(line.ingredient_id).map((u) => (
                                         <option key={u.id} value={u.id}>
@@ -150,13 +194,22 @@ export default function RecipeFormPage({ recipe, materials, units }: Props) {
                                     size="icon"
                                     aria-label={`Retirer la ligne ${i + 1}`}
                                     disabled={data.lines.length === 1}
-                                    onClick={() => setData('lines', data.lines.filter((_, j) => j !== i))}
+                                    onClick={() =>
+                                        setData(
+                                            'lines',
+                                            data.lines.filter((_, j) => j !== i),
+                                        )
+                                    }
                                 >
                                     <Trash2 className="size-4" />
                                 </Button>
-                                {(formErrors[`lines.${i}.ingredient_id`] || formErrors[`lines.${i}.quantity`] || formErrors[`lines.${i}.unit_id`]) && (
-                                    <p className="text-xs font-medium text-pd-danger sm:col-span-4">
-                                        {formErrors[`lines.${i}.ingredient_id`] ?? formErrors[`lines.${i}.quantity`] ?? formErrors[`lines.${i}.unit_id`]}
+                                {(formErrors[`lines.${i}.ingredient_id`] ||
+                                    formErrors[`lines.${i}.quantity`] ||
+                                    formErrors[`lines.${i}.unit_id`]) && (
+                                    <p className="text-pd-danger text-xs font-medium sm:col-span-4">
+                                        {formErrors[`lines.${i}.ingredient_id`] ??
+                                            formErrors[`lines.${i}.quantity`] ??
+                                            formErrors[`lines.${i}.unit_id`]}
                                     </p>
                                 )}
                             </div>
@@ -170,7 +223,7 @@ export default function RecipeFormPage({ recipe, materials, units }: Props) {
                         value={data.instructions}
                         onChange={(e) => setData('instructions', e.target.value)}
                         rows={4}
-                        className="w-full rounded-md border border-input px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-pd-accent focus-visible:outline-none"
+                        className="border-input focus-visible:ring-pd-accent w-full rounded-md border px-3 py-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
                     />
                 </Card>
 

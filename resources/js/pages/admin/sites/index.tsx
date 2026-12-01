@@ -1,3 +1,4 @@
+import { LocationDialog, type LocationRow } from '@/components/admin/location-dialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -10,7 +11,6 @@ import { type Option, type SharedData } from '@/types';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { MapPin, Plus } from 'lucide-react';
 import { type FormEventHandler, useState } from 'react';
-import { LocationDialog, type LocationRow } from '@/components/admin/location-dialog';
 
 type Location = LocationRow;
 
@@ -27,7 +27,17 @@ interface Site {
 
 type SiteForm = { code: string; name: string; type: string; address: string };
 
-export default function SitesIndex({ sites, types, locationTypes, can }: { sites: Site[]; types: Option[]; locationTypes: Option[]; can: { manage: boolean } }) {
+export default function SitesIndex({
+    sites,
+    types,
+    locationTypes,
+    can,
+}: {
+    sites: Site[];
+    types: Option[];
+    locationTypes: Option[];
+    can: { manage: boolean };
+}) {
     const { errors } = usePage<SharedData>().props;
     const [editing, setEditing] = useState<Site | 'new' | null>(null);
     const [toggling, setToggling] = useState<Site | null>(null);
@@ -47,7 +57,7 @@ export default function SitesIndex({ sites, types, locationTypes, can }: { sites
                 }
             />
 
-            {errors.action && <p className="mb-4 rounded-[10px] bg-pd-danger-soft px-4 py-2.5 text-sm font-medium text-pd-danger">{errors.action}</p>}
+            {errors.action && <p className="bg-pd-danger-soft text-pd-danger mb-4 rounded-[10px] px-4 py-2.5 text-sm font-medium">{errors.action}</p>}
 
             <div className="grid gap-4 xl:grid-cols-2">
                 {sites.map((site) => (
@@ -68,28 +78,28 @@ export default function SitesIndex({ sites, types, locationTypes, can }: { sites
                         }
                     >
                         {site.address && (
-                            <p className="-mt-2 mb-4 flex items-center gap-1.5 text-sm text-pd-muted">
+                            <p className="text-pd-muted -mt-2 mb-4 flex items-center gap-1.5 text-sm">
                                 <MapPin className="size-3.5" aria-hidden /> {site.address}
                             </p>
                         )}
 
                         {site.locations.length === 0 ? (
-                            <p className="text-sm text-pd-muted">Aucun emplacement.</p>
+                            <p className="text-pd-muted text-sm">Aucun emplacement.</p>
                         ) : (
-                            <ul className="divide-y divide-pd-line rounded-[10px] border border-pd-line">
+                            <ul className="divide-pd-line border-pd-line divide-y rounded-[10px] border">
                                 {site.locations.map((l) => (
                                     <li key={l.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-                                        <span className="w-20 shrink-0 font-semibold text-pd-ink">{l.code}</span>
-                                        <span className="flex-1 text-pd-ink">
+                                        <span className="text-pd-ink w-20 shrink-0 font-semibold">{l.code}</span>
+                                        <span className="text-pd-ink flex-1">
                                             {l.name}
-                                            <span className="block text-xs text-pd-muted">{l.type_label}</span>
+                                            <span className="text-pd-muted block text-xs">{l.type_label}</span>
                                         </span>
                                         {!l.is_active && <Badge variant="neutral">Inactif</Badge>}
                                         {can.manage && (
                                             <button
                                                 type="button"
                                                 onClick={() => setLocation({ site, location: l })}
-                                                className="text-sm font-semibold text-pd-accent hover:text-pd-accent-strong"
+                                                className="text-pd-accent hover:text-pd-accent-strong text-sm font-semibold"
                                             >
                                                 Modifier
                                             </button>
@@ -200,10 +210,17 @@ function SiteDialog({ site, types, onClose }: { site: Site | null; types: Option
                         <DialogTitle>{site ? `Modifier ${site.code}` : 'Nouveau site'}</DialogTitle>
                         <DialogDescription>{site ? 'Le code du site ne change pas.' : 'Le code est définitif (ex. SITE4).'}</DialogDescription>
                     </DialogHeader>
-                    {formErrors.action && <p className="text-sm font-medium text-pd-danger">{formErrors.action}</p>}
+                    {formErrors.action && <p className="text-pd-danger text-sm font-medium">{formErrors.action}</p>}
                     {site === null && (
                         <Field id="code" label="Code" error={formErrors.code}>
-                            <Input id="code" value={data.code} onChange={(e) => setData('code', e.target.value.toUpperCase())} maxLength={20} required className="w-40" />
+                            <Input
+                                id="code"
+                                value={data.code}
+                                onChange={(e) => setData('code', e.target.value.toUpperCase())}
+                                maxLength={20}
+                                required
+                                className="w-40"
+                            />
                         </Field>
                     )}
                     <Field id="site-name" label="Nom" error={formErrors.name}>

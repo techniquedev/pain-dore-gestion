@@ -22,7 +22,7 @@ const alignClass = { left: 'text-left', right: 'text-right', center: 'text-cente
 /** Tableau : en-têtes 12px / 600 sur fond #F8FAFC, cellules 14px, marges 14px 16px, bordures #E6EAF0. */
 export function DataTable<T>({ columns, rows, rowKey, empty = 'Aucune donnée.', className }: DataTableProps<T>) {
     return (
-        <div className={cn('overflow-x-auto rounded-[14px] border border-pd-line bg-white', className)}>
+        <div className={cn('border-pd-line overflow-x-auto rounded-[14px] border bg-white', className)}>
             <table className="w-full border-collapse">
                 <thead>
                     <tr className="bg-pd-head">
@@ -31,7 +31,7 @@ export function DataTable<T>({ columns, rows, rowKey, empty = 'Aucune donnée.',
                                 key={c.key}
                                 scope="col"
                                 className={cn(
-                                    'border-b border-pd-line px-4 py-3 text-xs font-semibold whitespace-nowrap text-pd-muted',
+                                    'border-pd-line text-pd-muted border-b px-4 py-3 text-xs font-semibold whitespace-nowrap',
                                     alignClass[c.align ?? 'left'],
                                     c.className,
                                 )}
@@ -44,15 +44,18 @@ export function DataTable<T>({ columns, rows, rowKey, empty = 'Aucune donnée.',
                 <tbody>
                     {rows.length === 0 ? (
                         <tr>
-                            <td colSpan={columns.length} className="px-4 py-8 text-center text-sm text-pd-muted">
+                            <td colSpan={columns.length} className="text-pd-muted px-4 py-8 text-center text-sm">
                                 {empty}
                             </td>
                         </tr>
                     ) : (
                         rows.map((row) => (
-                            <tr key={rowKey(row)} className="border-b border-pd-line last:border-b-0">
+                            <tr key={rowKey(row)} className="border-pd-line border-b last:border-b-0">
                                 {columns.map((c) => (
-                                    <td key={c.key} className={cn('px-4 py-3.5 align-middle text-sm text-pd-ink', alignClass[c.align ?? 'left'], c.className)}>
+                                    <td
+                                        key={c.key}
+                                        className={cn('text-pd-ink px-4 py-3.5 align-middle text-sm', alignClass[c.align ?? 'left'], c.className)}
+                                    >
                                         {c.cell(row)}
                                     </td>
                                 ))}

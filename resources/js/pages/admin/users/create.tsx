@@ -45,14 +45,19 @@ export default function UsersCreate({ sites, roles, central }: Props) {
 
     return (
         <AppLayout title="Nouveau compte">
-            <PageHeader title="Nouveau compte" subtitle="Le compte est créé avec son poste et son site. Le mot de passe et le PIN ne sont jamais conservés en clair." />
+            <PageHeader
+                title="Nouveau compte"
+                subtitle="Le compte est créé avec son poste et son site. Le mot de passe et le PIN ne sont jamais conservés en clair."
+            />
 
             {!central && (
-                <p className="mb-4 rounded-[10px] bg-pd-warning-soft px-4 py-2.5 text-sm font-medium text-pd-warning">
+                <p className="bg-pd-warning-soft text-pd-warning mb-4 rounded-[10px] px-4 py-2.5 text-sm font-medium">
                     Ce serveur est un serveur de site : la création des comptes se fait uniquement sur le serveur central.
                 </p>
             )}
-            {formErrors.action && <p className="mb-4 rounded-[10px] bg-pd-danger-soft px-4 py-2.5 text-sm font-medium text-pd-danger">{formErrors.action}</p>}
+            {formErrors.action && (
+                <p className="bg-pd-danger-soft text-pd-danger mb-4 rounded-[10px] px-4 py-2.5 text-sm font-medium">{formErrors.action}</p>
+            )}
 
             <form onSubmit={submit} className="grid max-w-3xl gap-5">
                 <Card title="Identité">
@@ -61,7 +66,14 @@ export default function UsersCreate({ sites, roles, central }: Props) {
                             <Input id="name" value={data.name} onChange={(e) => setData('name', e.target.value)} required autoComplete="off" />
                         </Field>
                         <Field id="email" label="Identifiant (adresse e-mail)" error={formErrors.email}>
-                            <Input id="email" type="email" value={data.email} onChange={(e) => setData('email', e.target.value)} required autoComplete="off" />
+                            <Input
+                                id="email"
+                                type="email"
+                                value={data.email}
+                                onChange={(e) => setData('email', e.target.value)}
+                                required
+                                autoComplete="off"
+                            />
                         </Field>
                         <Field id="phone" label="Téléphone (facultatif)" error={formErrors.phone}>
                             <Input id="phone" type="tel" value={data.phone} onChange={(e) => setData('phone', e.target.value)} autoComplete="off" />
@@ -97,7 +109,14 @@ export default function UsersCreate({ sites, roles, central }: Props) {
                 <Card title="Accès">
                     <div className="grid gap-5 sm:grid-cols-2">
                         <Field id="password" label="Mot de passe" hint="8 caractères au moins." error={formErrors.password}>
-                            <Input id="password" type="password" value={data.password} onChange={(e) => setData('password', e.target.value)} required autoComplete="new-password" />
+                            <Input
+                                id="password"
+                                type="password"
+                                value={data.password}
+                                onChange={(e) => setData('password', e.target.value)}
+                                required
+                                autoComplete="new-password"
+                            />
                         </Field>
                         <Field id="password_confirmation" label="Confirmation du mot de passe" error={formErrors.password_confirmation}>
                             <Input

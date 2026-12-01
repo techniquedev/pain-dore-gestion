@@ -7,7 +7,7 @@
 export const TIME_ZONE = 'Africa/Porto-Novo';
 
 /** Espace insécable fine : « 418 000 » ne se coupe pas en fin de ligne. */
-const GROUP_SEPARATOR = ' ';
+const GROUP_SEPARATOR = '\u202F';
 
 function groupThousands(digits: string): string {
     return digits.replace(/\B(?=(\d{3})+(?!\d))/g, GROUP_SEPARATOR);
@@ -22,7 +22,7 @@ export function formatFcfa(amount: number | bigint | string): string {
     const negative = text.startsWith('-');
     const digits = (negative ? text.slice(1) : text).replace(/^0+(?=\d)/, '');
 
-    return `${negative && digits !== '0' ? '-' : ''}${groupThousands(digits)} FCFA`;
+    return `${negative && digits !== '0' ? '-' : ''}${groupThousands(digits)}\u00A0FCFA`;
 }
 
 /**
@@ -49,7 +49,7 @@ export function formatQuantity(quantity: string, unit?: string): string {
     const isZero = hundredths === 0n;
     const text = `${sign === '-' && !isZero ? '-' : ''}${groupThousands(whole)}${decimals ? `,${decimals}` : ''}`;
 
-    return unit ? `${text} ${unit}` : text;
+    return unit ? `${text}\u00A0${unit}` : text;
 }
 
 /** Singulier jusqu'à 1,99, pluriel à partir de 2 (règle française) ; comparaison sur la partie entière. */

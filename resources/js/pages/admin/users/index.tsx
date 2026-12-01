@@ -41,7 +41,11 @@ interface Props {
 type Pending = { user: UserRow; action: 'deactivate' | 'reactivate' | 'unlock' } | null;
 
 const confirmTexts = {
-    deactivate: { title: 'Désactiver ce compte ?', body: 'La personne ne pourra plus se connecter. Son historique est conservé ; le compte peut être réactivé.', cta: 'Désactiver' },
+    deactivate: {
+        title: 'Désactiver ce compte ?',
+        body: 'La personne ne pourra plus se connecter. Son historique est conservé ; le compte peut être réactivé.',
+        cta: 'Désactiver',
+    },
     reactivate: { title: 'Réactiver ce compte ?', body: 'La personne pourra de nouveau se connecter avec ses identifiants.', cta: 'Réactiver' },
     unlock: { title: 'Déverrouiller ce compte ?', body: 'Le compteur d’échecs de connexion est remis à zéro.', cta: 'Déverrouiller' },
 };
@@ -53,23 +57,27 @@ export default function UsersIndex({ users, sites, roles, filters, can, currentU
 
     const applyFilter = (key: 'site' | 'role', value: string) => {
         const next = { ...filters, [key]: value || null };
-        router.get(
-            route('admin.users.index'),
-            Object.fromEntries(Object.entries(next).filter(([, v]) => v)),
-            { preserveState: true, preserveScroll: true, replace: true },
-        );
+        router.get(route('admin.users.index'), Object.fromEntries(Object.entries(next).filter(([, v]) => v)), {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        });
     };
 
     const confirm = () => {
         if (!pending) return;
-        router.post(route(`admin.users.${pending.action}`, pending.user.id), {}, {
-            preserveScroll: true,
-            onStart: () => setProcessing(true),
-            onFinish: () => {
-                setProcessing(false);
-                setPending(null);
+        router.post(
+            route(`admin.users.${pending.action}`, pending.user.id),
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setProcessing(true),
+                onFinish: () => {
+                    setProcessing(false);
+                    setPending(null);
+                },
             },
-        });
+        );
     };
 
     const columns: Column<UserRow>[] = [
@@ -94,7 +102,7 @@ export default function UsersIndex({ users, sites, roles, filters, can, currentU
         {
             key: 'last_login',
             header: 'Dernière connexion',
-            cell: (u) => <span className="whitespace-nowrap text-pd-muted tabular-nums">{formatDateTime(u.last_login_at, 'Jamais')}</span>,
+            cell: (u) => <span className="text-pd-muted whitespace-nowrap tabular-nums">{formatDateTime(u.last_login_at, 'Jamais')}</span>,
         },
     ];
 
@@ -110,17 +118,22 @@ export default function UsersIndex({ users, sites, roles, filters, can, currentU
                             Déverrouiller
                         </Button>
                     )}
-                    {u.is_active
-                        ? u.id !== currentUserId && (
-                              <Button size="sm" variant="ghost" className="text-pd-danger hover:bg-pd-danger-soft hover:text-pd-danger" onClick={() => setPending({ user: u, action: 'deactivate' })}>
-                                  Désactiver
-                              </Button>
-                          )
-                        : (
-                              <Button size="sm" variant="ghost" onClick={() => setPending({ user: u, action: 'reactivate' })}>
-                                  Réactiver
-                              </Button>
-                          )}
+                    {u.is_active ? (
+                        u.id !== currentUserId && (
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                className="text-pd-danger hover:bg-pd-danger-soft hover:text-pd-danger"
+                                onClick={() => setPending({ user: u, action: 'deactivate' })}
+                            >
+                                Désactiver
+                            </Button>
+                        )
+                    ) : (
+                        <Button size="sm" variant="ghost" onClick={() => setPending({ user: u, action: 'reactivate' })}>
+                            Réactiver
+                        </Button>
+                    )}
                 </span>
             ),
         });
@@ -139,15 +152,15 @@ export default function UsersIndex({ users, sites, roles, filters, can, currentU
                             </Link>
                         </Button>
                     ) : (
-                        can.manage && <p className="text-xs text-pd-muted">Création de compte : uniquement sur le serveur central.</p>
+                        can.manage && <p className="text-pd-muted text-xs">Création de compte : uniquement sur le serveur central.</p>
                     )
                 }
             />
 
-            {errors.action && <p className="mb-4 rounded-[10px] bg-pd-danger-soft px-4 py-2.5 text-sm font-medium text-pd-danger">{errors.action}</p>}
+            {errors.action && <p className="bg-pd-danger-soft text-pd-danger mb-4 rounded-[10px] px-4 py-2.5 text-sm font-medium">{errors.action}</p>}
 
             <div className="mb-4 flex flex-wrap gap-3">
-                <label className="grid gap-1 text-[13px] font-medium text-pd-neutral">
+                <label className="text-pd-neutral grid gap-1 text-[13px] font-medium">
                     Site
                     <NativeSelect value={filters.site ?? ''} onChange={(e) => applyFilter('site', e.target.value)} className="w-56">
                         <option value="">Tous les sites</option>
@@ -158,7 +171,7 @@ export default function UsersIndex({ users, sites, roles, filters, can, currentU
                         ))}
                     </NativeSelect>
                 </label>
-                <label className="grid gap-1 text-[13px] font-medium text-pd-neutral">
+                <label className="text-pd-neutral grid gap-1 text-[13px] font-medium">
                     Poste
                     <NativeSelect value={filters.role ?? ''} onChange={(e) => applyFilter('role', e.target.value)} className="w-64">
                         <option value="">Tous les postes</option>
@@ -180,7 +193,7 @@ export default function UsersIndex({ users, sites, roles, filters, can, currentU
                             <DialogHeader>
                                 <DialogTitle>{confirmTexts[pending.action].title}</DialogTitle>
                                 <DialogDescription>
-                                    <span className="font-medium text-pd-ink">{pending.user.name}</span> — {confirmTexts[pending.action].body}
+                                    <span className="text-pd-ink font-medium">{pending.user.name}</span> — {confirmTexts[pending.action].body}
                                 </DialogDescription>
                             </DialogHeader>
                             <DialogFooter className="gap-2">

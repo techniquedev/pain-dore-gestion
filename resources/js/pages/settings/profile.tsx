@@ -40,7 +40,7 @@ export default function Profile() {
                         </Field>
                         <div className="flex items-center gap-4">
                             <Button disabled={processing}>Enregistrer</Button>
-                            {recentlySuccessful && <p className="text-sm text-pd-success">Enregistré.</p>}
+                            {recentlySuccessful && <p className="text-pd-success text-sm">Enregistré.</p>}
                         </div>
                     </form>
                 </Card>

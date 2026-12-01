@@ -47,7 +47,11 @@ export function LocationDialog({ site, location, sites, types, onClose }: Props)
 
     const toggle = () => {
         if (location === null) return;
-        router.post(route(location.is_active ? 'admin.warehouses.deactivate' : 'admin.warehouses.reactivate', location.id), {}, { preserveScroll: true, onSuccess: onClose });
+        router.post(
+            route(location.is_active ? 'admin.warehouses.deactivate' : 'admin.warehouses.reactivate', location.id),
+            {},
+            { preserveScroll: true, onSuccess: onClose },
+        );
     };
 
     return (
@@ -56,12 +60,20 @@ export function LocationDialog({ site, location, sites, types, onClose }: Props)
                 <form onSubmit={submit} className="grid gap-5">
                     <DialogHeader>
                         <DialogTitle>{location ? `Emplacement ${location.code}` : `Nouvel emplacement — ${site.code}`}</DialogTitle>
-                        <DialogDescription>Un emplacement n’est jamais supprimé : il peut être désactivé. S’il a déjà des mouvements, il ne change pas de site.</DialogDescription>
+                        <DialogDescription>
+                            Un emplacement n’est jamais supprimé : il peut être désactivé. S’il a déjà des mouvements, il ne change pas de site.
+                        </DialogDescription>
                     </DialogHeader>
-                    {formErrors.action && <p className="text-sm font-medium text-pd-danger">{formErrors.action}</p>}
+                    {formErrors.action && <p className="text-pd-danger text-sm font-medium">{formErrors.action}</p>}
                     <div className="grid gap-5 sm:grid-cols-2">
                         <Field id="loc-code" label="Code" error={formErrors.code}>
-                            <Input id="loc-code" value={data.code} onChange={(e) => setData('code', e.target.value.toUpperCase())} maxLength={20} required />
+                            <Input
+                                id="loc-code"
+                                value={data.code}
+                                onChange={(e) => setData('code', e.target.value.toUpperCase())}
+                                maxLength={20}
+                                required
+                            />
                         </Field>
                         <Field id="loc-site" label="Site" error={formErrors.site_id}>
                             <NativeSelect id="loc-site" value={data.site_id} onChange={(e) => setData('site_id', e.target.value)}>

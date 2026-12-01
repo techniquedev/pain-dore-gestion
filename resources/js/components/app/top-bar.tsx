@@ -22,18 +22,21 @@ export function TopBar({ user, onOpenMenu }: { user: User; onOpenMenu: () => voi
     const context = [user.role_label, user.site_name].filter(Boolean).join(' · ');
 
     return (
-        <header className="flex h-16 shrink-0 items-center gap-3 border-b border-pd-line bg-white px-4 lg:px-6">
+        <header className="border-pd-line flex h-16 shrink-0 items-center gap-3 border-b bg-white px-4 lg:px-6">
             <Button variant="ghost" size="icon" className="lg:hidden" onClick={onOpenMenu} aria-label="Ouvrir le menu">
                 <Menu className="size-5" />
             </Button>
 
-            <Link href={route('profile.edit')} className="min-w-0 rounded-md focus-visible:ring-2 focus-visible:ring-pd-accent focus-visible:outline-none">
-                {context && <p className="truncate text-xs text-pd-muted">{context}</p>}
-                <p className="truncate text-[15px] font-semibold text-pd-ink">{user.name}</p>
+            <Link
+                href={route('profile.edit')}
+                className="focus-visible:ring-pd-accent min-w-0 rounded-md focus-visible:ring-2 focus-visible:outline-none"
+            >
+                {context && <p className="text-pd-muted truncate text-xs">{context}</p>}
+                <p className="text-pd-ink truncate text-[15px] font-semibold">{user.name}</p>
             </Link>
 
             <div className="ml-auto flex items-center gap-3">
-                <time dateTime={now.toISOString()} className="hidden text-sm text-pd-muted tabular-nums md:block" title="Heure de Porto-Novo">
+                <time dateTime={now.toISOString()} className="text-pd-muted hidden text-sm tabular-nums md:block" title="Heure de Porto-Novo">
                     {formatDateTime(now)}
                 </time>
                 {/* Statique pour l'instant : l'état réel arrivera avec la synchronisation. */}

@@ -16,14 +16,14 @@ interface KpiCardProps {
 export function KpiCard({ label, value, sub, available = true, availableLabel = 'Disponible prochainement', className }: KpiCardProps) {
     return (
         <Card className={cn('flex flex-col gap-1', className)}>
-            <span className="text-[13px] font-medium text-pd-muted">{label}</span>
+            <span className="text-pd-muted text-[13px] font-medium">{label}</span>
             {available ? (
                 <>
-                    <span className="text-[30px] leading-tight font-bold text-pd-ink">{value}</span>
-                    {sub && <span className="text-[13px] text-pd-muted">{sub}</span>}
+                    <span className="text-pd-ink text-[30px] leading-tight font-bold">{value}</span>
+                    {sub && <span className="text-pd-muted text-[13px]">{sub}</span>}
                 </>
             ) : (
-                <span className="mt-2 text-[15px] font-medium text-pd-muted">{availableLabel}</span>
+                <span className="text-pd-muted mt-2 text-[15px] font-medium">{availableLabel}</span>
             )}
         </Card>
     );

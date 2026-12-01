@@ -20,7 +20,11 @@ export function MovementDialog({ form, onClose }: { form: MovementForm; onClose:
         lines: [{ product_id: '', quantity: '', unit: 'stock' }],
     });
     const formErrors = errors as Record<string, string | undefined>;
-    const setLine = (i: number, patch: Partial<Line>) => setData('lines', data.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+    const setLine = (i: number, patch: Partial<Line>) =>
+        setData(
+            'lines',
+            data.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)),
+        );
     const lineError = (i: number) => formErrors[`lines.${i}.product_id`] ?? formErrors[`lines.${i}.quantity`] ?? formErrors[`lines.${i}.unit`];
 
     const submit: FormEventHandler = (e) => {
@@ -50,8 +54,11 @@ export function MovementDialog({ form, onClose }: { form: MovementForm; onClose:
                     </Field>
 
                     <div className="grid gap-3">
-                        <span className="text-[13px] font-medium text-pd-neutral">
-                            Lignes {data.type === 'adjustment' && <span className="font-normal text-pd-muted">(quantité signée : -2 pour retirer, 3 pour ajouter)</span>}
+                        <span className="text-pd-neutral text-[13px] font-medium">
+                            Lignes{' '}
+                            {data.type === 'adjustment' && (
+                                <span className="text-pd-muted font-normal">(quantité signée : -2 pour retirer, 3 pour ajouter)</span>
+                            )}
                         </span>
                         {data.lines.map((line, i) => {
                             const material = form.materials.find((m) => m.id === line.product_id);
@@ -78,7 +85,11 @@ export function MovementDialog({ form, onClose }: { form: MovementForm; onClose:
                                             value={line.quantity}
                                             onChange={(e) => setLine(i, { quantity: e.target.value })}
                                         />
-                                        <NativeSelect aria-label={`Unité ligne ${i + 1}`} value={line.unit} onChange={(e) => setLine(i, { unit: e.target.value as Line['unit'] })}>
+                                        <NativeSelect
+                                            aria-label={`Unité ligne ${i + 1}`}
+                                            value={line.unit}
+                                            onChange={(e) => setLine(i, { unit: e.target.value as Line['unit'] })}
+                                        >
                                             <option value="stock">{material ? material.stock_unit_plural : 'Unité de stock'}</option>
                                             {material?.purchase_unit_label && <option value="purchase">{material.purchase_unit_label}</option>}
                                         </NativeSelect>
@@ -88,17 +99,27 @@ export function MovementDialog({ form, onClose }: { form: MovementForm; onClose:
                                             size="icon"
                                             aria-label={`Retirer la ligne ${i + 1}`}
                                             disabled={data.lines.length === 1}
-                                            onClick={() => setData('lines', data.lines.filter((_, j) => j !== i))}
+                                            onClick={() =>
+                                                setData(
+                                                    'lines',
+                                                    data.lines.filter((_, j) => j !== i),
+                                                )
+                                            }
                                         >
                                             <Trash2 className="size-4" />
                                         </Button>
                                     </div>
-                                    {lineError(i) && <p className="text-xs font-medium text-pd-danger">{lineError(i)}</p>}
+                                    {lineError(i) && <p className="text-pd-danger text-xs font-medium">{lineError(i)}</p>}
                                 </div>
                             );
                         })}
                         <div>
-                            <Button type="button" variant="outline" size="sm" onClick={() => setData('lines', [...data.lines, { product_id: '', quantity: '', unit: 'stock' }])}>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setData('lines', [...data.lines, { product_id: '', quantity: '', unit: 'stock' }])}
+                            >
                                 <Plus className="size-4" /> Ligne
                             </Button>
                         </div>
@@ -114,7 +135,7 @@ export function MovementDialog({ form, onClose }: { form: MovementForm; onClose:
                     </Field>
 
                     {(formErrors.action || formErrors.lines) && (
-                        <p role="alert" className="rounded-[10px] bg-pd-danger-soft px-4 py-2.5 text-sm font-medium text-pd-danger">
+                        <p role="alert" className="bg-pd-danger-soft text-pd-danger rounded-[10px] px-4 py-2.5 text-sm font-medium">
                             {formErrors.action ?? formErrors.lines}
                         </p>
                     )}

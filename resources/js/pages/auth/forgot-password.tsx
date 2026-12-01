@@ -15,7 +15,7 @@ export default function ForgotPassword({ status }: { status?: string }) {
 
     return (
         <AuthLayout title="Mot de passe oublié" description="Saisissez votre adresse e-mail pour recevoir un lien de réinitialisation.">
-            {status && <div className="mb-6 rounded-[10px] bg-pd-success-soft px-4 py-3 text-sm font-medium text-pd-success">{status}</div>}
+            {status && <div className="bg-pd-success-soft text-pd-success mb-6 rounded-[10px] px-4 py-3 text-sm font-medium">{status}</div>}
 
             <form className="grid gap-5" onSubmit={submit}>
                 <div className="grid gap-1.5">
@@ -40,7 +40,7 @@ export default function ForgotPassword({ status }: { status?: string }) {
                 </button>
             </form>
 
-            <p className="mt-6 text-center text-sm text-pd-muted">
+            <p className="text-pd-muted mt-6 text-center text-sm">
                 <Link href={route('login')} className="text-pd-crust-button underline-offset-4 hover:underline">
                     Retour à la connexion
                 </Link>

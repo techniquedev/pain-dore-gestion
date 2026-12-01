@@ -21,7 +21,7 @@ jobs:
           --health-interval=5s --health-timeout=5s --health-retries=20
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: shivammathur/setup-php@v2
         with:
@@ -29,7 +29,7 @@ jobs:
           extensions: pdo_mysql, bcmath, pcntl, posix, intl
           coverage: none
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -43,6 +43,12 @@ jobs:
         run: |
           cp .env.example .env
           php artisan key:generate
+
+      - name: Lint front (ESLint, Prettier, tests des formats)
+        run: |
+          npm run lint
+          npm run format:check
+          npm run test:js
 
       - name: Style (Pint)
         run: vendor/bin/pint --test

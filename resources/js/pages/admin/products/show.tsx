@@ -52,14 +52,21 @@ export default function ProductShow({ product, categories, units, recipes, can }
 
     return (
         <AppLayout title={`${product.sku} · ${product.name}`}>
-            <Link href={route('admin.products.index', isFinished ? {} : { tab: 'raw' })} className="mb-3 inline-flex items-center gap-1.5 text-sm text-pd-muted hover:text-pd-ink">
+            <Link
+                href={route('admin.products.index', isFinished ? {} : { tab: 'raw' })}
+                className="text-pd-muted hover:text-pd-ink mb-3 inline-flex items-center gap-1.5 text-sm"
+            >
                 <ArrowLeft className="size-4" /> Produits & tarifs
             </Link>
             <PageHeader
                 title={`${product.sku} · ${product.name}`}
-                subtitle={isFinished ? [product.category, product.format].filter(Boolean).join(' · ') : `Matière première · unité de stock : ${product.stock_unit_label}`}
+                subtitle={
+                    isFinished
+                        ? [product.category, product.format].filter(Boolean).join(' · ')
+                        : `Matière première · unité de stock : ${product.stock_unit_label}`
+                }
             />
-            {errors.action && <p className="mb-4 rounded-[10px] bg-pd-danger-soft px-4 py-2.5 text-sm font-medium text-pd-danger">{errors.action}</p>}
+            {errors.action && <p className="bg-pd-danger-soft text-pd-danger mb-4 rounded-[10px] px-4 py-2.5 text-sm font-medium">{errors.action}</p>}
 
             <div className="grid gap-5 xl:grid-cols-[1fr_1fr]">
                 <ProductForm product={product} categories={categories} units={units} recipes={recipes} canEdit={can.update} />
@@ -68,7 +75,9 @@ export default function ProductShow({ product, categories, units, recipes, can }
                 </div>
             </div>
 
-            <h2 className="mt-8 mb-3 text-base font-semibold text-pd-ink">{isFinished ? 'Historique des prix' : 'Historique des coûts de référence'}</h2>
+            <h2 className="text-pd-ink mt-8 mb-3 text-base font-semibold">
+                {isFinished ? 'Historique des prix' : 'Historique des coûts de référence'}
+            </h2>
             <DataTable
                 columns={historyColumns}
                 rows={product.history.map((h, i) => ({ ...h, key: `${i}` }))}
@@ -79,7 +88,19 @@ export default function ProductShow({ product, categories, units, recipes, can }
     );
 }
 
-function ProductForm({ product, categories, units, recipes, canEdit }: { product: Product; categories: Category[]; units: Unit[]; recipes: RecipeSummary[]; canEdit: boolean }) {
+function ProductForm({
+    product,
+    categories,
+    units,
+    recipes,
+    canEdit,
+}: {
+    product: Product;
+    categories: Category[];
+    units: Unit[];
+    recipes: RecipeSummary[];
+    canEdit: boolean;
+}) {
     const finished = product.type === 'finished';
     const { data, setData, put, processing, errors } = useForm({
         version: product.version,
@@ -124,7 +145,12 @@ function ProductForm({ product, categories, units, recipes, canEdit }: { product
                                     <Input id="format" value={data.format} onChange={(e) => setData('format', e.target.value)} maxLength={30} />
                                 </Field>
                                 <Field id="weight" label="Grammage (g)" hint="Pour les recettes EPS." error={formErrors.unit_weight_grams}>
-                                    <Input id="weight" inputMode="decimal" value={data.unit_weight_grams} onChange={(e) => setData('unit_weight_grams', e.target.value)} />
+                                    <Input
+                                        id="weight"
+                                        inputMode="decimal"
+                                        value={data.unit_weight_grams}
+                                        onChange={(e) => setData('unit_weight_grams', e.target.value)}
+                                    />
                                 </Field>
                             </div>
                             <Field id="recipe" label="Fiche technique" error={formErrors.recipe_code}>
@@ -141,7 +167,11 @@ function ProductForm({ product, categories, units, recipes, canEdit }: { product
                     ) : (
                         <div className="grid gap-5 sm:grid-cols-2">
                             <Field id="purchase-unit" label="Unité d’achat" error={formErrors.purchase_unit_id}>
-                                <NativeSelect id="purchase-unit" value={data.purchase_unit_id} onChange={(e) => setData('purchase_unit_id', e.target.value)}>
+                                <NativeSelect
+                                    id="purchase-unit"
+                                    value={data.purchase_unit_id}
+                                    onChange={(e) => setData('purchase_unit_id', e.target.value)}
+                                >
                                     <option value="">Aucune (unité de stock)</option>
                                     {units
                                         .filter((u) => u.base_code === stockBase)
@@ -152,13 +182,23 @@ function ProductForm({ product, categories, units, recipes, canEdit }: { product
                                         ))}
                                 </NativeSelect>
                             </Field>
-                            <Field id="minimum" label={`Stock minimum (${product.stock_unit})`} hint="Valeur globale ; surchargeable par site." error={formErrors.minimum}>
+                            <Field
+                                id="minimum"
+                                label={`Stock minimum (${product.stock_unit})`}
+                                hint="Valeur globale ; surchargeable par site."
+                                error={formErrors.minimum}
+                            >
                                 <Input id="minimum" inputMode="decimal" value={data.minimum} onChange={(e) => setData('minimum', e.target.value)} />
                             </Field>
                         </div>
                     )}
                     <label className="flex items-center gap-2.5 text-sm">
-                        <input type="checkbox" checked={data.is_active} onChange={(e) => setData('is_active', e.target.checked)} className="size-4 accent-pd-accent" />
+                        <input
+                            type="checkbox"
+                            checked={data.is_active}
+                            onChange={(e) => setData('is_active', e.target.checked)}
+                            className="accent-pd-accent size-4"
+                        />
                         Produit actif
                     </label>
                 </fieldset>
@@ -189,20 +229,24 @@ function PriceCard({ product, canEdit }: { product: FinishedProduct; canEdit: bo
         <Card title="Prix de vente">
             <dl className="grid grid-cols-2 gap-4">
                 <div>
-                    <dt className="text-[13px] font-medium text-pd-muted">Prix détail</dt>
+                    <dt className="text-pd-muted text-[13px] font-medium">Prix détail</dt>
                     <dd className="text-2xl font-bold tabular-nums">{product.retail_price === null ? '—' : formatFcfa(product.retail_price)}</dd>
                 </div>
                 <div>
-                    <dt className="text-[13px] font-medium text-pd-muted">Prix gros</dt>
-                    <dd className="text-2xl font-bold tabular-nums">{product.wholesale_price === null ? '—' : formatFcfa(product.wholesale_price)}</dd>
+                    <dt className="text-pd-muted text-[13px] font-medium">Prix gros</dt>
+                    <dd className="text-2xl font-bold tabular-nums">
+                        {product.wholesale_price === null ? '—' : formatFcfa(product.wholesale_price)}
+                    </dd>
                 </div>
                 <div className="col-span-2">
-                    <dt className="text-[13px] font-medium text-pd-muted">Coût de revient théorique</dt>
-                    <dd className="text-[15px] font-semibold tabular-nums">{product.cost === null ? 'Non calculé (pas de fiche technique)' : formatFcfa(product.cost)}</dd>
+                    <dt className="text-pd-muted text-[13px] font-medium">Coût de revient théorique</dt>
+                    <dd className="text-[15px] font-semibold tabular-nums">
+                        {product.cost === null ? 'Non calculé (pas de fiche technique)' : formatFcfa(product.cost)}
+                    </dd>
                 </div>
             </dl>
             {canEdit && (
-                <form onSubmit={submit} className="mt-5 grid gap-3 border-t border-pd-line pt-5">
+                <form onSubmit={submit} className="border-pd-line mt-5 grid gap-3 border-t pt-5">
                     <SegmentedControl
                         label="Type de prix"
                         options={[
@@ -212,8 +256,19 @@ function PriceCard({ product, canEdit }: { product: FinishedProduct; canEdit: bo
                         value={type}
                         onChange={setType}
                     />
-                    <Field id="amount" label="Nouveau prix (FCFA)" hint="Laisser vide pour retirer ce prix. L’ancien prix est conservé dans l’historique." error={formErrors.amount ?? formErrors.price_type}>
-                        <Input id="amount" inputMode="numeric" value={data.amount} onChange={(e) => setData('amount', e.target.value.replace(/\D/g, ''))} className="w-48" />
+                    <Field
+                        id="amount"
+                        label="Nouveau prix (FCFA)"
+                        hint="Laisser vide pour retirer ce prix. L’ancien prix est conservé dans l’historique."
+                        error={formErrors.amount ?? formErrors.price_type}
+                    >
+                        <Input
+                            id="amount"
+                            inputMode="numeric"
+                            value={data.amount}
+                            onChange={(e) => setData('amount', e.target.value.replace(/\D/g, ''))}
+                            className="w-48"
+                        />
                     </Field>
                     <div>
                         <Button type="submit" disabled={processing}>
@@ -238,15 +293,22 @@ function CostCard({ product, canEdit }: { product: RawMaterial; canEdit: boolean
     return (
         <Card title="Coût de référence">
             <p className="text-2xl font-bold tabular-nums">{product.reference_cost === null ? '—' : formatFcfa(product.reference_cost)}</p>
-            <p className="text-[13px] text-pd-muted">
+            <p className="text-pd-muted text-[13px]">
                 par {per}
-                {product.purchase_factor && ` (${formatUnits(product.purchase_factor, product.stock_unit_short, product.stock_unit_plural)})`}. Sert au coût de revient des
-                fiches techniques et à la valeur du stock, en attendant le prix moyen pondéré des achats.
+                {product.purchase_factor && ` (${formatUnits(product.purchase_factor, product.stock_unit_short, product.stock_unit_plural)})`}. Sert
+                au coût de revient des fiches techniques et à la valeur du stock, en attendant le prix moyen pondéré des achats.
             </p>
             {canEdit && (
-                <form onSubmit={submit} className="mt-5 grid gap-3 border-t border-pd-line pt-5">
+                <form onSubmit={submit} className="border-pd-line mt-5 grid gap-3 border-t pt-5">
                     <Field id="cost" label={`Nouveau coût (FCFA par ${per})`} error={errors.amount}>
-                        <Input id="cost" inputMode="numeric" value={data.amount} onChange={(e) => setData('amount', e.target.value.replace(/\D/g, ''))} className="w-48" required />
+                        <Input
+                            id="cost"
+                            inputMode="numeric"
+                            value={data.amount}
+                            onChange={(e) => setData('amount', e.target.value.replace(/\D/g, ''))}
+                            className="w-48"
+                            required
+                        />
                     </Field>
                     <div>
                         <Button type="submit" disabled={processing}>

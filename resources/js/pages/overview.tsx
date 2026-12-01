@@ -48,8 +48,21 @@ const dash = <span className="text-pd-muted">—</span>;
 const typeVariant: Record<string, BadgeVariant> = { in: 'success', out: 'neutral', adjustment: 'warning' };
 
 const siteColumns: Column<SiteRow>[] = [
-    { key: 'site', header: 'Site', cell: (s) => <span className="font-medium">{siteLabel(s.code)} · {s.name}</span> },
-    { key: 'below', header: 'Matières sous le minimum', align: 'right', cell: (s) => (s.below_count > 0 ? <Badge variant="warning">{s.below_count}</Badge> : <span className="tabular-nums">0</span>) },
+    {
+        key: 'site',
+        header: 'Site',
+        cell: (s) => (
+            <span className="font-medium">
+                {siteLabel(s.code)} · {s.name}
+            </span>
+        ),
+    },
+    {
+        key: 'below',
+        header: 'Matières sous le minimum',
+        align: 'right',
+        cell: (s) => (s.below_count > 0 ? <Badge variant="warning">{s.below_count}</Badge> : <span className="tabular-nums">0</span>),
+    },
     { key: 'value', header: 'Valeur stock magasin', align: 'right', cell: (s) => <span className="tabular-nums">{formatFcfa(s.value)}</span> },
     { key: 'orders', header: 'Bons en attente / écarts', align: 'right', cell: () => dash },
     { key: 'bdl', header: 'BDL en transit / avec écart', align: 'right', cell: () => dash },
@@ -68,15 +81,20 @@ const movementColumns: Column<MovementRow>[] = [
         align: 'right',
         cell: (m) => <span className="whitespace-nowrap tabular-nums">{formatUnits(m.quantity, m.unit_short, m.unit_plural)}</span>,
     },
-    { key: 'balance', header: 'Solde après', align: 'right', cell: (m) => <span className="whitespace-nowrap tabular-nums">{formatUnits(m.balance_after, m.unit_short, m.unit_plural)}</span> },
+    {
+        key: 'balance',
+        header: 'Solde après',
+        align: 'right',
+        cell: (m) => <span className="whitespace-nowrap tabular-nums">{formatUnits(m.balance_after, m.unit_short, m.unit_plural)}</span>,
+    },
     { key: 'author', header: 'Par', cell: (m) => m.author ?? '—' },
 ];
 
 function Upcoming({ title, subtitle, when }: { title: string; subtitle?: string; when: string }) {
     return (
         <Card className="bg-pd-head" title={<span className="text-pd-muted">{title}</span>}>
-            {subtitle && <p className="-mt-2 mb-2 text-[13px] text-pd-muted">{subtitle}</p>}
-            <p className="text-sm font-medium text-pd-muted">{when}</p>
+            {subtitle && <p className="text-pd-muted -mt-2 mb-2 text-[13px]">{subtitle}</p>}
+            <p className="text-pd-muted text-sm font-medium">{when}</p>
         </Card>
     );
 }
@@ -95,7 +113,10 @@ export default function Overview({ period, sites, selectedSite, stock, siteRows,
             <div className="mb-6 flex flex-wrap items-center gap-3">
                 <SegmentedControl
                     label="Sites"
-                    options={[{ value: 'all', label: `Vue consolidée (${sites.length} sites)` }, ...sites.map((s) => ({ value: s.id, label: siteLabel(s.code) }))]}
+                    options={[
+                        { value: 'all', label: `Vue consolidée (${sites.length} sites)` },
+                        ...sites.map((s) => ({ value: s.id, label: siteLabel(s.code) })),
+                    ]}
                     value={selectedSite ?? 'all'}
                     onChange={(v) => visit({ site: v === 'all' ? null : v })}
                 />
@@ -109,7 +130,13 @@ export default function Overview({ period, sites, selectedSite, stock, siteRows,
                     value={period.mode}
                     onChange={(mode) => visit({ mode })}
                 />
-                <Input type="date" aria-label="Date" value={period.date} onChange={(e) => e.target.value && visit({ date: e.target.value })} className="w-44" />
+                <Input
+                    type="date"
+                    aria-label="Date"
+                    value={period.date}
+                    onChange={(e) => e.target.value && visit({ date: e.target.value })}
+                    className="w-44"
+                />
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -126,7 +153,10 @@ export default function Overview({ period, sites, selectedSite, stock, siteRows,
                         stock.below.length === 0 ? (
                             'Aucune'
                         ) : (
-                            <Link href={route('stocks.index', selectedSite ? { site: selectedSite } : {})} className="font-semibold text-pd-accent hover:text-pd-accent-strong">
+                            <Link
+                                href={route('stocks.index', selectedSite ? { site: selectedSite } : {})}
+                                className="text-pd-accent hover:text-pd-accent-strong font-semibold"
+                            >
                                 Voir le magasin et les stocks
                             </Link>
                         )
@@ -139,12 +169,12 @@ export default function Overview({ period, sites, selectedSite, stock, siteRows,
             </section>
 
             <section className="mt-8">
-                <h2 className="mb-3 text-base font-semibold text-pd-ink">Magasins de site et boutiques</h2>
+                <h2 className="text-pd-ink mb-3 text-base font-semibold">Magasins de site et boutiques</h2>
                 <DataTable columns={siteColumns} rows={siteRows} rowKey={(s) => s.id} empty="Aucun site dans ce périmètre." />
             </section>
 
             <section className="mt-8">
-                <h2 className="mb-3 text-base font-semibold text-pd-ink">Derniers mouvements de stock</h2>
+                <h2 className="text-pd-ink mb-3 text-base font-semibold">Derniers mouvements de stock</h2>
                 <DataTable columns={movementColumns} rows={movements} rowKey={(m) => m.id} empty="Aucun mouvement sur la période." />
             </section>
 

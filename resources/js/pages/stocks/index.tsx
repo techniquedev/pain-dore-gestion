@@ -10,7 +10,15 @@ import { Field } from '@/shared/form';
 import { formatFcfa, formatUnits } from '@/shared/format';
 import { PageHeader } from '@/shared/page-header';
 import { SegmentedControl } from '@/shared/segmented-control';
-import { type CentralRow, type MaterialIdentity, type MovementForm, type StockCell, type StockOverviewData, type StockState, siteLabel } from '@/types/stock';
+import {
+    type CentralRow,
+    type MaterialIdentity,
+    type MovementForm,
+    type StockCell,
+    type StockOverviewData,
+    type StockState,
+    siteLabel,
+} from '@/types/stock';
 import { router, useForm } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import { type FormEventHandler, useState } from 'react';
@@ -50,11 +58,18 @@ const centralColumns: Column<CentralRow>[] = [
         cell: (r) => (
             <span className="whitespace-nowrap tabular-nums" title={formatUnits(r.stock, r.stock_unit_short, r.stock_unit_plural)}>
                 {purchase(r, r, 'stock')}
-                {r.stock_purchase !== null && <span className="block text-xs text-pd-muted">{formatUnits(r.stock, r.stock_unit_short, r.stock_unit_plural)}</span>}
+                {r.stock_purchase !== null && (
+                    <span className="text-pd-muted block text-xs">{formatUnits(r.stock, r.stock_unit_short, r.stock_unit_plural)}</span>
+                )}
             </span>
         ),
     },
-    { key: 'minimum', header: 'Minimum', align: 'right', cell: (r) => <span className="whitespace-nowrap tabular-nums">{purchase(r, r, 'minimum')}</span> },
+    {
+        key: 'minimum',
+        header: 'Minimum',
+        align: 'right',
+        cell: (r) => <span className="whitespace-nowrap tabular-nums">{purchase(r, r, 'minimum')}</span>,
+    },
     {
         key: 'cost',
         header: 'Coût de référence',
@@ -80,14 +95,22 @@ export default function StocksIndex({ overview, sites, selectedSite, consolidate
 
                 return (
                     <span className="whitespace-nowrap tabular-nums">
-                        <span className={cell.state === 'ok' ? undefined : cell.state === 'out' ? 'font-semibold text-pd-danger' : 'font-semibold text-pd-warning'}>
+                        <span
+                            className={
+                                cell.state === 'ok'
+                                    ? undefined
+                                    : cell.state === 'out'
+                                      ? 'text-pd-danger font-semibold'
+                                      : 'text-pd-warning font-semibold'
+                            }
+                        >
                             {formatUnits(cell.stock, r.stock_unit_short, r.stock_unit_plural)}
                         </span>
                         <button
                             type="button"
                             disabled={!can.minimum}
                             onClick={() => setEditing({ siteId: s.id, siteCode: s.code, material: r, cell })}
-                            className="block w-full text-right text-xs text-pd-muted enabled:hover:text-pd-accent-strong"
+                            className="text-pd-muted enabled:hover:text-pd-accent-strong block w-full text-right text-xs"
                             title={can.minimum ? 'Modifier le minimum de ce site' : undefined}
                         >
                             min {formatUnits(cell.minimum, r.stock_unit_short, r.stock_unit_plural)}
@@ -122,7 +145,9 @@ export default function StocksIndex({ overview, sites, selectedSite, consolidate
                         ...sites.map((s) => ({ value: s.id, label: siteLabel(s.code) })),
                     ]}
                     value={selectedSite ?? 'all'}
-                    onChange={(value) => router.get(route('stocks.index'), value === 'all' ? {} : { site: value }, { preserveState: true, replace: true })}
+                    onChange={(value) =>
+                        router.get(route('stocks.index'), value === 'all' ? {} : { site: value }, { preserveState: true, replace: true })
+                    }
                 />
             )}
 
@@ -130,17 +155,22 @@ export default function StocksIndex({ overview, sites, selectedSite, consolidate
 
             {overview.central.map((c) => (
                 <section key={c.id} className="mt-8">
-                    <h2 className="mb-3 text-base font-semibold text-pd-ink">
-                        Magasin central ({c.code}) — matières premières
-                    </h2>
+                    <h2 className="text-pd-ink mb-3 text-base font-semibold">Magasin central ({c.code}) — matières premières</h2>
                     <DataTable columns={centralColumns} rows={c.rows} rowKey={(r) => r.product_id} />
                 </section>
             ))}
 
             <section className="mt-8">
-                <h2 className="text-base font-semibold text-pd-ink">Magasins de site — stock disponible</h2>
-                <p className="mb-3 text-[13px] text-pd-muted">Calculé à partir des mouvements de chaque site. Minimum par site{can.minimum && ' (cliquer pour le modifier)'}.</p>
-                <DataTable columns={siteColumns} rows={overview.site_rows} rowKey={(r) => r.product_id} empty="Aucun magasin de site dans ce périmètre." />
+                <h2 className="text-pd-ink text-base font-semibold">Magasins de site — stock disponible</h2>
+                <p className="text-pd-muted mb-3 text-[13px]">
+                    Calculé à partir des mouvements de chaque site. Minimum par site{can.minimum && ' (cliquer pour le modifier)'}.
+                </p>
+                <DataTable
+                    columns={siteColumns}
+                    rows={overview.site_rows}
+                    rowKey={(r) => r.product_id}
+                    empty="Aucun magasin de site dans ce périmètre."
+                />
             </section>
 
             {moving && movementForm && <MovementDialog form={movementForm} onClose={() => setMoving(false)} />}
@@ -149,8 +179,24 @@ export default function StocksIndex({ overview, sites, selectedSite, consolidate
     );
 }
 
-function MinimumDialog({ siteId, siteCode, material, cell, onClose }: { siteId: string; siteCode: string; material: MaterialIdentity; cell: StockCell; onClose: () => void }) {
-    const { data, setData, post, processing, errors } = useForm({ site_id: siteId, product_id: material.product_id, quantity: cell.overridden ? cell.minimum : '' });
+function MinimumDialog({
+    siteId,
+    siteCode,
+    material,
+    cell,
+    onClose,
+}: {
+    siteId: string;
+    siteCode: string;
+    material: MaterialIdentity;
+    cell: StockCell;
+    onClose: () => void;
+}) {
+    const { data, setData, post, processing, errors } = useForm({
+        site_id: siteId,
+        product_id: material.product_id,
+        quantity: cell.overridden ? cell.minimum : '',
+    });
     const formErrors = errors as Record<string, string | undefined>;
 
     const submit: FormEventHandler = (e) => {
@@ -166,11 +212,19 @@ function MinimumDialog({ siteId, siteCode, material, cell, onClose }: { siteId: 
                         <DialogTitle>
                             Minimum de {material.name} — {siteLabel(siteCode)}
                         </DialogTitle>
-                        <DialogDescription>Laisser vide pour appliquer le minimum global de la matière. La modification est tracée dans le journal d’audit.</DialogDescription>
+                        <DialogDescription>
+                            Laisser vide pour appliquer le minimum global de la matière. La modification est tracée dans le journal d’audit.
+                        </DialogDescription>
                     </DialogHeader>
-                    {formErrors.action && <p className="text-sm font-medium text-pd-danger">{formErrors.action}</p>}
+                    {formErrors.action && <p className="text-pd-danger text-sm font-medium">{formErrors.action}</p>}
                     <Field id="min-qty" label={`Minimum (${material.stock_unit_plural})`} error={formErrors.quantity}>
-                        <Input id="min-qty" inputMode="decimal" value={data.quantity} onChange={(e) => setData('quantity', e.target.value)} className="w-40" />
+                        <Input
+                            id="min-qty"
+                            inputMode="decimal"
+                            value={data.quantity}
+                            onChange={(e) => setData('quantity', e.target.value)}
+                            className="w-40"
+                        />
                     </Field>
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" onClick={onClose}>

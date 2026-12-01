@@ -25,7 +25,7 @@ export default function Login({ status, canResetPassword }: { status?: string; c
 
     return (
         <AuthLayout title="Connexion" description="Saisissez votre adresse e-mail et votre mot de passe.">
-            {status && <div className="mb-6 rounded-[10px] bg-pd-success-soft px-4 py-3 text-sm font-medium text-pd-success">{status}</div>}
+            {status && <div className="bg-pd-success-soft text-pd-success mb-6 rounded-[10px] px-4 py-3 text-sm font-medium">{status}</div>}
 
             <form className="grid gap-5" onSubmit={submit} noValidate>
                 <div className="grid gap-1.5">
@@ -52,7 +52,7 @@ export default function Login({ status, canResetPassword }: { status?: string; c
                             Mot de passe
                         </label>
                         {canResetPassword && (
-                            <Link href={route('password.request')} className="text-sm text-pd-crust-button underline-offset-4 hover:underline">
+                            <Link href={route('password.request')} className="text-pd-crust-button text-sm underline-offset-4 hover:underline">
                                 Mot de passe oublié ?
                             </Link>
                         )}
@@ -74,7 +74,7 @@ export default function Login({ status, canResetPassword }: { status?: string; c
                         type="checkbox"
                         checked={data.remember}
                         onChange={(e) => setData('remember', e.target.checked)}
-                        className="size-4 rounded accent-pd-crust-button"
+                        className="accent-pd-crust-button size-4 rounded"
                     />
                     Rester connecté sur ce poste
                 </label>

@@ -14,7 +14,13 @@ const variants: Record<BadgeVariant, string> = {
 /** Pastille (rayon 999), 12px / 600. */
 export function Badge({ variant = 'neutral', className, children }: { variant?: BadgeVariant; className?: string; children: ReactNode }) {
     return (
-        <span className={cn('inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap', variants[variant], className)}>
+        <span
+            className={cn(
+                'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap',
+                variants[variant],
+                className,
+            )}
+        >
             {children}
         </span>
     );

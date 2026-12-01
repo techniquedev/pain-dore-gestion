@@ -40,11 +40,26 @@ interface Props {
     movementForm: MovementForm | null;
 }
 
-const typeVariant: Record<string, BadgeVariant> = { in: 'success', out: 'neutral', adjustment: 'warning', transfer_in: 'info', transfer_out: 'info', count: 'info' };
+const typeVariant: Record<string, BadgeVariant> = {
+    in: 'success',
+    out: 'neutral',
+    adjustment: 'warning',
+    transfer_in: 'info',
+    transfer_out: 'info',
+    count: 'info',
+};
 
 const columns: Column<Row>[] = [
     { key: 'date', header: 'Date', cell: (r) => <span className="whitespace-nowrap tabular-nums">{formatDateTime(r.occurred_at)}</span> },
-    { key: 'location', header: 'Emplacement', cell: (r) => <span className="whitespace-nowrap">{siteLabel(r.site_code)} · {r.warehouse}</span> },
+    {
+        key: 'location',
+        header: 'Emplacement',
+        cell: (r) => (
+            <span className="whitespace-nowrap">
+                {siteLabel(r.site_code)} · {r.warehouse}
+            </span>
+        ),
+    },
     { key: 'product', header: 'Matière', cell: (r) => r.product },
     { key: 'type', header: 'Type', cell: (r) => <Badge variant={typeVariant[r.type] ?? 'neutral'}>{r.type_label}</Badge> },
     {
@@ -58,7 +73,12 @@ const columns: Column<Row>[] = [
             </span>
         ),
     },
-    { key: 'balance', header: 'Solde après', align: 'right', cell: (r) => <span className="whitespace-nowrap font-medium tabular-nums">{formatUnits(r.balance_after, r.unit_short, r.unit_plural)}</span> },
+    {
+        key: 'balance',
+        header: 'Solde après',
+        align: 'right',
+        cell: (r) => <span className="font-medium whitespace-nowrap tabular-nums">{formatUnits(r.balance_after, r.unit_short, r.unit_plural)}</span>,
+    },
     { key: 'reason', header: 'Motif', cell: (r) => r.reason ?? <span className="text-pd-muted">—</span> },
     { key: 'author', header: 'Par', cell: (r) => r.author ?? '—' },
 ];
@@ -67,7 +87,10 @@ export default function Movements({ history, filters, sites, types, movementForm
     const [moving, setMoving] = useState(false);
     const apply = (patch: Partial<Filters> & { page?: number }) => {
         const next = { ...filters, ...patch };
-        router.get(route('stocks.movements'), Object.fromEntries(Object.entries(next).filter(([, v]) => v !== null && v !== '')), { preserveState: true, replace: true });
+        router.get(route('stocks.movements'), Object.fromEntries(Object.entries(next).filter(([, v]) => v !== null && v !== '')), {
+            preserveState: true,
+            replace: true,
+        });
     };
 
     return (
@@ -85,9 +108,13 @@ export default function Movements({ history, filters, sites, types, movementForm
             />
 
             <div className="mb-4 flex flex-wrap items-end gap-3">
-                <label className="grid gap-1 text-[13px] font-medium text-pd-neutral">
+                <label className="text-pd-neutral grid gap-1 text-[13px] font-medium">
                     Site
-                    <NativeSelect value={filters.site ?? ''} onChange={(e) => apply({ site: e.target.value || null, warehouse: null })} className="w-44">
+                    <NativeSelect
+                        value={filters.site ?? ''}
+                        onChange={(e) => apply({ site: e.target.value || null, warehouse: null })}
+                        className="w-44"
+                    >
                         <option value="">Tous</option>
                         {sites.map((s) => (
                             <option key={s.id} value={s.id}>
@@ -98,9 +125,13 @@ export default function Movements({ history, filters, sites, types, movementForm
                 </label>
                 {movementForm && (
                     <>
-                        <label className="grid gap-1 text-[13px] font-medium text-pd-neutral">
+                        <label className="text-pd-neutral grid gap-1 text-[13px] font-medium">
                             Emplacement
-                            <NativeSelect value={filters.warehouse ?? ''} onChange={(e) => apply({ warehouse: e.target.value || null })} className="w-52">
+                            <NativeSelect
+                                value={filters.warehouse ?? ''}
+                                onChange={(e) => apply({ warehouse: e.target.value || null })}
+                                className="w-52"
+                            >
                                 <option value="">Tous</option>
                                 {movementForm.warehouses.map((w) => (
                                     <option key={w.id} value={w.id}>
@@ -109,7 +140,7 @@ export default function Movements({ history, filters, sites, types, movementForm
                                 ))}
                             </NativeSelect>
                         </label>
-                        <label className="grid gap-1 text-[13px] font-medium text-pd-neutral">
+                        <label className="text-pd-neutral grid gap-1 text-[13px] font-medium">
                             Matière
                             <NativeSelect value={filters.product ?? ''} onChange={(e) => apply({ product: e.target.value || null })} className="w-56">
                                 <option value="">Toutes</option>
@@ -122,7 +153,7 @@ export default function Movements({ history, filters, sites, types, movementForm
                         </label>
                     </>
                 )}
-                <label className="grid gap-1 text-[13px] font-medium text-pd-neutral">
+                <label className="text-pd-neutral grid gap-1 text-[13px] font-medium">
                     Type
                     <NativeSelect value={filters.type ?? ''} onChange={(e) => apply({ type: e.target.value || null })} className="w-44">
                         <option value="">Tous</option>
@@ -133,11 +164,11 @@ export default function Movements({ history, filters, sites, types, movementForm
                         ))}
                     </NativeSelect>
                 </label>
-                <label className="grid gap-1 text-[13px] font-medium text-pd-neutral">
+                <label className="text-pd-neutral grid gap-1 text-[13px] font-medium">
                     Du
                     <Input type="date" value={filters.from ?? ''} onChange={(e) => apply({ from: e.target.value || null })} className="w-40" />
                 </label>
-                <label className="grid gap-1 text-[13px] font-medium text-pd-neutral">
+                <label className="text-pd-neutral grid gap-1 text-[13px] font-medium">
                     Au
                     <Input type="date" value={filters.to ?? ''} onChange={(e) => apply({ to: e.target.value || null })} className="w-40" />
                 </label>
@@ -146,12 +177,17 @@ export default function Movements({ history, filters, sites, types, movementForm
             <DataTable columns={columns} rows={history.rows} rowKey={(r) => r.id} empty="Aucun mouvement pour ces filtres." />
 
             {history.last_page > 1 && (
-                <div className="mt-4 flex items-center justify-end gap-3 text-sm text-pd-muted">
+                <div className="text-pd-muted mt-4 flex items-center justify-end gap-3 text-sm">
                     <Button variant="outline" size="sm" disabled={history.page <= 1} onClick={() => apply({ page: history.page - 1 })}>
                         Précédent
                     </Button>
                     Page {history.page} / {history.last_page}
-                    <Button variant="outline" size="sm" disabled={history.page >= history.last_page} onClick={() => apply({ page: history.page + 1 })}>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={history.page >= history.last_page}
+                        onClick={() => apply({ page: history.page + 1 })}
+                    >
                         Suivant
                     </Button>
                 </div>

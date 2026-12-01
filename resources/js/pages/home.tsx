@@ -52,8 +52,8 @@ export default function Home({ stock }: Props) {
 
             {shortcuts.length === 0 ? (
                 <Card>
-                    <p className="text-[15px] font-medium text-pd-ink">Vos écrans arrivent avec les prochaines livraisons.</p>
-                    <p className="mt-1 text-sm text-pd-muted">Ils apparaîtront ici et dans le menu dès qu’ils seront disponibles pour votre poste.</p>
+                    <p className="text-pd-ink text-[15px] font-medium">Vos écrans arrivent avec les prochaines livraisons.</p>
+                    <p className="text-pd-muted mt-1 text-sm">Ils apparaîtront ici et dans le menu dès qu’ils seront disponibles pour votre poste.</p>
                 </Card>
             ) : (
                 <section aria-label="Raccourcis" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -64,16 +64,16 @@ export default function Home({ stock }: Props) {
                             <Link
                                 key={s.key}
                                 href={s.url}
-                                className="group flex items-center gap-4 rounded-[14px] border border-pd-line bg-white px-6 py-5 transition-colors hover:border-pd-accent focus-visible:ring-2 focus-visible:ring-pd-accent focus-visible:outline-none"
+                                className="group border-pd-line hover:border-pd-accent focus-visible:ring-pd-accent flex items-center gap-4 rounded-[14px] border bg-white px-6 py-5 transition-colors focus-visible:ring-2 focus-visible:outline-none"
                             >
-                                <span className="flex size-10 items-center justify-center rounded-[10px] bg-pd-accent-soft text-pd-accent-strong">
+                                <span className="bg-pd-accent-soft text-pd-accent-strong flex size-10 items-center justify-center rounded-[10px]">
                                     <Icon className="size-5" aria-hidden />
                                 </span>
                                 <span className="min-w-0 flex-1">
-                                    <span className="block text-xs text-pd-muted">{s.group.label}</span>
-                                    <span className="block text-[15px] font-semibold text-pd-ink">{s.label}</span>
+                                    <span className="text-pd-muted block text-xs">{s.group.label}</span>
+                                    <span className="text-pd-ink block text-[15px] font-semibold">{s.label}</span>
                                 </span>
-                                <ArrowRight className="size-4 text-pd-muted transition-transform group-hover:translate-x-0.5" aria-hidden />
+                                <ArrowRight className="text-pd-muted size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
                             </Link>
                         );
                     })}

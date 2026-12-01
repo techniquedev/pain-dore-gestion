@@ -30,7 +30,7 @@ const productColumns: Column<FinishedProduct>[] = [
         key: 'name',
         header: 'Produit',
         cell: (p) => (
-            <Link href={route('admin.products.show', p.id)} className="font-medium text-pd-ink hover:text-pd-accent-strong">
+            <Link href={route('admin.products.show', p.id)} className="text-pd-ink hover:text-pd-accent-strong font-medium">
                 {p.name}
                 {!p.is_active && <Badge className="ml-2">Inactif</Badge>}
             </Link>
@@ -38,14 +38,24 @@ const productColumns: Column<FinishedProduct>[] = [
     },
     { key: 'category', header: 'Catégorie', cell: (p) => p.category ?? '—' },
     { key: 'format', header: 'Format', cell: (p) => <span className="whitespace-nowrap">{p.format ?? '—'}</span> },
-    { key: 'retail', header: 'Prix détail', align: 'right', cell: (p) => <span className="whitespace-nowrap tabular-nums">{money(p.retail_price)}</span> },
-    { key: 'wholesale', header: 'Prix gros', align: 'right', cell: (p) => <span className="whitespace-nowrap tabular-nums">{money(p.wholesale_price)}</span> },
+    {
+        key: 'retail',
+        header: 'Prix détail',
+        align: 'right',
+        cell: (p) => <span className="whitespace-nowrap tabular-nums">{money(p.retail_price)}</span>,
+    },
+    {
+        key: 'wholesale',
+        header: 'Prix gros',
+        align: 'right',
+        cell: (p) => <span className="whitespace-nowrap tabular-nums">{money(p.wholesale_price)}</span>,
+    },
     {
         key: 'recipe',
         header: 'Recette',
         cell: (p) =>
             p.recipe_code ? (
-                <Link href={route('admin.recipes.show', p.recipe_code)} className="font-semibold text-pd-accent hover:text-pd-accent-strong">
+                <Link href={route('admin.recipes.show', p.recipe_code)} className="text-pd-accent hover:text-pd-accent-strong font-semibold">
                     {p.recipe_label}
                 </Link>
             ) : (
@@ -61,7 +71,7 @@ const materialColumns: Column<RawMaterial>[] = [
         key: 'name',
         header: 'Matière',
         cell: (m) => (
-            <Link href={route('admin.products.show', m.id)} className="font-medium text-pd-ink hover:text-pd-accent-strong">
+            <Link href={route('admin.products.show', m.id)} className="text-pd-ink hover:text-pd-accent-strong font-medium">
                 {m.name}
             </Link>
         ),
@@ -75,7 +85,9 @@ const materialColumns: Column<RawMaterial>[] = [
                 <span>
                     {m.purchase_unit_label}
                     {m.purchase_factor && (
-                        <span className="block text-xs text-pd-muted">= {formatUnits(m.purchase_factor, m.stock_unit_short, m.stock_unit_plural)}</span>
+                        <span className="text-pd-muted block text-xs">
+                            = {formatUnits(m.purchase_factor, m.stock_unit_short, m.stock_unit_plural)}
+                        </span>
                     )}
                 </span>
             ) : (
@@ -91,7 +103,9 @@ const materialColumns: Column<RawMaterial>[] = [
                 {m.minimum_purchase && m.purchase_unit_short && m.purchase_unit_plural
                     ? formatUnits(m.minimum_purchase, m.purchase_unit_short, m.purchase_unit_plural)
                     : formatUnits(m.minimum, m.stock_unit_short, m.stock_unit_plural)}
-                {m.minimum_purchase && <span className="block text-xs text-pd-muted">{formatUnits(m.minimum, m.stock_unit_short, m.stock_unit_plural)}</span>}
+                {m.minimum_purchase && (
+                    <span className="text-pd-muted block text-xs">{formatUnits(m.minimum, m.stock_unit_short, m.stock_unit_plural)}</span>
+                )}
             </span>
         ),
     },
@@ -102,7 +116,9 @@ const materialColumns: Column<RawMaterial>[] = [
         cell: (m) => (
             <span className="whitespace-nowrap tabular-nums">
                 {money(m.reference_cost)}
-                {m.reference_cost !== null && m.purchase_unit_short && <span className="block text-xs text-pd-muted">par {m.purchase_unit_short}</span>}
+                {m.reference_cost !== null && m.purchase_unit_short && (
+                    <span className="text-pd-muted block text-xs">par {m.purchase_unit_short}</span>
+                )}
             </span>
         ),
     },
@@ -142,7 +158,9 @@ export default function ProductsIndex({ tab, products, materials, categories, re
                     { value: 'raw', label: `Matières premières (${materials.length})` },
                 ]}
                 value={tab}
-                onChange={(value) => router.get(route('admin.products.index'), value === 'raw' ? { tab: 'raw' } : {}, { preserveState: true, replace: true })}
+                onChange={(value) =>
+                    router.get(route('admin.products.index'), value === 'raw' ? { tab: 'raw' } : {}, { preserveState: true, replace: true })
+                }
             />
 
             {tab === 'finished' ? (
@@ -152,9 +170,9 @@ export default function ProductsIndex({ tab, products, materials, categories, re
             )}
 
             {tab === 'finished' && (
-                <p className="mt-3 text-xs text-pd-muted">
-                    Coût de revient théorique : matières de la fiche technique × coût de référence, divisé par les pièces attendues ({recipes.length} fiches
-                    techniques, {categories.filter((c) => c.kind === 'finished').length} catégories).
+                <p className="text-pd-muted mt-3 text-xs">
+                    Coût de revient théorique : matières de la fiche technique × coût de référence, divisé par les pièces attendues ({recipes.length}{' '}
+                    fiches techniques, {categories.filter((c) => c.kind === 'finished').length} catégories).
                 </p>
             )}
 
@@ -180,7 +198,7 @@ function CategoryDialog({ onClose }: { onClose: () => void }) {
                         <DialogTitle>Nouvelle catégorie de produits</DialogTitle>
                         <DialogDescription>Disponible immédiatement pour classer les produits finis.</DialogDescription>
                     </DialogHeader>
-                    {formErrors.action && <p className="text-sm font-medium text-pd-danger">{formErrors.action}</p>}
+                    {formErrors.action && <p className="text-pd-danger text-sm font-medium">{formErrors.action}</p>}
                     <Field id="category-name" label="Nom" error={formErrors.name}>
                         <Input id="category-name" value={data.name} onChange={(e) => setData('name', e.target.value)} required maxLength={100} />
                     </Field>

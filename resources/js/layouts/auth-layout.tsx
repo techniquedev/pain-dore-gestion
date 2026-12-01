@@ -12,11 +12,11 @@ import { type ReactNode } from 'react';
  */
 export default function AuthLayout({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
     return (
-        <div className="grid min-h-svh bg-white font-brand text-pd-ink lg:grid-cols-2">
+        <div className="font-brand text-pd-ink grid min-h-svh bg-white lg:grid-cols-2">
             <Head title={title} />
-            <section className="relative flex flex-col justify-between bg-pd-crust px-8 py-10 text-white sm:px-12 lg:px-16 lg:py-14">
+            <section className="bg-pd-crust relative flex flex-col justify-between px-8 py-10 text-white sm:px-12 lg:px-16 lg:py-14">
                 <div className="flex items-center gap-3">
-                    <span className="flex size-10 items-center justify-center rounded-xl bg-pd-gold text-base font-bold text-pd-crust" aria-hidden>
+                    <span className="bg-pd-gold text-pd-crust flex size-10 items-center justify-center rounded-xl text-base font-bold" aria-hidden>
                         PD
                     </span>
                     <span className="text-lg font-medium tracking-wide">Le Pain Doré</span>
@@ -24,13 +24,15 @@ export default function AuthLayout({ title, description, children }: { title: st
                 <h1 className="mt-10 max-w-md text-4xl leading-tight font-bold sm:text-5xl lg:mt-0">
                     La boulangerie, <span className="text-pd-gold">pilotée simplement.</span>
                 </h1>
-                <p className="mt-8 hidden text-sm text-white/60 lg:block">Production, stocks, boutiques et caisse, sur chaque site, même hors ligne.</p>
+                <p className="mt-8 hidden text-sm text-white/60 lg:block">
+                    Production, stocks, boutiques et caisse, sur chaque site, même hors ligne.
+                </p>
             </section>
 
             <section className="flex items-center justify-center px-6 py-12 sm:px-12">
                 <div className="w-full max-w-sm">
-                    <h2 className="text-2xl font-bold text-pd-ink">{title}</h2>
-                    {description && <p className="mt-2 text-sm text-pd-muted">{description}</p>}
+                    <h2 className="text-pd-ink text-2xl font-bold">{title}</h2>
+                    {description && <p className="text-pd-muted mt-2 text-sm">{description}</p>}
                     <div className="mt-8">{children}</div>
                 </div>
             </section>
