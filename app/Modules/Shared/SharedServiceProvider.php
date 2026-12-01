@@ -7,6 +7,7 @@ namespace App\Modules\Shared;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
 use App\Modules\Shared\Infrastructure\Site\CurrentSite;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
 use Illuminate\Support\ServiceProvider;
 
 final class SharedServiceProvider extends ServiceProvider
@@ -23,8 +24,12 @@ final class SharedServiceProvider extends ServiceProvider
     {
         $this->registerBlueprintMacros();
 
+        // Écran Inertia ou formulaire : retour à la page avec le message (clé « action ») ;
+        // API JSON : 422 avec le message.
         $this->app->make(\Illuminate\Contracts\Debug\ExceptionHandler::class)
-            ->renderable(fn (BusinessRuleViolation $e) => response()->json(['message' => $e->getMessage()], 422));
+            ->renderable(fn (BusinessRuleViolation $e, Request $request) => $request->expectsJson() && ! $request->hasHeader('X-Inertia')
+                ? response()->json(['message' => $e->getMessage()], 422)
+                : back()->withInput($request->except(['password', 'password_confirmation', 'pin']))->withErrors(['action' => $e->getMessage()]));
     }
 
     /**

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
-use Illuminate\Foundation\Inspiring;
+use App\Modules\Identity\Application\Accounts;
+use App\Modules\Identity\Application\Navigation;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -31,7 +31,8 @@ class HandleInertiaRequests extends Middleware
     }
 
     /**
-     * Define the props that are shared by default.
+     * Données partagées par toutes les pages : profil (rôle, site, permissions),
+     * menu calculé depuis les permissions, messages flash.
      *
      * @see https://inertiajs.com/shared-data
      *
@@ -39,17 +40,20 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
-        $quote = Inspiring::quotes()->random();
-        $message = Str::before($quote, '-');
-        $author = Str::after($quote, '-');
+        $user = $request->user();
+        $profile = null;
+        $navigation = [];
+        if ($user !== null) {
+            $profile = app(Accounts::class)->profile((string) $user->getAuthIdentifier());
+            $navigation = app(Navigation::class)->for($profile['permissions']);
+        }
 
-        return array_merge(parent::share($request), [
+        return [
             ...parent::share($request),
             'name' => config('app.name'),
-            'quote' => ['message' => trim($message), 'author' => trim($author)],
-            'auth' => [
-                'user' => $request->user(),
-            ],
-        ]);
+            'auth' => ['user' => $profile],
+            'navigation' => $navigation,
+            'flash' => ['success' => $request->session()->get('success')],
+        ];
     }
 }

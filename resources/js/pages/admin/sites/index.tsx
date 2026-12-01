@@ -1,0 +1,213 @@
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import AppLayout from '@/layouts/app-layout';
+import { Badge } from '@/shared/badge';
+import { Card } from '@/shared/card';
+import { Field, NativeSelect } from '@/shared/form';
+import { PageHeader } from '@/shared/page-header';
+import { type Option, type SharedData } from '@/types';
+import { router, useForm, usePage } from '@inertiajs/react';
+import { MapPin, Plus } from 'lucide-react';
+import { type FormEventHandler, useState } from 'react';
+
+interface Location {
+    code: string;
+    name: string;
+    type: string;
+    type_label: string;
+    is_active: boolean;
+}
+
+interface Site {
+    id: string;
+    code: string;
+    name: string;
+    type: string;
+    type_label: string;
+    address: string | null;
+    is_active: boolean;
+    locations: Location[];
+}
+
+type SiteForm = { code: string; name: string; type: string; address: string };
+
+export default function SitesIndex({ sites, types, can }: { sites: Site[]; types: Option[]; can: { manage: boolean } }) {
+    const { errors } = usePage<SharedData>().props;
+    const [editing, setEditing] = useState<Site | 'new' | null>(null);
+    const [toggling, setToggling] = useState<Site | null>(null);
+
+    return (
+        <AppLayout title="Sites & emplacements">
+            <PageHeader
+                title="Sites & emplacements"
+                subtitle="Chaque site et ses emplacements de stockage. Un site désactivé garde son historique."
+                actions={
+                    can.manage && (
+                        <Button onClick={() => setEditing('new')}>
+                            <Plus className="size-4" /> Nouveau site
+                        </Button>
+                    )
+                }
+            />
+
+            {errors.action && <p className="mb-4 rounded-[10px] bg-pd-danger-soft px-4 py-2.5 text-sm font-medium text-pd-danger">{errors.action}</p>}
+
+            <div className="grid gap-4 xl:grid-cols-2">
+                {sites.map((site) => (
+                    <Card
+                        key={site.id}
+                        className={site.is_active ? undefined : 'opacity-75'}
+                        title={
+                            <span className="flex flex-wrap items-center gap-2">
+                                <span className="text-pd-muted">{site.code}</span>
+                                <span>{site.name}</span>
+                            </span>
+                        }
+                        actions={
+                            <>
+                                <Badge variant="info">{site.type_label}</Badge>
+                                {site.is_active ? <Badge variant="success">Actif</Badge> : <Badge variant="neutral">Désactivé</Badge>}
+                            </>
+                        }
+                    >
+                        {site.address && (
+                            <p className="-mt-2 mb-4 flex items-center gap-1.5 text-sm text-pd-muted">
+                                <MapPin className="size-3.5" aria-hidden /> {site.address}
+                            </p>
+                        )}
+
+                        {site.locations.length === 0 ? (
+                            <p className="text-sm text-pd-muted">Aucun emplacement.</p>
+                        ) : (
+                            <ul className="divide-y divide-pd-line rounded-[10px] border border-pd-line">
+                                {site.locations.map((l) => (
+                                    <li key={l.code} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                                        <span className="w-20 shrink-0 font-semibold text-pd-ink">{l.code}</span>
+                                        <span className="flex-1 text-pd-ink">{l.name}</span>
+                                        {!l.is_active && <Badge variant="neutral">Inactif</Badge>}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+
+                        {can.manage && (
+                            <div className="mt-4 flex gap-2">
+                                <Button size="sm" variant="outline" onClick={() => setEditing(site)}>
+                                    Modifier
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className={site.is_active ? 'text-pd-danger hover:bg-pd-danger-soft hover:text-pd-danger' : undefined}
+                                    onClick={() => setToggling(site)}
+                                >
+                                    {site.is_active ? 'Désactiver' : 'Réactiver'}
+                                </Button>
+                            </div>
+                        )}
+                    </Card>
+                ))}
+            </div>
+
+            {editing !== null && <SiteDialog site={editing === 'new' ? null : editing} types={types} onClose={() => setEditing(null)} />}
+
+            <Dialog open={toggling !== null} onOpenChange={(open) => !open && setToggling(null)}>
+                <DialogContent>
+                    {toggling && (
+                        <>
+                            <DialogHeader>
+                                <DialogTitle>{toggling.is_active ? 'Désactiver ce site ?' : 'Réactiver ce site ?'}</DialogTitle>
+                                <DialogDescription>
+                                    {toggling.is_active
+                                        ? 'Les rôles attribués sur ce site ne donneront plus accès à l’application, et aucun compte ne pourra y être affecté. Rien n’est supprimé.'
+                                        : 'Les rôles attribués sur ce site redonnent accès à l’application.'}
+                                </DialogDescription>
+                            </DialogHeader>
+                            <DialogFooter className="gap-2">
+                                <Button variant="outline" onClick={() => setToggling(null)}>
+                                    Annuler
+                                </Button>
+                                <Button
+                                    variant={toggling.is_active ? 'destructive' : 'default'}
+                                    onClick={() =>
+                                        router.post(
+                                            route(toggling.is_active ? 'admin.sites.deactivate' : 'admin.sites.reactivate', toggling.id),
+                                            {},
+                                            { preserveScroll: true, onFinish: () => setToggling(null) },
+                                        )
+                                    }
+                                >
+                                    {toggling.is_active ? 'Désactiver' : 'Réactiver'}
+                                </Button>
+                            </DialogFooter>
+                        </>
+                    )}
+                </DialogContent>
+            </Dialog>
+        </AppLayout>
+    );
+}
+
+function SiteDialog({ site, types, onClose }: { site: Site | null; types: Option[]; onClose: () => void }) {
+    const { data, setData, post, put, processing, errors, transform } = useForm<SiteForm>({
+        code: site?.code ?? '',
+        name: site?.name ?? '',
+        type: site?.type ?? 'shop',
+        address: site?.address ?? '',
+    });
+    const formErrors = errors as Partial<Record<keyof SiteForm | 'action', string>>;
+
+    const submit: FormEventHandler = (e) => {
+        e.preventDefault();
+        const options = { preserveScroll: true, onSuccess: onClose };
+        if (site === null) {
+            post(route('admin.sites.store'), options);
+        } else {
+            transform(({ name, type, address }) => ({ name, type, address }));
+            put(route('admin.sites.update', site.id), options);
+        }
+    };
+
+    return (
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent>
+                <form onSubmit={submit} className="grid gap-5">
+                    <DialogHeader>
+                        <DialogTitle>{site ? `Modifier ${site.code}` : 'Nouveau site'}</DialogTitle>
+                        <DialogDescription>{site ? 'Le code du site ne change pas.' : 'Le code est définitif (ex. SITE4).'}</DialogDescription>
+                    </DialogHeader>
+                    {formErrors.action && <p className="text-sm font-medium text-pd-danger">{formErrors.action}</p>}
+                    {site === null && (
+                        <Field id="code" label="Code" error={formErrors.code}>
+                            <Input id="code" value={data.code} onChange={(e) => setData('code', e.target.value.toUpperCase())} maxLength={20} required className="w-40" />
+                        </Field>
+                    )}
+                    <Field id="site-name" label="Nom" error={formErrors.name}>
+                        <Input id="site-name" value={data.name} onChange={(e) => setData('name', e.target.value)} required />
+                    </Field>
+                    <Field id="type" label="Type" error={formErrors.type}>
+                        <NativeSelect id="type" value={data.type} onChange={(e) => setData('type', e.target.value)}>
+                            {types.map((t) => (
+                                <option key={t.value} value={t.value}>
+                                    {t.label}
+                                </option>
+                            ))}
+                        </NativeSelect>
+                    </Field>
+                    <Field id="address" label="Adresse (facultatif)" error={formErrors.address}>
+                        <Input id="address" value={data.address} onChange={(e) => setData('address', e.target.value)} />
+                    </Field>
+                    <DialogFooter className="gap-2">
+                        <Button type="button" variant="outline" onClick={onClose}>
+                            Annuler
+                        </Button>
+                        <Button type="submit" disabled={processing}>
+                            Enregistrer
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}

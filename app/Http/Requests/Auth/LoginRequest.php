@@ -4,28 +4,34 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Auth;
 
+use App\Models\User;
+use App\Modules\Identity\Application\Actions\RecordLoginAttempt;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * Connexion par e-mail et mot de passe.
+ * - 5 échecs consécutifs sur un compte le verrouillent jusqu'au déverrouillage
+ *   par le directeur (RecordLoginAttempt / UnlockUser) ;
+ * - un compte désactivé ne peut pas se connecter ;
+ * - le limiteur par adresse IP + e-mail reste en place contre les essais sur
+ *   des adresses inexistantes.
+ */
 class LoginRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
+    private const IP_MAX_ATTEMPTS = 10;
+
     public function authorize(): bool
     {
         return true;
     }
 
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
-     */
+    /** @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string> */
     public function rules(): array
     {
         return [
@@ -34,34 +40,46 @@ class LoginRequest extends FormRequest
         ];
     }
 
-    /**
-     * Attempt to authenticate the request's credentials.
-     *
-     * @throws ValidationException
-     */
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        return ['email' => 'adresse e-mail', 'password' => 'mot de passe'];
+    }
+
+    /** @throws ValidationException */
     public function authenticate(): void
     {
         $this->ensureIsNotRateLimited();
 
-        if (! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
-            RateLimiter::hit($this->throttleKey());
+        $email = $this->string('email')->trim()->lower()->toString();
+        $user = User::query()->where('email', $email)->first();
+        $attempts = app(RecordLoginAttempt::class);
 
-            throw ValidationException::withMessages([
-                'email' => __('auth.failed'),
-            ]);
+        if ($user !== null && $user->locked_at !== null) {
+            $this->fail(self::lockedMessage());
         }
 
+        if ($user === null || ! Hash::check($this->string('password')->toString(), $user->getAuthPassword())) {
+            RateLimiter::hit($this->throttleKey());
+            if ($user !== null && $attempts->failed($user->id)) {
+                $this->fail(self::lockedMessage());
+            }
+            $this->fail('Adresse e-mail ou mot de passe incorrect.');
+        }
+
+        if (! $user->is_active) {
+            $this->fail('Ce compte est désactivé. Adressez-vous au Directeur Général.');
+        }
+
+        Auth::login($user, $this->boolean('remember'));
         RateLimiter::clear($this->throttleKey());
+        $attempts->succeeded($user->id);
     }
 
-    /**
-     * Ensure the login request is not rate limited.
-     *
-     * @throws ValidationException
-     */
+    /** @throws ValidationException */
     public function ensureIsNotRateLimited(): void
     {
-        if (! RateLimiter::tooManyAttempts($this->throttleKey(), 5)) {
+        if (! RateLimiter::tooManyAttempts($this->throttleKey(), self::IP_MAX_ATTEMPTS)) {
             return;
         }
 
@@ -69,19 +87,22 @@ class LoginRequest extends FormRequest
 
         $seconds = RateLimiter::availableIn($this->throttleKey());
 
-        throw ValidationException::withMessages([
-            'email' => __('auth.throttle', [
-                'seconds' => $seconds,
-                'minutes' => ceil($seconds / 60),
-            ]),
-        ]);
+        $this->fail('Trop de tentatives. Réessayez dans '.(int) ceil($seconds / 60).' minute(s).');
     }
 
-    /**
-     * Get the rate limiting throttle key for the request.
-     */
     public function throttleKey(): string
     {
         return Str::transliterate($this->string('email')->lower().'|'.$this->ip());
+    }
+
+    public static function lockedMessage(): string
+    {
+        return 'Compte verrouillé après '.RecordLoginAttempt::maxFailures().' tentatives incorrectes. Adressez-vous au Directeur Général.';
+    }
+
+    /** @throws ValidationException */
+    private function fail(string $message): never
+    {
+        throw ValidationException::withMessages(['email' => $message]);
     }
 }
