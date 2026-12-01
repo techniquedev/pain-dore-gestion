@@ -2,39 +2,59 @@
 
 declare(strict_types=1);
 
+use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Shared\Domain\Id;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 
 /** @return array<string, int> */
 function demoCounts(): array
 {
-    return collect(['units', 'product_categories', 'products', 'product_prices', 'warehouses'])
+    return collect(['sites', 'users', 'user_site_roles', 'units', 'product_categories', 'products', 'product_prices', 'warehouses'])
         ->mapWithKeys(fn (string $t) => [$t => DB::table($t)->count()])->all();
 }
 
 it('crée le jeu de démonstration et reste idempotent', function () {
-    $now = now('UTC');
-    $site = Id::generate();
-    DB::table('sites')->insert(['id' => Id::toBytes($site), 'code' => 'COT01', 'name' => 'Cotonou', 'created_at' => $now, 'updated_at' => $now]);
-
     $this->seed(DemoSeeder::class);
     $first = demoCounts();
     $this->seed(DemoSeeder::class);
 
     expect($first)->toBe([
-        'units' => 4, 'product_categories' => 3, 'products' => 9, 'product_prices' => 4, 'warehouses' => 2,
+        'sites' => 4, 'users' => 12, 'user_site_roles' => 12, 'units' => 4, 'product_categories' => 3,
+        'products' => 9, 'product_prices' => 4, 'warehouses' => 8,
     ])->and(demoCounts())->toBe($first)
         ->and(DB::table('products')->where('type', 'raw')->count())->toBe(5)
-        ->and(DB::table('warehouses')->where('site_id', Id::toBytes($site))->pluck('name')->sort()->values()->all())
-        ->toBe(['Magasin', 'Vitrine'])
         ->and(DB::table('product_prices as pp')->join('products as p', 'p.id', '=', 'pp.product_id')
             ->where('p.sku', 'PF-BAGUETTE')->value('pp.amount'))->toBe(250);
 });
 
-it('ne crée pas d’entrepôt tant qu’aucun site n’existe', function () {
+it('crée les 4 sites typés et les emplacements du SITE1', function () {
     $this->seed(DemoSeeder::class);
 
-    expect(DB::table('warehouses')->count())->toBe(0)
-        ->and(DB::table('products')->count())->toBe(9);
+    expect(DB::table('sites')->orderBy('code')->get(['code', 'name', 'type'])->map(fn ($s) => (array) $s)->all())->toBe([
+        ['code' => 'DG', 'name' => 'Direction Générale', 'type' => 'headquarters'],
+        ['code' => 'SITE1', 'name' => 'Unité de production et magasin central', 'type' => 'production'],
+        ['code' => 'SITE2', 'name' => 'Boutique A', 'type' => 'shop'],
+        ['code' => 'SITE3', 'name' => 'Boutique B', 'type' => 'shop'],
+    ]);
+
+    $site1 = DB::table('sites')->where('code', 'SITE1')->value('id');
+    expect(DB::table('warehouses')->where('site_id', $site1)->orderBy('code')->pluck('type', 'code')->all())->toBe([
+        'ATL-B' => 'workshop_bakery', 'ATL-P' => 'workshop_pastry', 'ATL-YG' => 'workshop_dairy', 'CF-01' => 'cold_room',
+        'MAG-MP' => 'raw_materials', 'MAG-S1' => 'central_store', 'STK-PF' => 'finished_goods', 'STK-V1' => 'sales_stock',
+    ]);
+});
+
+it('crée un compte par rôle, mot de passe Demo@2026 et PIN hachés', function () {
+    $this->seed(DemoSeeder::class);
+
+    $roles = DB::table('user_site_roles as usr')->join('roles as r', 'r.id', '=', 'usr.role_id')->pluck('r.code')->sort()->values()->all();
+    $director = DB::table('users')->where('email', 'directeur@paindore.demo')->first();
+
+    expect($roles)->toBe(collect(Permissions::defaultRoles())->keys()->sort()->values()->all())
+        ->and(Hash::check('Demo@2026', $director->password))->toBeTrue()
+        ->and(Hash::check('2026', $director->pin_hash))->toBeTrue()
+        ->and(app(App\Modules\Identity\Infrastructure\Auth\PermissionResolver::class)
+            ->has((string) Id::fromBytes($director->id), Permissions::SITE_MANAGE))->toBeTrue();
 });

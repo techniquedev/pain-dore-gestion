@@ -16,10 +16,12 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 
 /**
  * Crée un compte utilisateur. Une transaction : utilisateur + audit + outbox.
- * Le mot de passe est reçu en clair et haché (Argon2id) par le cast 'hashed'.
+ * Le mot de passe est reçu en clair et haché (Argon2id) par le cast 'hashed' ;
+ * le PIN (4 à 6 chiffres, facultatif ici, exigé par l'écran) est haché de même.
  *
  * $actorId null = amorçage (aucun utilisateur n'existe encore pour autoriser
  * l'opération) : accepté uniquement en console, jamais depuis une requête HTTP.
@@ -27,6 +29,8 @@ use Illuminate\Support\Facades\DB;
 final class CreateUser
 {
     public const MIN_PASSWORD_LENGTH = 8;
+
+    public const PIN_PATTERN = '/^\d{4,6}$/';
 
     public function __construct(
         private readonly Authorizer $authorizer,
@@ -56,8 +60,14 @@ final class CreateUser
         if (mb_strlen($data->password) < self::MIN_PASSWORD_LENGTH) {
             throw new BusinessRuleViolation('Le mot de passe doit contenir au moins '.self::MIN_PASSWORD_LENGTH.' caractères.');
         }
+        if ($data->pin !== null && preg_match(self::PIN_PATTERN, $data->pin) !== 1) {
+            throw new BusinessRuleViolation('Le code PIN doit contenir 4 à 6 chiffres.');
+        }
 
-        return Transaction::run(function () use ($actorId, $data, $name, $email, $phone) {
+        // Hachage hors transaction (Argon2id est volontairement lent).
+        $pinHash = $data->pin === null ? null : Hash::make($data->pin);
+
+        return Transaction::run(function () use ($actorId, $data, $name, $email, $phone, $pinHash) {
             // Comptes supprimés compris : la contrainte UNIQUE porte sur toute la table.
             if (User::withTrashed()->where('email', $email)->exists()) {
                 throw new BusinessRuleViolation("Un compte existe déjà avec l'adresse {$email}.");
@@ -71,6 +81,7 @@ final class CreateUser
                 'password' => $data->password,
                 'is_active' => true,
             ]);
+            $user->pin_hash = $pinHash;
             $user->created_by = $actorId;
 
             try {
@@ -90,13 +101,14 @@ final class CreateUser
                 'entity' => 'users',
                 'entity_id' => Id::toBytes($user->id),
                 'before' => null,
-                'after' => json_encode($after, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),   // jamais le mot de passe
+                'after' => json_encode($after + ['has_pin' => $pinHash !== null], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),   // jamais de secret
                 'created_at' => now('UTC'),
             ]);
 
-            // Le hachage est synchronisé vers les sites (connexion hors ligne), jamais le mot de passe en clair.
+            // Les hachages sont synchronisés vers les sites (connexion hors ligne), jamais les secrets en clair.
             $this->outbox->record('identity.user.created', 'users', $user->id, 1, $after + [
                 'password_hash' => $user->getAuthPassword(),
+                'pin_hash' => $pinHash,
             ], null);
 
             return $user;

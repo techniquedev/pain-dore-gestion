@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 /**
  * @property string $code
  * @property string $name
+ * @property string $type
+ * @property bool $is_active
  */
 class Site extends BaseModel
 {
@@ -20,4 +22,10 @@ class Site extends BaseModel
     protected array $uuidColumns = ['created_by'];
 
     protected $hidden = ['token_hash'];
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return ['version' => 'integer', 'is_active' => 'boolean'];
+    }
 }

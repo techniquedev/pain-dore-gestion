@@ -8,10 +8,11 @@ use App\Modules\Identity\Database\Seeders\IdentitySeeder;
 use App\Modules\Shared\Domain\Id;
 use App\Modules\Shared\Infrastructure\Site\CurrentSite;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 
 /**
  * Jeu de données minimal : 1 site, 1 entrepôt, 1 unité, 1 matière première,
- * 1 administrateur et 1 caissier. Le site devient le site courant.
+ * 1 directeur (clé « admin ») et 1 caissière. Le site devient le site courant.
  */
 final class Fixtures
 {
@@ -36,7 +37,7 @@ final class Fixtures
             'created_at' => $now, 'updated_at' => $now,
         ]);
 
-        foreach (['admin' => 'admin', 'cashier' => 'cashier'] as $key => $roleCode) {
+        foreach (['admin' => 'director', 'cashier' => 'cashier'] as $key => $roleCode) {
             DB::table('users')->insert([
                 'id' => $b($key), 'name' => ucfirst($key), 'email' => "{$key}@paindore.test",
                 'password' => bcrypt('secret'), 'created_at' => $now, 'updated_at' => $now,
@@ -51,6 +52,45 @@ final class Fixtures
         app(CurrentSite::class)->set($ids['site']);
 
         return $ids;
+    }
+
+    /** Passe l'instance en mode central (comme APP_ROLE=central). */
+    public static function central(): void
+    {
+        app()->instance(CurrentSite::class, new CurrentSite('central', null));
+        app()->forgetScopedInstances();
+    }
+
+    /** Crée un site (type « shop » par défaut) et renvoie son id. */
+    public static function site(string $code, string $type = 'shop', bool $active = true): string
+    {
+        $id = Id::generate();
+        $now = now('UTC');
+        DB::table('sites')->insert([
+            'id' => Id::toBytes($id), 'code' => $code, 'name' => "Site {$code}", 'type' => $type,
+            'is_active' => $active, 'created_at' => $now, 'updated_at' => $now,
+        ]);
+
+        return $id;
+    }
+
+    /** Crée un compte avec un rôle sur un site et renvoie son id (mot de passe « secret-secret »). */
+    public static function user(string $roleCode, string $siteId, ?string $email = null, bool $active = true): string
+    {
+        $id = Id::generate();
+        $now = now('UTC');
+        DB::table('users')->insert([
+            'id' => Id::toBytes($id), 'name' => ucfirst($roleCode).' '.substr($id, -4),
+            'email' => $email ?? "{$roleCode}.".substr($id, -6).'@paindore.test',
+            'password' => Hash::make('secret-secret'), 'is_active' => $active, 'created_at' => $now, 'updated_at' => $now,
+        ]);
+        DB::table('user_site_roles')->insert([
+            'id' => Id::toBytes(Id::generate()), 'user_id' => Id::toBytes($id), 'site_id' => Id::toBytes($siteId),
+            'role_id' => DB::table('roles')->where('code', $roleCode)->value('id'),
+            'created_at' => $now, 'updated_at' => $now,
+        ]);
+
+        return $id;
     }
 
     public static function level(string $warehouseId, string $productId): ?string

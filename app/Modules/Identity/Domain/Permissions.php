@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace App\Modules\Identity\Domain;
 
 /**
- * Catalogue des permissions et matrice des rôles par défaut.
+ * Catalogue des permissions et matrice des rôles par défaut (cahier des charges B.3).
  * Règle : le code vérifie une permission, jamais un nom de rôle.
- * Matrice à valider avec Le Pain Doré au point du 03/12.
+ * Seules les permissions des modules livrés (Identity, Catalog, Inventory, Sync)
+ * existent : les rôles recevront les autres avec les lots suivants.
  */
 final class Permissions
 {
@@ -16,9 +17,19 @@ final class Permissions
 
     public const USER_MANAGE = 'identity.user.manage';
 
+    public const ROLE_VIEW = 'identity.role.view';
+
     public const ROLE_ASSIGN = 'identity.role.assign';
 
+    public const SITE_VIEW = 'identity.site.view';
+
     public const SITE_MANAGE = 'identity.site.manage';
+
+    /**
+     * Vue Direction : les permissions de l'utilisateur valent sur tous les sites
+     * (et non sur ses seuls sites d'affectation), et il voit le tableau de bord DG.
+     */
+    public const ALL_SITES = 'identity.scope.all_sites';
 
     // Catalog
     public const PRODUCT_VIEW = 'catalog.product.view';
@@ -56,9 +67,12 @@ final class Permissions
     {
         return [
             self::USER_VIEW => 'Voir les comptes de son équipe',
-            self::USER_MANAGE => 'Créer et modifier les comptes',
+            self::USER_MANAGE => 'Créer, désactiver et déverrouiller les comptes',
+            self::ROLE_VIEW => 'Consulter les rôles et droits',
             self::ROLE_ASSIGN => 'Attribuer les rôles',
-            self::SITE_MANAGE => 'Gérer les boulangeries',
+            self::SITE_VIEW => 'Consulter les sites et emplacements',
+            self::SITE_MANAGE => 'Gérer les sites',
+            self::ALL_SITES => 'Vue Direction : tous les sites',
             self::PRODUCT_VIEW => 'Consulter les produits',
             self::PRODUCT_CREATE => 'Créer des produits',
             self::PRODUCT_UPDATE => 'Modifier des produits',
@@ -79,25 +93,33 @@ final class Permissions
     /** @return array<string, array{label: string, permissions: list<string>}> */
     public static function defaultRoles(): array
     {
-        $all = array_keys(self::all());
+        $productsOnly = [self::PRODUCT_VIEW];
+        $storekeeper = [
+            self::PRODUCT_VIEW, self::STOCK_VIEW, self::MOVEMENT_IN, self::MOVEMENT_OUT,
+            self::COUNT_MANAGE, self::TRANSFER_MANAGE,
+        ];
 
         return [
-            'admin' => ['label' => 'Administrateur', 'permissions' => $all],
+            'director' => ['label' => 'Directeur Général', 'permissions' => array_keys(self::all())],
             'manager' => ['label' => 'Gérant', 'permissions' => [
-                self::USER_VIEW, self::PRODUCT_VIEW, self::PRODUCT_CREATE, self::PRODUCT_UPDATE,
-                self::PRICE_UPDATE, self::RECIPE_VIEW, self::RECIPE_MANAGE, self::STOCK_VIEW,
-                self::MOVEMENT_IN, self::MOVEMENT_OUT, self::MOVEMENT_ADJUST, self::COUNT_MANAGE,
-                self::TRANSFER_MANAGE,
+                self::USER_VIEW, self::SITE_VIEW, self::PRODUCT_VIEW, self::RECIPE_VIEW, self::STOCK_VIEW,
             ]],
-            'storekeeper' => ['label' => 'Magasinier', 'permissions' => [
-                self::PRODUCT_VIEW, self::STOCK_VIEW, self::MOVEMENT_IN, self::MOVEMENT_OUT, self::COUNT_MANAGE,
+            'controller' => ['label' => 'Contrôleur central', 'permissions' => [
+                self::ALL_SITES, self::USER_VIEW, self::ROLE_VIEW, self::SITE_VIEW, self::PRODUCT_VIEW,
+                self::RECIPE_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_ALL_SITES,
             ]],
-            'baker' => ['label' => 'Boulanger', 'permissions' => [
-                self::PRODUCT_VIEW, self::RECIPE_VIEW, self::STOCK_VIEW, self::MOVEMENT_OUT,
-            ]],
-            'cashier' => ['label' => 'Caissier', 'permissions' => [
-                self::PRODUCT_VIEW, self::STOCK_VIEW,
-            ]],
+            'purchasing' => ['label' => 'Responsable Service Achats', 'permissions' => $productsOnly],
+            'central_storekeeper' => ['label' => 'Magasinier central', 'permissions' => $storekeeper],
+            'site_storekeeper' => ['label' => 'Magasinier de site', 'permissions' => $storekeeper],
+            'baker' => ['label' => 'Boulanger', 'permissions' => $productsOnly],
+            'oven_operator' => ['label' => 'Enfourneur', 'permissions' => $productsOnly],
+            'pastry_operator' => ['label' => 'Pâtissier / Opératrice yaourts-glaces', 'permissions' => $productsOnly],
+            'shopkeeper' => ['label' => 'Boutiquier', 'permissions' => $productsOnly],
+            'cashier' => ['label' => 'Caissière', 'permissions' => $productsOnly],
+            'driver' => ['label' => 'Livreur', 'permissions' => $productsOnly],
         ];
     }
+
+    /** Code du rôle attribué par user:create-admin. */
+    public const BOOTSTRAP_ROLE = 'director';
 }

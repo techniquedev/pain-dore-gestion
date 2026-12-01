@@ -16,7 +16,12 @@ use Laravel\Sanctum\HasApiTokens;
  * @property string $id
  * @property string $name
  * @property string $email
+ * @property string|null $phone
+ * @property string|null $pin_hash
  * @property bool $is_active
+ * @property int $failed_login_count
+ * @property \Illuminate\Support\Carbon|null $last_login_at
+ * @property \Illuminate\Support\Carbon|null $locked_at
  * @property string|null $created_by
  */
 class User extends Authenticatable
@@ -38,14 +43,16 @@ class User extends Authenticatable
 
     protected $fillable = ['name', 'email', 'phone', 'password', 'is_active'];
 
-    protected $hidden = ['password', 'remember_token'];
+    protected $hidden = ['password', 'pin_hash', 'remember_token'];
 
     /** @return array<string, string> */
     protected function casts(): array
     {
         return [
             'email_verified_at' => 'datetime',
-            'locked_until' => 'datetime',
+            'last_login_at' => 'datetime',
+            'locked_at' => 'datetime',
+            'failed_login_count' => 'integer',
             'password' => 'hashed',
             'is_active' => 'boolean',
             'version' => 'integer',

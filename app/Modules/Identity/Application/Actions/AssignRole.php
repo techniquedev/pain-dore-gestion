@@ -39,6 +39,13 @@ final class AssignRole
             if ($role === null) {
                 throw new BusinessRuleViolation("Rôle inconnu : {$roleCode}");
             }
+            $site = DB::table('sites')->where('id', Id::toBytes($siteId))->whereNull('deleted_at')->first(['is_active']);
+            if ($site === null || ! $site->is_active) {
+                throw new BusinessRuleViolation('Site inconnu ou désactivé : choisir un site actif.');
+            }
+            if (! DB::table('users')->where('id', Id::toBytes($userId))->whereNull('deleted_at')->exists()) {
+                throw new BusinessRuleViolation('Utilisateur inconnu.');
+            }
 
             $existing = DB::table('user_site_roles')
                 ->where('user_id', Id::toBytes($userId))

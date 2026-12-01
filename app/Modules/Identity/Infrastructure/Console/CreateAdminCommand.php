@@ -9,6 +9,7 @@ use App\Modules\Identity\Application\Actions\CreateUser;
 use App\Modules\Identity\Application\Data\UserData;
 use App\Modules\Identity\Application\Sites;
 use App\Modules\Identity\Database\Seeders\IdentitySeeder;
+use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
 use Closure;
 use Illuminate\Console\Command;
@@ -24,7 +25,7 @@ final class CreateAdminCommand extends Command
 
     protected $signature = 'user:create-admin';
 
-    protected $description = "Crée un administrateur et lui donne le rôle admin sur un site (créé s'il n'existe pas)";
+    protected $description = "Crée le Directeur Général (rôle director) sur un site, créé s'il n'existe pas";
 
     public function handle(BootstrapAdmin $bootstrap, Sites $sites, IdentitySeeder $seeder): int
     {
@@ -76,12 +77,13 @@ final class CreateAdminCommand extends Command
             fn (string $v) => filter_var(trim($v), FILTER_VALIDATE_EMAIL) !== false ? null : 'Adresse e-mail invalide.',
         );
         $password = $email === null ? null : $this->askPassword();
-        if ($name === null || $email === null || $password === null) {
+        $pin = $password === null ? null : $this->askPin();
+        if ($name === null || $email === null || $password === null || $pin === null) {
             return self::FAILURE;
         }
 
         try {
-            $result = $bootstrap->handle($siteCode, $siteName, new UserData($name, $email, $password));
+            $result = $bootstrap->handle($siteCode, $siteName, new UserData($name, $email, $password, pin: $pin));
         } catch (BusinessRuleViolation $e) {
             $this->error($e->getMessage());
 
@@ -93,7 +95,7 @@ final class CreateAdminCommand extends Command
             ['Site', mb_strtoupper(trim($siteCode)).($result['site_created'] ? ' (créé)' : ' (existant)')],
             ['Id du site', $result['site_id']],
             ['Utilisateur', mb_strtolower(trim($email))],
-            ['Rôle', 'admin'],
+            ['Rôle', Permissions::defaultRoles()[Permissions::BOOTSTRAP_ROLE]['label']],
         ]);
         if (config('pain_dore.role') === 'site' && ! config('pain_dore.site_id')) {
             $this->line("Serveur de site : renseigner PAIN_DORE_SITE_ID={$result['site_id']} dans .env pour activer le filtrage par site.");
@@ -118,6 +120,28 @@ final class CreateAdminCommand extends Command
             }
 
             return $password;
+        }
+        $this->error('Trop de tentatives.');
+
+        return null;
+    }
+
+    private function askPin(): ?string
+    {
+        for ($i = 0; $i < self::MAX_ATTEMPTS; $i++) {
+            $pin = (string) $this->secret('Code PIN (4 à 6 chiffres)');
+            if (preg_match(CreateUser::PIN_PATTERN, $pin) !== 1) {
+                $this->error('4 à 6 chiffres.');
+
+                continue;
+            }
+            if ($pin !== (string) $this->secret('Confirmer le code PIN')) {
+                $this->error('Les deux saisies diffèrent.');
+
+                continue;
+            }
+
+            return $pin;
         }
         $this->error('Trop de tentatives.');
 

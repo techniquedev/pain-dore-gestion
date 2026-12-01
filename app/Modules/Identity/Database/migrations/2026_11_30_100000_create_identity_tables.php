@@ -30,7 +30,7 @@ return new class extends Migration
 
         Schema::create('roles', function (Blueprint $table) {
             $table->uuidPrimary();
-            $table->string('code', 50)->unique();           // admin, manager, storekeeper, baker, cashier
+            $table->string('code', 50)->unique();           // director, manager, cashier... (Permissions::defaultRoles)
             $table->string('label');
             $table->commonColumns(siteScoped: false, softDeletes: true);
         });

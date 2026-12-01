@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Modules\Identity\Application\Actions;
 
 use App\Modules\Identity\Application\Data\UserData;
+use App\Modules\Identity\Domain\Permissions;
+use App\Modules\Identity\Domain\SiteType;
 use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
@@ -13,7 +15,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Amorçage : crée (si besoin) un site, le premier administrateur via
- * CreateUser, et lui attribue le rôle « admin » sur ce site.
+ * CreateUser, et lui attribue le rôle « director » (Directeur Général) sur ce site.
+ * Un site créé ici est de type « headquarters » (Direction Générale).
  * Utilisée par la commande user:create-admin. Le rôle est écrit directement :
  * AssignRole est réservée au central et exige un acteur déjà administrateur.
  * Tout ou rien : une seule transaction.
@@ -51,16 +54,16 @@ final class BootstrapAdmin
                 }
                 $siteId = Id::generate();
                 DB::table('sites')->insert([
-                    'id' => Id::toBytes($siteId), 'code' => $siteCode, 'name' => $name,
+                    'id' => Id::toBytes($siteId), 'code' => $siteCode, 'name' => $name, 'type' => SiteType::Headquarters->value,
                     'version' => 1, 'created_at' => $now, 'updated_at' => $now,
                 ]);
             } else {
                 $siteId = (string) Id::fromBytes($site->id);
             }
 
-            $role = DB::table('roles')->where('code', 'admin')->whereNull('deleted_at')->first();
+            $role = DB::table('roles')->where('code', Permissions::BOOTSTRAP_ROLE)->whereNull('deleted_at')->first();
             if ($role === null) {
-                throw new BusinessRuleViolation('Rôle « admin » absent : lancer IdentitySeeder.');
+                throw new BusinessRuleViolation('Rôle « '.Permissions::BOOTSTRAP_ROLE.' » absent : lancer IdentitySeeder.');
             }
 
             $created = $this->createUser->handle(null, $user);
@@ -73,15 +76,15 @@ final class BootstrapAdmin
             ]);
 
             if ($siteCreated) {
-                $this->audit('identity.site.created', 'sites', $siteId, $siteId, $created->id, ['code' => $siteCode, 'name' => trim((string) $siteName)]);
+                $this->audit('identity.site.created', 'sites', $siteId, $siteId, $created->id, ['code' => $siteCode, 'name' => trim((string) $siteName), 'type' => SiteType::Headquarters->value]);
                 $this->outbox->record('identity.site.created', 'sites', $siteId, 1, [
-                    'code' => $siteCode, 'name' => trim((string) $siteName),
+                    'code' => $siteCode, 'name' => trim((string) $siteName), 'type' => SiteType::Headquarters->value,
                 ], $siteId);
             }
 
-            $this->audit('identity.role.assigned', 'user_site_roles', $assignmentId, $siteId, $created->id, ['role' => 'admin', 'bootstrap' => true]);
+            $this->audit('identity.role.assigned', 'user_site_roles', $assignmentId, $siteId, $created->id, ['role' => Permissions::BOOTSTRAP_ROLE, 'bootstrap' => true]);
             $this->outbox->record('identity.role.assigned', 'user_site_roles', $assignmentId, 1, [
-                'user_id' => $created->id, 'site_id' => $siteId, 'role_code' => 'admin',
+                'user_id' => $created->id, 'site_id' => $siteId, 'role_code' => Permissions::BOOTSTRAP_ROLE,
             ], $siteId);
 
             return ['site_id' => $siteId, 'user_id' => $created->id, 'site_created' => $siteCreated];

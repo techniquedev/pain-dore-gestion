@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Modules\Inventory;
 
 use App\Modules\Inventory\Infrastructure\Console\VerifyInventoryCommand;
+use App\Modules\Inventory\Infrastructure\DatabaseStorageLocations;
+use App\Modules\Shared\Application\Contracts\StorageLocations;
 use App\Modules\Shared\Infrastructure\ModuleServiceProvider;
 use Illuminate\Console\Scheduling\Schedule;
 
@@ -13,6 +15,11 @@ final class InventoryServiceProvider extends ModuleServiceProvider
     protected function modulePath(): string
     {
         return __DIR__;
+    }
+
+    public function register(): void
+    {
+        $this->app->singleton(StorageLocations::class, DatabaseStorageLocations::class);
     }
 
     public function boot(): void

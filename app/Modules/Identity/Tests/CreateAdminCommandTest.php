@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Hash;
 
 uses(RefreshDatabase::class);
 
-it('crée le site, l’administrateur et son rôle admin', function () {
+it('crée le site (Direction Générale), le directeur, son PIN et son rôle director', function () {
     $this->artisan('user:create-admin')
         ->expectsQuestion('Code du site (ex. COT01)', 'cot01')
         ->expectsQuestion('Nom du site (ex. Le Pain Doré Cotonou)', 'Le Pain Doré Cotonou')
@@ -21,6 +21,10 @@ it('crée le site, l’administrateur et son rôle admin', function () {
         ->expectsOutputToContain('Au moins 8 caractères.')
         ->expectsQuestion('Mot de passe (8 caractères minimum)', 'motdepasse-solide')
         ->expectsQuestion('Confirmer le mot de passe', 'motdepasse-solide')
+        ->expectsQuestion('Code PIN (4 à 6 chiffres)', '12')
+        ->expectsOutputToContain('4 à 6 chiffres.')
+        ->expectsQuestion('Code PIN (4 à 6 chiffres)', '2026')
+        ->expectsQuestion('Confirmer le code PIN', '2026')
         ->expectsOutputToContain('Administrateur créé.')
         ->assertSuccessful();
 
@@ -28,7 +32,10 @@ it('crée le site, l’administrateur et son rôle admin', function () {
     $user = DB::table('users')->where('email', 'admin@paindore.test')->first();
 
     expect($site->name)->toBe('Le Pain Doré Cotonou')
+        ->and($site->type)->toBe('headquarters')
         ->and(Hash::check('motdepasse-solide', $user->password))->toBeTrue()
+        ->and(Hash::check('2026', $user->pin_hash))->toBeTrue()
+        ->and(DB::table('user_site_roles as usr')->join('roles as r', 'r.id', '=', 'usr.role_id')->value('r.code'))->toBe('director')
         ->and(app(PermissionResolver::class)->has(
             (string) Id::fromBytes($user->id), Permissions::USER_MANAGE, (string) Id::fromBytes($site->id),
         ))->toBeTrue()
@@ -47,6 +54,8 @@ it('rattache l’administrateur à un site existant sans le recréer', function 
         ->expectsQuestion('Adresse e-mail', 'admin@paindore.test')
         ->expectsQuestion('Mot de passe (8 caractères minimum)', 'motdepasse-solide')
         ->expectsQuestion('Confirmer le mot de passe', 'motdepasse-solide')
+        ->expectsQuestion('Code PIN (4 à 6 chiffres)', '2026')
+        ->expectsQuestion('Confirmer le code PIN', '2026')
         ->assertSuccessful();
 
     expect(DB::table('sites')->count())->toBe(1)
@@ -67,6 +76,8 @@ it('échoue sans rien écrire si l’e-mail est déjà pris', function () {
         ->expectsQuestion('Adresse e-mail', 'admin@paindore.test')
         ->expectsQuestion('Mot de passe (8 caractères minimum)', 'motdepasse-solide')
         ->expectsQuestion('Confirmer le mot de passe', 'motdepasse-solide')
+        ->expectsQuestion('Code PIN (4 à 6 chiffres)', '2026')
+        ->expectsQuestion('Confirmer le code PIN', '2026')
         ->expectsOutputToContain('existe déjà')
         ->assertFailed();
 

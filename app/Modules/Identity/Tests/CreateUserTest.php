@@ -76,6 +76,30 @@ it('refuse un mot de passe de moins de 8 caractères', function () {
     app(CreateUser::class)->handle($f['admin'], newUser(password: 'court12'));
 })->throws(BusinessRuleViolation::class, '8 caractères');
 
+it('hache le code PIN et ne le stocke ni ne le journalise jamais en clair', function () {
+    $f = Fixtures::bakery();
+
+    $user = app(CreateUser::class)->handle($f['admin'], new UserData('Awa', 'awa@paindore.test', 'motdepasse', pin: '482913'));
+
+    $row = DB::table('users')->where('id', Id::toBytes($user->id))->first();
+    $audit = DB::table('audit_logs')->where('action', 'identity.user.created')->value('after');
+    $event = DB::table('sync_outbox')->where('type', 'identity.user.created')->value('payload');
+    expect($row->pin_hash)->not->toBe('482913')
+        ->and(Hash::check('482913', $row->pin_hash))->toBeTrue()
+        ->and($audit)->not->toContain('482913')->not->toContain($row->pin_hash)
+        ->and($event)->not->toContain('482913')
+        ->and(json_decode($event, true)['pin_hash'])->toBe($row->pin_hash)
+        ->and($user->toArray())->not->toHaveKey('pin_hash');
+});
+
+it('refuse un code PIN qui n’a pas 4 à 6 chiffres', function (string $pin) {
+    $f = Fixtures::bakery();
+
+    expect(fn () => app(CreateUser::class)->handle($f['admin'], new UserData('Awa', 'awa@paindore.test', 'motdepasse', pin: $pin)))
+        ->toThrow(BusinessRuleViolation::class, '4 à 6 chiffres');
+    expect(DB::table('users')->where('email', 'awa@paindore.test')->exists())->toBeFalse();
+})->with(['123', '1234567', '12a4', ' 1234']);
+
 it('est atomique : une panne de l’outbox ne laisse aucun compte', function () {
     $f = Fixtures::bakery();
     $count = DB::table('users')->count();

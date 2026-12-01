@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use App\Modules\Catalog\Database\Seeders\DemoSeeder as CatalogDemoSeeder;
+use App\Modules\Identity\Database\Seeders\DemoSeeder as IdentityDemoSeeder;
 use App\Modules\Identity\Database\Seeders\IdentitySeeder;
 use App\Modules\Inventory\Database\Seeders\DemoSeeder as InventoryDemoSeeder;
 use Illuminate\Database\Seeder;
@@ -12,7 +13,8 @@ use Illuminate\Database\Seeder;
 /**
  * Jeu de démonstration complet, idempotent :
  *   php artisan db:seed --class="Database\Seeders\DemoSeeder"
- * Les entrepôts sont créés sur le premier site : lancer user:create-admin avant.
+ * Sites (DG, SITE1, SITE2, SITE3), un compte par rôle (mot de passe Demo@2026,
+ * PIN 2026), catalogue, emplacements du SITE1.
  */
 final class DemoSeeder extends Seeder
 {
@@ -20,6 +22,7 @@ final class DemoSeeder extends Seeder
     {
         $this->call([
             IdentitySeeder::class,
+            IdentityDemoSeeder::class,
             CatalogDemoSeeder::class,
             InventoryDemoSeeder::class,
         ]);

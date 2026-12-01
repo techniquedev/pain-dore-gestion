@@ -1,0 +1,56 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Identity\Domain;
+
+/**
+ * Catalogue des écrans livrés et de la permission qui ouvre chacun.
+ * Source unique pour la navigation, la page d'accueil et le tableau
+ * « Rôles & droits » : un écran n'apparaît que si l'utilisateur a l'une de ses
+ * permissions. Les écrans des lots suivants s'ajoutent ici quand ils sont livrés.
+ */
+final class Screens
+{
+    /** Groupes de la barre d'icônes, dans l'ordre d'affichage. */
+    public const GROUPS = [
+        'pilotage' => 'Pilotage',
+        'production' => 'Production',
+        'stocks' => 'Stocks',
+        'shop' => 'Boutique',
+        'commercial' => 'Commercial',
+        'purchasing' => 'Achats & dépenses',
+        'admin' => 'Administration',
+    ];
+
+    /**
+     * « permissions » : l'une d'elles suffit à ouvrir l'écran.
+     *
+     * @return list<array{key: string, group: string, label: string, route: string, permissions: list<string>}>
+     */
+    public static function all(): array
+    {
+        return [
+            ['key' => 'overview', 'group' => 'pilotage', 'label' => 'Tableau de bord', 'route' => 'overview', 'permissions' => [Permissions::ALL_SITES]],
+            ['key' => 'users', 'group' => 'admin', 'label' => 'Utilisateurs', 'route' => 'admin.users.index', 'permissions' => [Permissions::USER_MANAGE, Permissions::USER_VIEW]],
+            ['key' => 'roles', 'group' => 'admin', 'label' => 'Rôles & droits', 'route' => 'admin.roles.index', 'permissions' => [Permissions::ROLE_VIEW]],
+            ['key' => 'sites', 'group' => 'admin', 'label' => 'Sites & emplacements', 'route' => 'admin.sites.index', 'permissions' => [Permissions::SITE_MANAGE, Permissions::SITE_VIEW]],
+        ];
+    }
+
+    /**
+     * Écrans ouverts par un ensemble de permissions.
+     *
+     * @param  array<string, true>|list<string>  $permissions
+     * @return list<array{key: string, group: string, label: string, route: string, permissions: list<string>}>
+     */
+    public static function accessibleWith(array $permissions): array
+    {
+        $granted = array_is_list($permissions) ? array_fill_keys($permissions, true) : $permissions;
+
+        return array_values(array_filter(
+            self::all(),
+            fn (array $screen) => array_intersect_key($granted, array_flip($screen['permissions'])) !== [],
+        ));
+    }
+}

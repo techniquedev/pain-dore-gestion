@@ -25,6 +25,8 @@
     <php>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_ROLE" value="site"/>
+        <!-- Indépendant du .env local : chaque test fixe lui-même le site courant. -->
+        <env name="PAIN_DORE_SITE_ID" value="" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="CACHE_STORE" value="array"/>

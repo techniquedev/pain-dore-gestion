@@ -1,0 +1,41 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Identity\Application;
+
+use App\Modules\Identity\Domain\Screens;
+
+/**
+ * Menu de l'application : groupes de la barre d'icônes et écrans de chacun,
+ * limités à ce que les permissions de l'utilisateur ouvrent. Un groupe sans
+ * écran accessible n'apparaît pas.
+ */
+final class Navigation
+{
+    /**
+     * @param  list<string>  $permissions
+     * @return list<array{key: string, label: string, screens: list<array{key: string, label: string, url: string, route: string}>}>
+     */
+    public function for(array $permissions): array
+    {
+        $groups = [];
+        foreach (Screens::accessibleWith($permissions) as $screen) {
+            $groups[$screen['group']][] = [
+                'key' => $screen['key'],
+                'label' => $screen['label'],
+                'url' => route($screen['route'], absolute: false),
+                'route' => $screen['route'],
+            ];
+        }
+
+        $result = [];
+        foreach (Screens::GROUPS as $key => $label) {
+            if (isset($groups[$key])) {
+                $result[] = ['key' => $key, 'label' => $label, 'screens' => $groups[$key]];
+            }
+        }
+
+        return $result;
+    }
+}
