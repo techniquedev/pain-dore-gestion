@@ -114,7 +114,10 @@ final class Permissions
                 self::ALL_SITES, self::USER_VIEW, self::ROLE_VIEW, self::SITE_VIEW, self::PRODUCT_VIEW,
                 self::RECIPE_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_ALL_SITES,
             ]],
-            'purchasing' => ['label' => 'Responsable Service Achats', 'permissions' => $productsOnly],
+            // Lecture seule des stocks de tous les sites (décision lot 2) : aucun mouvement.
+            'purchasing' => ['label' => 'Responsable Service Achats', 'permissions' => [
+                self::PRODUCT_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_ALL_SITES,
+            ]],
             'central_storekeeper' => ['label' => 'Magasinier central', 'permissions' => $storekeeper],
             'site_storekeeper' => ['label' => 'Magasinier de site', 'permissions' => $storekeeper],
             'baker' => ['label' => 'Boulanger', 'permissions' => $productsOnly],

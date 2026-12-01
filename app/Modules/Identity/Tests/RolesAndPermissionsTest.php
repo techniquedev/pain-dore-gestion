@@ -50,9 +50,10 @@ it('applique la matrice B.3 de la semaine 2', function () {
         ->and(rolePermissions('site_storekeeper'))->toBe(rolePermissions('central_storekeeper'))
         ->and(array_intersect(rolePermissions('manager'), $writes))->toBe([])
         ->and(rolePermissions('manager'))->toContain(Permissions::USER_VIEW, Permissions::SITE_VIEW)
-        ->and(rolePermissions('manager'))->not->toContain(Permissions::ALL_SITES);
+        ->and(rolePermissions('manager'))->not->toContain(Permissions::ALL_SITES)
+        ->and(rolePermissions('purchasing'))->toEqualCanonicalizing([Permissions::PRODUCT_VIEW, Permissions::STOCK_VIEW, Permissions::STOCK_VIEW_ALL_SITES]);
 
-    foreach (['purchasing', 'baker', 'oven_operator', 'pastry_operator', 'shopkeeper', 'cashier', 'driver'] as $role) {
+    foreach (['baker', 'oven_operator', 'pastry_operator', 'shopkeeper', 'cashier', 'driver'] as $role) {
         expect(rolePermissions($role))->toBe([Permissions::PRODUCT_VIEW]);
     }
     foreach (Permissions::all() as $name => $label) {
@@ -116,5 +117,6 @@ it('calcule les écrans accessibles de chaque rôle depuis ses permissions', fun
         ->and($screens['manager'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Sites & emplacements'])
         ->and($screens['central_storekeeper'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements'])
         ->and($screens['site_storekeeper'])->toBe($screens['central_storekeeper'])
+        ->and($screens['purchasing'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements'])
         ->and($screens['cashier'])->toBe([]);
 });

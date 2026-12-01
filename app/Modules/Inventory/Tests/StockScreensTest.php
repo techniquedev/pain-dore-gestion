@@ -32,6 +32,7 @@ function stockDemo(): array
     return [
         'director' => $user('directeur@paindore.demo'), 'central' => $user('magasinier.central@paindore.demo'),
         'site_storekeeper' => $user('magasinier.site@paindore.demo'), 'cashier' => $user('caissiere@paindore.demo'),
+        'purchasing' => $user('achats@paindore.demo'),
         'site1' => $site('SITE1'), 'site2' => $site('SITE2'),
         'mag_mp' => $warehouse('SITE1', 'MAG-MP'), 'mag_s1' => $warehouse('SITE1', 'MAG-S1'), 'mag_s2' => $warehouse('SITE2', 'MAG-S2'),
         'flour' => $product('MP-01'), 'yeast' => $product('MP-02'), 'eggs' => $product('MP-06'),
@@ -157,6 +158,26 @@ it('protège les écrans de stock : visiteur, caissière, magasinier, directeur'
     $this->get('/stocks')->assertOk()->assertInertia(fn (Assert $page) => $page->where('consolidated', true)->has('sites', 3)->where('can.minimum', true));
     $this->get("/stocks?site={$d['site2']}")->assertInertia(fn (Assert $page) => $page->where('selectedSite', $d['site2'])->has('overview.central', 0));
     $this->get('/stocks/movements?type=in')->assertOk()->assertInertia(fn (Assert $page) => $page->component('stocks/movements')->where('history.total', 33));
+});
+
+it('ouvre les stocks de tous les sites au Responsable Achats, en lecture seule', function () {
+    $d = stockDemo();
+    $this->actingAs(User::query()->findOrFail($d['purchasing']));
+
+    $this->get('/stocks')->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('stocks/index')->where('overview.central.0.code', 'MAG-MP')->has('overview.sites', 3)
+        ->where('movementForm', null)->where('can.minimum', false));
+    $this->get('/stocks/movements')->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('stocks/movements')->where('history.total', 33)->where('movementForm', null));
+    $this->get('/home')->assertInertia(fn (Assert $page) => $page->has('stock.overview.value')->where('stock.movementForm', null));
+
+    $this->post('/stocks/movements', [
+        'warehouse_id' => $d['mag_mp'], 'type' => 'in', 'lines' => [['product_id' => $d['flour'], 'quantity' => '1', 'unit' => 'stock']],
+    ])->assertForbidden();
+    $this->post('/stocks/minimums', ['site_id' => $d['site2'], 'product_id' => $d['flour'], 'quantity' => '1'])->assertForbidden();
+    expect(fn () => app(RecordStockMovement::class)->handle($d['purchasing'], [new MovementLine($d['mag_mp'], $d['flour'], MovementType::In, '1')]))
+        ->toThrow(AuthorizationException::class)
+        ->and(levelOf($d['mag_mp'], $d['flour']))->toBe('1350.000');
 });
 
 it('enregistre un mouvement depuis l’écran et affiche l’erreur métier sous le formulaire', function () {
