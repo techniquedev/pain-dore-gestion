@@ -61,3 +61,21 @@ it('crée un compte par rôle, mot de passe Demo@2026 et PIN hachés', function 
         ->and(app(App\Modules\Identity\Infrastructure\Auth\PermissionResolver::class)
             ->has((string) Id::fromBytes($director->id), Permissions::SITE_MANAGE))->toBeTrue();
 });
+
+it('part d’une base vide sans aucune trace de l’ancien site COT01, et le directeur de démo se connecte', function () {
+    $this->seed(DemoSeeder::class);
+
+    $columns = DB::select("SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND DATA_TYPE IN ('char', 'varchar', 'text', 'mediumtext', 'longtext', 'json')");
+    $traces = collect($columns)->filter(fn (object $col) => DB::table($col->t)->where($col->c, 'like', '%COT01%')->exists())
+        ->map(fn (object $col) => "{$col->t}.{$col->c}")->values()->all();
+
+    expect($traces)->toBe([])
+        ->and(DB::table('stock_movements')->count())->toBe(33);
+
+    $this->post('/login', ['email' => 'directeur@paindore.demo', 'password' => 'Demo@2026'])
+        ->assertRedirect('/dashboard');
+    $this->assertAuthenticated();
+    $this->get('/dashboard')->assertRedirect('/overview');
+    $this->get('/overview')->assertOk();
+});
