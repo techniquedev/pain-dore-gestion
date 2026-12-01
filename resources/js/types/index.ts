@@ -1,40 +1,41 @@
-import { LucideIcon } from 'lucide-react';
+/** Profil de l'utilisateur connecté (HandleInertiaRequests). */
+export interface User {
+    id: string;
+    name: string;
+    email: string;
+    role_label: string | null;
+    site_name: string | null;
+    permissions: string[];
+}
 
 export interface Auth {
     user: User;
 }
 
-export interface BreadcrumbItem {
-    title: string;
-    href: string;
-}
-
-export interface NavGroup {
-    title: string;
-    items: NavItem[];
-}
-
-export interface NavItem {
-    title: string;
+export interface NavScreen {
+    key: string;
+    label: string;
     url: string;
-    icon?: LucideIcon | null;
-    isActive?: boolean;
+    route: string;
+}
+
+/** Groupe de la barre d'icônes : n'existe que si l'utilisateur a au moins un écran dedans. */
+export interface NavGroup {
+    key: 'pilotage' | 'production' | 'stocks' | 'shop' | 'commercial' | 'purchasing' | 'admin';
+    label: string;
+    screens: NavScreen[];
 }
 
 export interface SharedData {
     name: string;
-    quote: { message: string; author: string };
     auth: Auth;
+    navigation: NavGroup[];
+    flash: { success: string | null };
+    errors: Record<string, string>;
     [key: string]: unknown;
 }
 
-export interface User {
-    id: number;
-    name: string;
-    email: string;
-    avatar?: string;
-    email_verified_at: string | null;
-    created_at: string;
-    updated_at: string;
-    [key: string]: unknown; // This allows for additional properties...
+export interface Option {
+    value: string;
+    label: string;
 }
