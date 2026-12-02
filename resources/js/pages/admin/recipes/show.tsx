@@ -153,7 +153,7 @@ export default function RecipeShow({ recipe, can }: { recipe: RecipeDetail; can:
             )}
 
             <div className="mb-5 grid gap-4 sm:grid-cols-3">
-                <KpiCard label="Unité de production" value={<span className="text-xl">{recipe.batch_label}</span>} />
+                <KpiCard label="Unité de production" value={<span className="text-xl whitespace-normal">{recipe.batch_label}</span>} />
                 {recipe.kind === 'eps' ? (
                     <KpiCard
                         label="Rendement théorique"

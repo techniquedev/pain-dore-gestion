@@ -214,7 +214,9 @@ function RailButton({
                     </button>
                 )}
             </TooltipTrigger>
-            <TooltipContent side="right">{label}</TooltipContent>
+            <TooltipContent side="right" sideOffset={8}>
+                {label}
+            </TooltipContent>
         </Tooltip>
     );
 }
