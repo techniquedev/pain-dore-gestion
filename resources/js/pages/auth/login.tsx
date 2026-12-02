@@ -4,7 +4,7 @@ import { LoaderCircle } from 'lucide-react';
 import { type FormEventHandler } from 'react';
 
 import InputError from '@/components/input-error';
-import AuthLayout, { authButtonClass, authInputClass } from '@/layouts/auth-layout';
+import AuthLayout, { authButtonClass, authInputClass, PasswordInput } from '@/layouts/auth-layout';
 
 type LoginForm = {
     email: string;
@@ -58,14 +58,12 @@ export default function Login({ status, canResetPassword }: { status?: string; c
                             </Link>
                         )}
                     </div>
-                    <input
+                    <PasswordInput
                         id="password"
-                        type="password"
                         required
                         autoComplete="current-password"
                         value={data.password}
                         onChange={(e) => setData('password', e.target.value)}
-                        className={authInputClass}
                     />
                     <InputError message={errors.password} />
                 </div>

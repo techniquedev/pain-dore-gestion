@@ -4,7 +4,7 @@ import { LoaderCircle } from 'lucide-react';
 import { type FormEventHandler } from 'react';
 
 import InputError from '@/components/input-error';
-import AuthLayout, { authButtonClass, authInputClass } from '@/layouts/auth-layout';
+import AuthLayout, { authButtonClass, authInputClass, PasswordInput } from '@/layouts/auth-layout';
 
 type ResetPasswordForm = {
     token: string;
@@ -41,14 +41,12 @@ export default function ResetPassword({ token, email }: { token: string; email: 
                     <label htmlFor="password" className="text-sm font-medium">
                         Mot de passe
                     </label>
-                    <input
+                    <PasswordInput
                         id="password"
-                        type="password"
                         autoComplete="new-password"
                         autoFocus
                         value={data.password}
                         onChange={(e) => setData('password', e.target.value)}
-                        className={authInputClass}
                     />
                     <InputError message={errors.password} />
                 </div>
@@ -57,13 +55,11 @@ export default function ResetPassword({ token, email }: { token: string; email: 
                     <label htmlFor="password_confirmation" className="text-sm font-medium">
                         Confirmation
                     </label>
-                    <input
+                    <PasswordInput
                         id="password_confirmation"
-                        type="password"
                         autoComplete="new-password"
                         value={data.password_confirmation}
                         onChange={(e) => setData('password_confirmation', e.target.value)}
-                        className={authInputClass}
                     />
                     <InputError message={errors.password_confirmation} />
                 </div>
