@@ -1,5 +1,7 @@
 # Le Pain Doré : socle technique v1
 
+> Document de référence complet : docs/architecture-technique-v1.pdf ; ce fichier en est le résumé technique tenu à jour.
+
 Ce dossier contient le code du socle, conforme au document « Architecture technique v1 ».
 Il ne contient pas Laravel lui-même : `setup.sh` crée le projet Laravel 12 (kit officiel React :
 Inertia + React + TypeScript + Tailwind), installe les paquets, puis applique ce code par-dessus.
@@ -58,6 +60,25 @@ vendor/bin/phpstan analyse && vendor/bin/pint --test
 3. **Identity** : écrans de connexion (verrouillage après 5 échecs, session de 8 h), gestion des comptes, `site:register`.
 4. **Écrans React** des modules Catalog et Inventory, et stockage hors ligne de la PWA (lecture seule).
 5. **Installeur** du serveur de site (PowerShell) et **déploiement de recette** sur PlanetHoster (cron `schedule:run` chaque minute). Avant S3, faire les vérifications ci-dessous.
+
+## PWA mobile
+
+Texte du document de référence (docs/architecture-technique-v1.pdf, section « PWA mobile ») :
+
+> La PWA parle au serveur de site quand le téléphone est sur le Wi-Fi de la boutique, et au central à l'extérieur. Hors connexion, elle affiche la dernière lecture mise en cache (service worker) et n'autorise en v1 aucune écriture : la double file d'attente téléphone + site viendra après, si le besoin est confirmé.
+
+Ce qui est en place :
+
+- **Installation** : `vite-plugin-pwa` (Workbox, stratégie `generateSW`, mise à jour en mode « prompt »). Manifeste dans `resources/pwa/manifest.js` ; le service worker (`public/sw.js`) et le manifeste (`public/manifest.webmanifest`) sont générés par `npm run build` à la racine de `public/` (portée `/`) et ne sont pas commités. Icônes générées depuis `resources/pwa/logo.svg` par `npm run pwa:icons`.
+- **Cache (lecture seule)** : Workbox précache le shell (JS, CSS, polices, icônes, `public/offline.html`). Les pages et réponses Inertia sont gérées par `public/sw-data.js` (importé par le service worker) : réseau d'abord avec un délai de 3 s, puis repli sur la dernière version mise en cache, 24 h au plus. Jamais de cache pour les écritures, la connexion, les mots de passe, ni les réponses autres que 200. Une page jamais vue affiche `/offline.html`.
+- **Caches par utilisateur et purge** : le middleware `TagOfflineUser` ajoute l'en-tête `X-PD-User` aux réponses authentifiées ; les caches s'appellent `pd-pages-<id>` et `pd-inertia-<id>`. À « Changer d'utilisateur », les caches de données sont vidés **avant** le retour à la connexion (`resources/js/pwa/session.ts`) ; la page de connexion et l'arrivée d'un autre utilisateur les vident aussi (US-01 crit. 3).
+- **Écritures hors connexion** : boutons et formulaires d'écriture désactivés (`OnlineOnly`, `OnlineFieldset` dans `resources/js/shared/online-only.tsx`), état réel de la connexion par `useOnline` (`navigator.onLine` + appel de `/up` toutes les 30 s).
+- **HTTPS obligatoire** : un service worker ne s'enregistre qu'en HTTPS (ou sur `localhost`). Le central l'a (certificat N0C). Pour une démonstration sur téléphone depuis un poste de développement : tunnel temporaire, voir `docs/demo-pwa.md`.
+- **Serveurs de site** : `http://pain-dore.local` est en HTTP, donc **sans service worker** (voir « À vérifier »). Le site et le central sont deux origines différentes : la PWA s'installe et garde ses caches séparément pour chacune.
+
+## À vérifier avant l'installation en boutique
+
+- Les postes et tablettes ouvrent `http://pain-dore.local` en HTTP : le navigateur n'y autorise **pas** le service worker (ni l'installation, ni le hors connexion de la PWA). Il faudra un certificat local, signé par une autorité interne installée sur les tablettes, avant l'installation en boutique.
 
 ## À vérifier sur le compte PlanetHoster
 
