@@ -1,3 +1,4 @@
+import { SCREEN_ICONS } from '@/components/app/navigation';
 import AppLayout from '@/layouts/app-layout';
 import { Badge } from '@/shared/badge';
 import { type Column, DataTable } from '@/shared/data-table';
@@ -33,7 +34,11 @@ const columns: Column<RoleRow>[] = [
 export default function RolesIndex({ roles }: { roles: RoleRow[] }) {
     return (
         <AppLayout title="Rôles & droits">
-            <PageHeader title="Rôles & droits" subtitle="Lecture seule. Les écrans sont déduits des permissions de chaque rôle." />
+            <PageHeader
+                icon={SCREEN_ICONS.roles}
+                title="Rôles & droits"
+                subtitle="Lecture seule. Les écrans sont déduits des permissions de chaque rôle."
+            />
             <DataTable columns={columns} rows={roles} rowKey={(r) => r.code} />
         </AppLayout>
     );

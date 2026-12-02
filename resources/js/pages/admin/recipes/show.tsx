@@ -1,3 +1,4 @@
+import { SCREEN_ICONS } from '@/components/app/navigation';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { Badge } from '@/shared/badge';
@@ -114,6 +115,7 @@ export default function RecipeShow({ recipe, can }: { recipe: RecipeDetail; can:
                 <ArrowLeft className="size-4" /> Produits & tarifs
             </Link>
             <PageHeader
+                icon={SCREEN_ICONS.recipes}
                 title={`${recipe.code} · ${recipe.name}`}
                 subtitle={`Fiche technique ${recipe.kind === 'eps' ? 'EPS (équivalent pain standard, RG-01)' : 'standard'} · par ${recipe.batch_label}`}
                 actions={

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Modules\Identity\Application\Accounts;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Inventory\Application\MovementHistory;
 use App\Modules\Inventory\Application\StockAccess;
@@ -33,7 +34,7 @@ final class HomeController extends Controller
      * aux stocks (magasiniers, gérant) : cartes de stock de ses sites et
      * « Nouveau mouvement ».
      */
-    public function home(Request $request, StockAccess $access, StockOverview $overview): Response
+    public function home(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts): Response
     {
         $stock = null;
         if (Gate::allows(Permissions::STOCK_VIEW)) {
@@ -45,7 +46,7 @@ final class HomeController extends Controller
             ];
         }
 
-        return Inertia::render('home', ['stock' => $stock]);
+        return Inertia::render('home', ['stock' => $stock, 'attention' => $this->attention($request, $access, $history, $accounts)]);
     }
 
     /**
@@ -53,7 +54,7 @@ final class HomeController extends Controller
      * semaine 2 : stock des matières et mouvements ; les autres arrivent par lot.
      * Le stock est une photo « à ce jour » ; la période filtre les mouvements.
      */
-    public function overview(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history): Response
+    public function overview(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts): Response
     {
         $this->authorize(Permissions::ALL_SITES);
         $filters = $request->validate([
@@ -93,6 +94,31 @@ final class HomeController extends Controller
             )],
             'siteRows' => $siteRows,
             'movements' => $history->search($visible, ['site' => $selected, 'from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')], 1, 10)['rows'],
+            'attention' => $this->attention($request, $access, $history, $accounts),
         ]);
+    }
+
+    /**
+     * Données des cartes d'action de l'accueil, en lecture seule. Une valeur
+     * vaut null quand la carte n'a pas de sens pour l'utilisateur (pas le droit).
+     *
+     * @return array{last_movement_at: string|null, locked_accounts: int|null, can_unlock: bool}
+     */
+    private function attention(Request $request, StockAccess $access, MovementHistory $history, Accounts $accounts): array
+    {
+        $userId = $this->currentUser($request)->id;
+
+        $lastMovement = null;
+        if (Gate::allows(Permissions::STOCK_VIEW)) {
+            $lastMovement = $history->search($access->visibleSiteIds($userId), [], 1, 1)['rows'][0]['occurred_at'] ?? null;
+        }
+
+        $locked = null;
+        if (Gate::any([Permissions::USER_MANAGE, Permissions::USER_VIEW])) {
+            $users = $accounts->users($accounts->visibleSiteIds($userId));
+            $locked = count(array_filter($users, fn (array $u) => $u['locked'] && $u['is_active']));
+        }
+
+        return ['last_movement_at' => $lastMovement, 'locked_accounts' => $locked, 'can_unlock' => Gate::allows(Permissions::USER_MANAGE)];
     }
 }

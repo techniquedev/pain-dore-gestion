@@ -1,16 +1,19 @@
+import { SCREEN_ICONS } from '@/components/app/navigation';
 import { MovementDialog } from '@/components/stock/movement-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
 import { Badge, type BadgeVariant } from '@/shared/badge';
 import { type Column, DataTable } from '@/shared/data-table';
+import { EmptyState } from '@/shared/empty-state';
 import { NativeSelect } from '@/shared/form';
 import { formatDateTime, formatUnits } from '@/shared/format';
 import { OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
+import { type Tone } from '@/shared/tone';
 import { type MovementForm, siteLabel } from '@/types/stock';
 import { router } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { ArrowLeftRight, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 
 interface Row {
@@ -50,6 +53,11 @@ const typeVariant: Record<string, BadgeVariant> = {
     count: 'info',
 };
 
+/** Trait de ligne : entrée en vert, ajustement en orange, le reste en gris (comme les pastilles de type). */
+const typeTone: Record<string, Tone> = { in: 'success', adjustment: 'warning' };
+
+const isoToFr = (date: string) => date.split('-').reverse().join('/');
+
 const columns: Column<Row>[] = [
     { key: 'date', header: 'Date', cell: (r) => <span className="whitespace-nowrap tabular-nums">{formatDateTime(r.occurred_at)}</span> },
     {
@@ -86,6 +94,33 @@ const columns: Column<Row>[] = [
 
 export default function Movements({ history, filters, sites, types, movementForm }: Props) {
     const [moving, setMoving] = useState(false);
+    const chips: { key: keyof Filters; label: string; clear: Partial<Filters> }[] = [];
+    if (filters.site) {
+        const site = sites.find((x) => x.id === filters.site);
+        chips.push({ key: 'site', label: site ? siteLabel(site.code) : 'Site', clear: { site: null, warehouse: null } });
+    }
+    if (filters.warehouse) {
+        const w = movementForm?.warehouses.find((x) => x.id === filters.warehouse);
+        chips.push({ key: 'warehouse', label: w ? `${siteLabel(w.site_code)} · ${w.code}` : 'Emplacement', clear: { warehouse: null } });
+    }
+    if (filters.product) {
+        const m = movementForm?.materials.find((x) => x.id === filters.product);
+        chips.push({ key: 'product', label: m ? `${m.sku} · ${m.name}` : 'Matière', clear: { product: null } });
+    }
+    if (filters.type) {
+        chips.push({ key: 'type', label: types.find((t) => t.value === filters.type)?.label ?? filters.type, clear: { type: null } });
+    }
+    if (filters.from) chips.push({ key: 'from', label: `Du ${isoToFr(filters.from)}`, clear: { from: null } });
+    if (filters.to) chips.push({ key: 'to', label: `Au ${isoToFr(filters.to)}`, clear: { to: null } });
+
+    const newMovement = movementForm && (
+        <OnlineOnly>
+            <Button onClick={() => setMoving(true)}>
+                <Plus className="size-4" /> Nouveau mouvement
+            </Button>
+        </OnlineOnly>
+    );
+
     const apply = (patch: Partial<Filters> & { page?: number }) => {
         const next = { ...filters, ...patch };
         router.get(route('stocks.movements'), Object.fromEntries(Object.entries(next).filter(([, v]) => v !== null && v !== '')), {
@@ -97,17 +132,10 @@ export default function Movements({ history, filters, sites, types, movementForm
     return (
         <AppLayout title="Mouvements">
             <PageHeader
+                icon={SCREEN_ICONS.movements}
                 title="Mouvements de stock"
                 subtitle={`Journal en ajout seul, avec le solde après chaque mouvement — ${history.total} mouvement(s)`}
-                actions={
-                    movementForm && (
-                        <OnlineOnly>
-                            <Button onClick={() => setMoving(true)}>
-                                <Plus className="size-4" /> Nouveau mouvement
-                            </Button>
-                        </OnlineOnly>
-                    )
-                }
+                actions={newMovement}
             />
 
             <div className="mb-4 flex flex-wrap items-end gap-3">
@@ -177,7 +205,47 @@ export default function Movements({ history, filters, sites, types, movementForm
                 </label>
             </div>
 
-            <DataTable columns={columns} rows={history.rows} rowKey={(r) => r.id} empty="Aucun mouvement pour ces filtres." />
+            {chips.length > 0 && (
+                <div className="mb-4 flex flex-wrap items-center gap-2" aria-label="Filtres actifs">
+                    {chips.map((c) => (
+                        <button
+                            key={c.key}
+                            type="button"
+                            onClick={() => apply(c.clear)}
+                            aria-label={`Retirer le filtre ${c.label}`}
+                            className="bg-pd-accent-soft text-pd-accent-strong hover:bg-pd-accent focus-visible:ring-pd-accent touch:min-h-9 inline-flex items-center gap-1.5 rounded-full py-1 pr-2 pl-3 text-xs font-semibold uppercase transition-colors hover:text-white focus-visible:ring-2 focus-visible:outline-none"
+                        >
+                            {c.label}
+                            <X className="size-3.5" aria-hidden />
+                        </button>
+                    ))}
+                    {chips.length > 1 && (
+                        <button
+                            type="button"
+                            onClick={() => apply({ site: null, warehouse: null, product: null, type: null, from: null, to: null })}
+                            className="text-pd-muted hover:text-pd-ink text-xs font-medium underline-offset-2 hover:underline"
+                        >
+                            Tout effacer
+                        </button>
+                    )}
+                </div>
+            )}
+
+            <DataTable
+                columns={columns}
+                rows={history.rows}
+                rowKey={(r) => r.id}
+                rowTone={(r) => typeTone[r.type] ?? 'neutral'}
+                empty={
+                    chips.length > 0 ? (
+                        <EmptyState icon={ArrowLeftRight}>Aucun mouvement pour ces filtres.</EmptyState>
+                    ) : (
+                        <EmptyState icon={ArrowLeftRight} action={newMovement}>
+                            Aucun mouvement de stock enregistré pour le moment.
+                        </EmptyState>
+                    )
+                }
+            />
 
             {history.last_page > 1 && (
                 <div className="text-pd-muted mt-4 flex items-center justify-end gap-3 text-sm">

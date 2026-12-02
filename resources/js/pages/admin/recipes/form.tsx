@@ -1,3 +1,4 @@
+import { SCREEN_ICONS } from '@/components/app/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
@@ -66,6 +67,7 @@ export default function RecipeFormPage({ recipe, materials, units }: Props) {
     return (
         <AppLayout title={recipe ? `Nouvelle version · ${recipe.code}` : 'Nouvelle fiche technique'}>
             <PageHeader
+                icon={SCREEN_ICONS.recipes}
                 title={recipe ? `${recipe.code} · nouvelle version` : 'Nouvelle fiche technique'}
                 subtitle={
                     recipe

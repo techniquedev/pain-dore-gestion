@@ -1,0 +1,144 @@
+/**
+ * Textes d'aide « Aide sur cet écran » (bouton « ? » en bas à droite).
+ *
+ * Tous les textes sont ici, pour être corrigés facilement : phrases courtes,
+ * langage simple, sans jargon. Une page affiche les sections listées pour son
+ * composant Inertia (HELP_BY_PAGE) ; une page absente de la liste n'a pas de
+ * bouton d'aide.
+ */
+
+export interface HelpItem {
+    /** Mot expliqué (en gras), facultatif. */
+    term?: string;
+    text: string;
+}
+
+export interface HelpSection {
+    title: string;
+    intro?: string;
+    items: HelpItem[];
+}
+
+const SITES: HelpSection = {
+    title: 'Sites & emplacements',
+    intro: 'Un emplacement est un endroit où vous rangez de la marchandise (magasin, chambre froide, atelier, vitrine). Chacun a son propre stock.',
+    items: [
+        { term: 'Site', text: 'Un lieu de l’entreprise : boulangerie, boutique ou dépôt. Un site désactivé garde tout son historique.' },
+        { term: 'Magasin central', text: 'Le grand magasin qui reçoit les achats et approvisionne les sites.' },
+        { term: 'Magasin matières premières', text: 'Farine, sucre, sel, levure… tout ce qui sert à fabriquer.' },
+        { term: 'Chambre froide', text: 'Produits à garder au froid : lait, beurre, œufs, yaourts, glaces.' },
+        { term: 'Atelier boulangerie', text: 'Ce qui est sorti du magasin pour la fabrication du pain, en cours d’utilisation.' },
+        { term: 'Atelier pâtisserie', text: 'Ce qui sert aux gâteaux et viennoiseries, en cours d’utilisation.' },
+        { term: 'Atelier yaourts et glaces', text: 'Ce qui sert à préparer les yaourts et les crèmes glacées.' },
+        { term: 'Stock produits finis', text: 'Les produits fabriqués, prêts à partir vers la vente.' },
+        { term: 'Stock de vente', text: 'Ce qui est en boutique ou en vitrine, prêt à être vendu.' },
+    ],
+};
+
+const STOCKS: HelpSection = {
+    title: 'Magasin & stocks',
+    intro: 'Ce que chaque magasin a en stock aujourd’hui, et ce que cela vaut.',
+    items: [
+        {
+            term: 'Unité d’achat',
+            text: 'L’unité dans laquelle on achète la matière (un sac de 50 kg, un carton de 12…) ; le stock est aussi compté dans cette unité.',
+        },
+        { term: 'Minimum', text: 'La quantité en dessous de laquelle il faut se réapprovisionner : la ligne passe alors en orange.' },
+        { term: 'Coût de référence', text: 'Le prix retenu pour une unité d’achat : il sert à calculer la valeur du stock et le coût des recettes.' },
+        { term: 'Rupture', text: 'Il ne reste plus rien : la ligne passe en rouge.' },
+    ],
+};
+
+const NEW_MOVEMENT: HelpSection = {
+    title: 'Nouveau mouvement',
+    intro: 'Chaque entrée ou sortie de marchandise s’enregistre ici. Le stock ne peut jamais devenir négatif.',
+    items: [
+        { term: 'Entrée', text: 'De la marchandise arrive dans l’emplacement (livraison, achat) : le stock augmente.' },
+        { term: 'Sortie', text: 'De la marchandise quitte l’emplacement (fabrication, perte…) : le stock diminue.' },
+        { term: 'Ajustement', text: 'Corrige le stock après un comptage : -2 pour retirer, 3 pour ajouter. Le motif est obligatoire.' },
+    ],
+};
+
+const MOVEMENTS: HelpSection = {
+    title: 'Mouvements',
+    intro: 'Le journal de toutes les entrées et sorties, du plus récent au plus ancien.',
+    items: [
+        { text: 'Un mouvement enregistré ne se modifie pas et ne s’efface pas : une erreur se corrige par un ajustement.' },
+        { text: '« Solde après » indique le stock de l’emplacement juste après ce mouvement.' },
+        { text: 'Les filtres choisis s’affichent en puces au-dessus de la liste ; la croix d’une puce retire ce filtre.' },
+    ],
+};
+
+const PRODUCTS: HelpSection = {
+    title: 'Produits & tarifs',
+    items: [
+        { text: 'Les produits finis sont ce que l’on vend ; les matières premières sont ce que l’on achète pour fabriquer.' },
+        { text: 'Chaque produit a un prix détail et un prix gros. Seule la Direction peut les changer, et chaque changement est daté.' },
+        { text: 'Le coût de revient d’un produit vient de sa fiche technique : quantité de chaque matière × son coût de référence.' },
+        { text: 'Un produit inactif n’est plus proposé, mais son historique est gardé.' },
+    ],
+};
+
+const PRODUCT: HelpSection = {
+    title: 'Fiche produit',
+    items: [
+        { text: 'Les prix détail et gros sont gardés avec leur date : l’ancien prix reste visible dans l’historique.' },
+        { text: 'Pour une matière, le coût de référence est le prix d’une unité d’achat ; il sert à la valeur du stock et au coût des recettes.' },
+        { text: 'Seule la Direction peut modifier un prix ou un coût.' },
+    ],
+};
+
+const RECIPE: HelpSection = {
+    title: 'Fiche technique',
+    items: [
+        { text: 'Une fiche technique est la recette : les matières et leurs quantités pour une unité de production (par exemple 1 sac de farine).' },
+        { text: 'Pour le pain, on part du poids de pâte : le nombre de pièces = poids de pâte ÷ poids d’une pièce.' },
+        { text: 'Le coût matières est calculé avec les coûts de référence du jour.' },
+        { text: 'Une fiche ne se modifie pas : on en crée une nouvelle version. Les anciennes versions restent consultables.' },
+    ],
+};
+
+const USERS: HelpSection = {
+    title: 'Utilisateurs',
+    items: [
+        { text: 'Chaque personne a son propre compte, avec un poste (rôle) sur un ou plusieurs sites. Le poste décide des écrans visibles.' },
+        {
+            text: 'Après plusieurs mots de passe faux de suite, le compte se verrouille : il faut le déverrouiller pour que la personne se reconnecte.',
+        },
+        { text: 'Un compte désactivé ne peut plus se connecter, mais son historique est gardé ; on peut le réactiver.' },
+        { text: 'Les nouveaux comptes se créent uniquement depuis le serveur central.' },
+    ],
+};
+
+const OVERVIEW: HelpSection = {
+    title: 'Tableau de bord',
+    items: [
+        { text: 'Il résume l’activité de tous les sites, ou d’un seul site choisi en haut de l’écran.' },
+        { text: 'La période (jour, mois, année) filtre les mouvements ; la valeur du stock est toujours celle d’aujourd’hui.' },
+        { text: 'Les cartes grises annoncent les indicateurs qui arrivent avec les prochaines livraisons.' },
+        { text: 'Les cartes du haut signalent ce qui demande votre attention, avec un lien pour agir.' },
+    ],
+};
+
+const HOME: HelpSection = {
+    title: 'Accueil',
+    items: [
+        { text: 'Les cartes du haut signalent ce qui demande votre attention, avec un lien pour agir.' },
+        { text: 'Les raccourcis mènent aux écrans de votre poste ; ce sont les mêmes que dans le menu.' },
+    ],
+};
+
+/** Sections d'aide par page (nom du composant Inertia). */
+export const HELP_BY_PAGE: Record<string, HelpSection[]> = {
+    home: [HOME],
+    overview: [OVERVIEW],
+    'stocks/index': [STOCKS, NEW_MOVEMENT],
+    'stocks/movements': [MOVEMENTS, NEW_MOVEMENT],
+    'admin/sites/index': [SITES],
+    'admin/products/index': [PRODUCTS],
+    'admin/products/show': [PRODUCT],
+    'admin/recipes/show': [RECIPE],
+    'admin/recipes/form': [RECIPE],
+    'admin/users/index': [USERS],
+    'admin/users/create': [USERS],
+};

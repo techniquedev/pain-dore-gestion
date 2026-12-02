@@ -26,6 +26,13 @@ export interface NavGroup {
     screens: NavScreen[];
 }
 
+/** Données des cartes d'action de l'accueil (null = carte sans objet pour l'utilisateur). */
+export interface Attention {
+    last_movement_at: string | null;
+    locked_accounts: number | null;
+    can_unlock: boolean;
+}
+
 export interface SharedData {
     name: string;
     auth: Auth;

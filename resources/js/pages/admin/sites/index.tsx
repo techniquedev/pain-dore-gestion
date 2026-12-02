@@ -1,4 +1,5 @@
 import { LocationDialog, type LocationRow } from '@/components/admin/location-dialog';
+import { SCREEN_ICONS } from '@/components/app/navigation';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -48,6 +49,7 @@ export default function SitesIndex({
     return (
         <AppLayout title="Sites & emplacements">
             <PageHeader
+                icon={SCREEN_ICONS.sites}
                 title="Sites & emplacements"
                 subtitle="Chaque site et ses emplacements de stockage. Un site désactivé garde son historique."
                 actions={

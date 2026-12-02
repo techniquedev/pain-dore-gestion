@@ -1,5 +1,6 @@
 import { cn } from '@/lib/utils';
 import { type ReactNode } from 'react';
+import { type Tone, TONE_BAR } from './tone';
 
 export interface Column<T> {
     key: string;
@@ -15,12 +16,14 @@ interface DataTableProps<T> {
     rowKey: (row: T) => string;
     empty?: ReactNode;
     className?: string;
+    /** État de la ligne : trait de couleur de 4 px à gauche (voir Tone). */
+    rowTone?: (row: T) => Tone | null;
 }
 
 const alignClass = { left: 'text-left', right: 'text-right', center: 'text-center' };
 
 /** Tableau : en-têtes 12px / 600 sur fond #F8FAFC, cellules 14px, marges 14px 16px, bordures #E6EAF0. */
-export function DataTable<T>({ columns, rows, rowKey, empty = 'Aucune donnée.', className }: DataTableProps<T>) {
+export function DataTable<T>({ columns, rows, rowKey, empty = 'Aucune donnée.', className, rowTone }: DataTableProps<T>) {
     return (
         <div className={cn('border-pd-line overflow-x-auto rounded-[14px] border bg-white', className)}>
             <table className="w-full border-collapse">
@@ -49,18 +52,28 @@ export function DataTable<T>({ columns, rows, rowKey, empty = 'Aucune donnée.',
                             </td>
                         </tr>
                     ) : (
-                        rows.map((row) => (
-                            <tr key={rowKey(row)} className="border-pd-line border-b last:border-b-0">
-                                {columns.map((c) => (
-                                    <td
-                                        key={c.key}
-                                        className={cn('text-pd-ink px-4 py-3.5 align-middle text-sm', alignClass[c.align ?? 'left'], c.className)}
-                                    >
-                                        {c.cell(row)}
-                                    </td>
-                                ))}
-                            </tr>
-                        ))
+                        rows.map((row) => {
+                            const tone = rowTone?.(row) ?? null;
+
+                            return (
+                                <tr key={rowKey(row)} className="border-pd-line border-b last:border-b-0">
+                                    {columns.map((c, i) => (
+                                        <td
+                                            key={c.key}
+                                            className={cn(
+                                                'text-pd-ink px-4 py-3.5 align-middle text-sm',
+                                                i === 0 && tone && 'relative pl-5',
+                                                alignClass[c.align ?? 'left'],
+                                                c.className,
+                                            )}
+                                        >
+                                            {i === 0 && tone && <span aria-hidden className={cn('absolute inset-y-0 left-0 w-1', TONE_BAR[tone])} />}
+                                            {c.cell(row)}
+                                        </td>
+                                    ))}
+                                </tr>
+                            );
+                        })
                     )}
                 </tbody>
             </table>

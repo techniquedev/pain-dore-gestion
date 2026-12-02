@@ -1,5 +1,6 @@
 import { OfflineBanner } from '@/components/app/connection';
-import { activeGroupKey, BrandMark, GROUP_ICONS, ScreenList } from '@/components/app/navigation';
+import { HelpButton } from '@/components/app/help-button';
+import { activeGroupKey, ActiveMark, BrandMark, GROUP_ICONS, ScreenList } from '@/components/app/navigation';
 import { TopBar } from '@/components/app/top-bar';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -130,7 +131,7 @@ export default function AppLayout({ title, children }: { title?: string; childre
                     </div>
                     <OfflineBanner />
 
-                    <main className="mx-auto w-full max-w-[1280px] min-w-0 flex-1 px-3 py-5 sm:px-4 sm:py-6 lg:px-8">
+                    <main className="mx-auto w-full max-w-[1280px] min-w-0 flex-1 px-3 pt-5 pb-24 sm:px-4 sm:pt-6 lg:px-8 lg:pb-12">
                         {flash.success && (
                             <div
                                 role="status"
@@ -144,6 +145,8 @@ export default function AppLayout({ title, children }: { title?: string; childre
                     </main>
                 </div>
             </div>
+
+            <HelpButton />
 
             {/* Tiroir : tablette et mobile */}
             <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
@@ -197,7 +200,7 @@ function RailButton({
     children: ReactNode;
 }) {
     const className = cn(
-        'focus-visible:ring-pd-accent flex size-10 items-center justify-center rounded-[10px] transition-colors focus-visible:ring-2 focus-visible:outline-none',
+        'focus-visible:ring-pd-accent relative flex size-10 items-center justify-center rounded-[10px] transition-colors focus-visible:ring-2 focus-visible:outline-none',
         active ? 'bg-pd-accent-soft text-pd-accent-strong' : 'text-pd-muted hover:bg-pd-head hover:text-pd-ink',
     );
 
@@ -205,11 +208,13 @@ function RailButton({
         <Tooltip>
             <TooltipTrigger asChild>
                 {href ? (
-                    <Link href={href} className={className} aria-label={label}>
+                    <Link href={href} className={className} aria-label={label} aria-current={active ? 'page' : undefined}>
+                        {active && <ActiveMark className="-left-3" />}
                         {children}
                     </Link>
                 ) : (
                     <button type="button" onClick={onClick} className={className} aria-label={label} aria-pressed={active}>
+                        {active && <ActiveMark className="-left-3" />}
                         {children}
                     </button>
                 )}

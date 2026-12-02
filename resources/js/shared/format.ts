@@ -90,3 +90,21 @@ export function formatDate(value: Date | string | null | undefined, empty = '—
 
     return `${p.day}/${p.month}/${p.year}`;
 }
+
+/** Durée écoulée depuis une date ISO : « il y a 5 min », « il y a 2 h », « il y a 3 j », « à l’instant ». */
+export function timeAgo(iso: string, now: Date = new Date()): string {
+    const minutes = Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000);
+    if (minutes < 1) return 'à l’instant';
+    if (minutes < 60) return `il y a ${minutes} min`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `il y a ${hours} h`;
+
+    return `il y a ${Math.floor(hours / 24)} j`;
+}
+
+/** « Bonjour » le jour, « Bonsoir » à partir de 18 h (heure du Bénin). */
+export function greeting(date: Date = new Date()): string {
+    const hour = Number(new Intl.DateTimeFormat('fr-FR', { hour: 'numeric', hourCycle: 'h23', timeZone: TIME_ZONE }).format(date));
+
+    return hour >= 18 ? 'Bonsoir' : 'Bonjour';
+}

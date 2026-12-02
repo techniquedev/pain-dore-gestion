@@ -1,15 +1,19 @@
+import { SCREEN_ICONS } from '@/components/app/navigation';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import AppLayout from '@/layouts/app-layout';
 import { Badge } from '@/shared/badge';
 import { type Column, DataTable } from '@/shared/data-table';
+import { EmptyState } from '@/shared/empty-state';
+import { FilterTabs } from '@/shared/filter-tabs';
 import { NativeSelect } from '@/shared/form';
 import { formatDateTime } from '@/shared/format';
 import { OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
+import { type Tone } from '@/shared/tone';
 import { type Option, type SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Plus, Users } from 'lucide-react';
 import { useState } from 'react';
 
 interface Assignment {
@@ -39,6 +43,15 @@ interface Props {
     currentUserId: string;
 }
 
+type StatusFilter = 'all' | 'active' | 'locked' | 'inactive';
+
+/** Désactivé (rouge) > verrouillé (orange) > actif (vert). */
+function status(u: UserRow): Exclude<StatusFilter, 'all'> {
+    return !u.is_active ? 'inactive' : u.locked ? 'locked' : 'active';
+}
+
+const statusTone: Record<Exclude<StatusFilter, 'all'>, Tone> = { active: 'success', locked: 'warning', inactive: 'danger' };
+
 type Pending = { user: UserRow; action: 'deactivate' | 'reactivate' | 'unlock' } | null;
 
 const confirmTexts = {
@@ -52,7 +65,13 @@ const confirmTexts = {
 };
 
 export default function UsersIndex({ users, sites, roles, filters, can, currentUserId }: Props) {
-    const { errors } = usePage<SharedData>().props;
+    const page = usePage<SharedData>();
+    const { errors } = page.props;
+    // Lien « Débloquer » de l'accueil : /admin/users?etat=verrouilles ouvre l'onglet Verrouillés.
+    const [statusFilter, setStatusFilter] = useState<StatusFilter>(() =>
+        new URLSearchParams(page.url.split('?')[1] ?? '').get('etat') === 'verrouilles' ? 'locked' : 'all',
+    );
+    const count = (f: Exclude<StatusFilter, 'all'>) => users.filter((u) => status(u) === f).length;
     const [pending, setPending] = useState<Pending>(null);
     const [processing, setProcessing] = useState(false);
 
@@ -149,6 +168,7 @@ export default function UsersIndex({ users, sites, roles, filters, can, currentU
     return (
         <AppLayout title="Utilisateurs">
             <PageHeader
+                icon={SCREEN_ICONS.users}
                 title="Utilisateurs"
                 subtitle={can.manage ? 'Comptes du personnel : création, désactivation, déverrouillage.' : 'Comptes de votre équipe (lecture seule).'}
                 actions={
@@ -193,7 +213,42 @@ export default function UsersIndex({ users, sites, roles, filters, can, currentU
                 </label>
             </div>
 
-            <DataTable columns={columns} rows={users} rowKey={(u) => u.id} empty="Aucun compte ne correspond à ces filtres." />
+            <FilterTabs
+                label="Filtrer par état du compte"
+                options={[
+                    { value: 'all', label: 'Tous', count: users.length },
+                    { value: 'active', label: 'Actifs', count: count('active') },
+                    { value: 'locked', label: 'Verrouillés', count: count('locked') },
+                    { value: 'inactive', label: 'Désactivés', count: count('inactive') },
+                ]}
+                value={statusFilter}
+                onChange={setStatusFilter}
+            />
+            <DataTable
+                columns={columns}
+                rows={statusFilter === 'all' ? users : users.filter((u) => status(u) === statusFilter)}
+                rowKey={(u) => u.id}
+                rowTone={(u) => statusTone[status(u)]}
+                empty={
+                    <EmptyState
+                        icon={Users}
+                        action={
+                            can.create &&
+                            users.length === 0 && (
+                                <OnlineOnly>
+                                    <Button asChild>
+                                        <Link href={route('admin.users.create')}>
+                                            <Plus className="size-4" /> Nouveau compte
+                                        </Link>
+                                    </Button>
+                                </OnlineOnly>
+                            )
+                        }
+                    >
+                        {users.length === 0 ? 'Aucun compte ne correspond à ces filtres.' : 'Aucun compte dans cet état.'}
+                    </EmptyState>
+                }
+            />
 
             <Dialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
                 <DialogContent>

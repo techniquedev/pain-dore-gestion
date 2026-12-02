@@ -1,3 +1,4 @@
+import { SCREEN_ICONS } from '@/components/app/navigation';
 import { MovementDialog } from '@/components/stock/movement-dialog';
 import { StockCards } from '@/components/stock/stock-cards';
 import { Button } from '@/components/ui/button';
@@ -6,11 +7,14 @@ import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
 import { Badge } from '@/shared/badge';
 import { type Column, DataTable } from '@/shared/data-table';
+import { EmptyState } from '@/shared/empty-state';
+import { FilterTabs } from '@/shared/filter-tabs';
 import { Field } from '@/shared/form';
 import { formatFcfa, formatUnits } from '@/shared/format';
 import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { SegmentedControl } from '@/shared/segmented-control';
+import { type Tone } from '@/shared/tone';
 import {
     type CentralRow,
     type MaterialIdentity,
@@ -21,7 +25,7 @@ import {
     siteLabel,
 } from '@/types/stock';
 import { router, useForm } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { PackageOpen, Plus } from 'lucide-react';
 import { type FormEventHandler, useState } from 'react';
 
 interface Props {
@@ -38,6 +42,27 @@ const stateBadge: Record<StockState, { label: string; variant: 'success' | 'warn
     below: { label: 'Sous le minimum', variant: 'warning' },
     out: { label: 'Rupture', variant: 'danger' },
 };
+
+type StateFilter = 'all' | 'below' | 'out';
+
+const stateTone: Record<StockState, Tone> = { ok: 'success', below: 'warning', out: 'danger' };
+
+/** État d'une ligne multi-sites : le pire de ses cellules (rupture > sous le minimum > disponible). */
+function worstState(cells: Record<string, StockCell>): StockState {
+    const states = Object.values(cells).map((c) => c.state);
+
+    return states.includes('out') ? 'out' : states.includes('below') ? 'below' : 'ok';
+}
+
+function stateTabs(states: StockState[]): { value: StateFilter; label: string; count: number }[] {
+    return [
+        { value: 'all', label: 'Toutes', count: states.length },
+        { value: 'below', label: 'Sous le minimum', count: states.filter((st) => st === 'below').length },
+        { value: 'out', label: 'Rupture', count: states.filter((st) => st === 'out').length },
+    ];
+}
+
+const keep = (filter: StateFilter, state: StockState) => filter === 'all' || filter === state;
 
 function purchase(m: MaterialIdentity, cell: StockCell, which: 'stock' | 'minimum'): string {
     const p = which === 'stock' ? cell.stock_purchase : cell.minimum_purchase;
@@ -84,6 +109,17 @@ const centralColumns: Column<CentralRow>[] = [
 export default function StocksIndex({ overview, sites, selectedSite, consolidated, movementForm, can }: Props) {
     const [moving, setMoving] = useState(false);
     const [editing, setEditing] = useState<{ siteId: string; siteCode: string; material: MaterialIdentity; cell: StockCell } | null>(null);
+    const [centralFilter, setCentralFilter] = useState<StateFilter>('all');
+    const [siteFilter, setSiteFilter] = useState<StateFilter>('all');
+    const siteStates = overview.site_rows.map((r) => worstState(r.cells));
+    const newMovement = movementForm && (
+        <OnlineOnly>
+            <Button onClick={() => setMoving(true)}>
+                <Plus className="size-4" /> Nouveau mouvement
+            </Button>
+        </OnlineOnly>
+    );
+    const filteredEmpty = <EmptyState icon={PackageOpen}>Aucune matière dans cet état.</EmptyState>;
 
     const siteColumns: Column<StockOverviewData['site_rows'][number]>[] = [
         { key: 'name', header: 'Matière', cell: (r) => <span className="font-medium">{r.name}</span> },
@@ -128,17 +164,10 @@ export default function StocksIndex({ overview, sites, selectedSite, consolidate
     return (
         <AppLayout title="Magasin & stocks">
             <PageHeader
+                icon={SCREEN_ICONS.stock}
                 title="Magasin et stocks"
                 subtitle="Magasin central (MAG-MP) et magasins des sites — stocks valorisés au coût de référence"
-                actions={
-                    movementForm && (
-                        <OnlineOnly>
-                            <Button onClick={() => setMoving(true)}>
-                                <Plus className="size-4" /> Nouveau mouvement
-                            </Button>
-                        </OnlineOnly>
-                    )
-                }
+                actions={newMovement}
             />
 
             {sites.length > 1 && (
@@ -161,7 +190,27 @@ export default function StocksIndex({ overview, sites, selectedSite, consolidate
             {overview.central.map((c) => (
                 <section key={c.id} className="mt-8">
                     <h2 className="text-pd-ink mb-3 text-base font-semibold">Magasin central ({c.code}) — matières premières</h2>
-                    <DataTable columns={centralColumns} rows={c.rows} rowKey={(r) => r.product_id} />
+                    <FilterTabs
+                        label={`Filtrer le magasin central ${c.code}`}
+                        options={stateTabs(c.rows.map((r) => r.state))}
+                        value={centralFilter}
+                        onChange={setCentralFilter}
+                    />
+                    <DataTable
+                        columns={centralColumns}
+                        rows={c.rows.filter((r) => keep(centralFilter, r.state))}
+                        rowKey={(r) => r.product_id}
+                        rowTone={(r) => stateTone[r.state]}
+                        empty={
+                            centralFilter === 'all' ? (
+                                <EmptyState icon={PackageOpen} action={newMovement}>
+                                    Aucune matière en stock dans ce magasin pour le moment.
+                                </EmptyState>
+                            ) : (
+                                filteredEmpty
+                            )
+                        }
+                    />
                 </section>
             ))}
 
@@ -170,11 +219,15 @@ export default function StocksIndex({ overview, sites, selectedSite, consolidate
                 <p className="text-pd-muted mb-3 text-[13px]">
                     Calculé à partir des mouvements de chaque site. Minimum par site{can.minimum && ' (cliquer pour le modifier)'}.
                 </p>
+                <FilterTabs label="Filtrer les magasins de site" options={stateTabs(siteStates)} value={siteFilter} onChange={setSiteFilter} />
                 <DataTable
                     columns={siteColumns}
-                    rows={overview.site_rows}
+                    rows={overview.site_rows.filter((r) => keep(siteFilter, worstState(r.cells)))}
                     rowKey={(r) => r.product_id}
-                    empty="Aucun magasin de site dans ce périmètre."
+                    rowTone={(r) => stateTone[worstState(r.cells)]}
+                    empty={
+                        siteFilter === 'all' ? <EmptyState icon={PackageOpen}>Aucun magasin de site dans ce périmètre.</EmptyState> : filteredEmpty
+                    }
                 />
             </section>
 

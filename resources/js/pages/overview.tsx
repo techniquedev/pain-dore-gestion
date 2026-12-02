@@ -1,14 +1,18 @@
+import { SCREEN_ICONS } from '@/components/app/navigation';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
+import { ActionCards } from '@/shared/action-cards';
+import { belowMinimumCard, compact, lockedAccountsCard } from '@/shared/attention-cards';
 import { Badge, type BadgeVariant } from '@/shared/badge';
 import { Card } from '@/shared/card';
 import { type Column, DataTable } from '@/shared/data-table';
-import { formatDateTime, formatFcfa, formatUnits } from '@/shared/format';
+import { formatDateTime, formatFcfa, formatUnits, greeting } from '@/shared/format';
 import { KpiCard } from '@/shared/kpi-card';
 import { PageHeader } from '@/shared/page-header';
 import { SegmentedControl } from '@/shared/segmented-control';
+import { type Attention, type SharedData } from '@/types';
 import { siteLabel } from '@/types/stock';
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 
 type Mode = 'day' | 'month' | 'year';
 
@@ -42,6 +46,7 @@ interface Props {
     stock: { value: number; below_count: number; below: { name: string; location: string }[] };
     siteRows: SiteRow[];
     movements: MovementRow[];
+    attention: Attention;
 }
 
 const dash = <span className="text-pd-muted">—</span>;
@@ -100,7 +105,10 @@ function Upcoming({ title, subtitle, when }: { title: string; subtitle?: string;
 }
 
 /** Tableau de bord Direction Générale (maquette §3) : stock réel, autres indicateurs annoncés par lot. */
-export default function Overview({ period, sites, selectedSite, stock, siteRows, movements }: Props) {
+export default function Overview({ period, sites, selectedSite, stock, siteRows, movements, attention }: Props) {
+    const firstName = usePage<SharedData>().props.auth.user.name.split(' ')[0];
+    const stocksHref = route('stocks.index', selectedSite ? { site: selectedSite } : {});
+    const cards = compact([belowMinimumCard(stock.below_count, stocksHref), lockedAccountsCard(attention)]);
     const visit = (patch: Record<string, string | null>) => {
         const next: Record<string, string | null> = { site: selectedSite, mode: period.mode, date: period.date, ...patch };
         router.get(route('overview'), Object.fromEntries(Object.entries(next).filter(([, v]) => v)), { preserveState: true, replace: true });
@@ -108,7 +116,13 @@ export default function Overview({ period, sites, selectedSite, stock, siteRows,
 
     return (
         <AppLayout title="Tableau de bord">
-            <PageHeader title="Tableau de bord" subtitle={`Période : ${period.label} — vue consolidée des ${sites.length} sites ou par site`} />
+            <PageHeader
+                icon={SCREEN_ICONS.overview}
+                title={`${greeting()} ${firstName} !`}
+                subtitle={`Tableau de bord — période : ${period.label}, vue consolidée des ${sites.length} sites ou par site`}
+            />
+
+            <ActionCards cards={cards} />
 
             <div className="mb-6 flex flex-wrap items-center gap-3">
                 <SegmentedControl
@@ -153,10 +167,7 @@ export default function Overview({ period, sites, selectedSite, stock, siteRows,
                         stock.below.length === 0 ? (
                             'Aucune'
                         ) : (
-                            <Link
-                                href={route('stocks.index', selectedSite ? { site: selectedSite } : {})}
-                                className="text-pd-accent hover:text-pd-accent-strong font-semibold"
-                            >
+                            <Link href={stocksHref} className="text-pd-accent hover:text-pd-accent-strong font-semibold">
                                 Voir le magasin et les stocks
                             </Link>
                         )

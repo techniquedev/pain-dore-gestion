@@ -1,3 +1,4 @@
+import { SCREEN_ICONS } from '@/components/app/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
@@ -60,6 +61,7 @@ export default function ProductShow({ product, categories, units, recipes, can }
                 <ArrowLeft className="size-4" /> Produits & tarifs
             </Link>
             <PageHeader
+                icon={SCREEN_ICONS.products}
                 title={`${product.sku} · ${product.name}`}
                 subtitle={
                     isFinished

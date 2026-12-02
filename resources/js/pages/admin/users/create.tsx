@@ -1,3 +1,4 @@
+import { SCREEN_ICONS } from '@/components/app/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
@@ -47,6 +48,7 @@ export default function UsersCreate({ sites, roles, central }: Props) {
     return (
         <AppLayout title="Nouveau compte">
             <PageHeader
+                icon={SCREEN_ICONS.users}
                 title="Nouveau compte"
                 subtitle="Le compte est créé avec son poste et son site. Le mot de passe et le PIN ne sont jamais conservés en clair."
             />

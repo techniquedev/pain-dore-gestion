@@ -1,39 +1,44 @@
-import { GROUP_ICONS } from '@/components/app/navigation';
+import { GROUP_ICONS, SCREEN_ICONS } from '@/components/app/navigation';
 import { MovementDialog } from '@/components/stock/movement-dialog';
 import { StockCards } from '@/components/stock/stock-cards';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
+import { ActionCards } from '@/shared/action-cards';
+import { belowMinimumCard, compact, lastMovementCard, lockedAccountsCard } from '@/shared/attention-cards';
 import { Card } from '@/shared/card';
+import { EmptyState } from '@/shared/empty-state';
+import { greeting } from '@/shared/format';
 import { OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
-import { type SharedData } from '@/types';
+import { type Attention, type SharedData } from '@/types';
 import { type MovementForm, type StockOverviewData } from '@/types/stock';
 import { Link, usePage } from '@inertiajs/react';
-import { ArrowRight, Plus } from 'lucide-react';
+import { ArrowRight, LayoutGrid, Plus } from 'lucide-react';
 import { useState } from 'react';
 
 interface Props {
     stock: { overview: Pick<StockOverviewData, 'value' | 'below' | 'below_count'>; movementForm: MovementForm | null } | null;
-}
-
-function greeting(date: Date): string {
-    const hour = Number(new Intl.DateTimeFormat('fr-FR', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Africa/Porto-Novo' }).format(date));
-
-    return hour >= 18 ? 'Bonsoir' : 'Bonjour';
+    attention: Attention;
 }
 
 /** Accueil des rôles hors Direction : poste, site et raccourcis vers leurs écrans. */
-export default function Home({ stock }: Props) {
+export default function Home({ stock, attention }: Props) {
     const { auth, navigation } = usePage<SharedData>().props;
     const [moving, setMoving] = useState(false);
     const firstName = auth.user.name.split(' ')[0];
     const context = [auth.user.role_label, auth.user.site_name].filter(Boolean).join(' · ');
     const shortcuts = navigation.flatMap((group) => group.screens.map((screen) => ({ ...screen, group })));
+    const cards = compact([
+        stock ? belowMinimumCard(stock.overview.below_count, route('stocks.index')) : null,
+        stock?.movementForm ? lastMovementCard(attention, () => setMoving(true)) : null,
+        lockedAccountsCard(attention),
+    ]);
 
     return (
         <AppLayout title="Accueil">
             <PageHeader
-                title={`${greeting(new Date())} ${firstName}`}
+                icon={SCREEN_ICONS.home}
+                title={`${greeting()} ${firstName} !`}
                 subtitle={context || 'Aucun poste attribué pour le moment.'}
                 actions={
                     stock?.movementForm && (
@@ -46,6 +51,8 @@ export default function Home({ stock }: Props) {
                 }
             />
 
+            <ActionCards cards={cards} />
+
             {stock && (
                 <section aria-label="Stocks de mes sites" className="mb-6">
                     <StockCards overview={stock.overview} />
@@ -55,13 +62,15 @@ export default function Home({ stock }: Props) {
 
             {shortcuts.length === 0 ? (
                 <Card>
-                    <p className="text-pd-ink text-[15px] font-medium">Vos écrans arrivent avec les prochaines livraisons.</p>
-                    <p className="text-pd-muted mt-1 text-sm">Ils apparaîtront ici et dans le menu dès qu’ils seront disponibles pour votre poste.</p>
+                    <EmptyState icon={LayoutGrid}>
+                        Vos écrans arrivent avec les prochaines livraisons. Ils apparaîtront ici et dans le menu dès qu’ils seront disponibles pour
+                        votre poste.
+                    </EmptyState>
                 </Card>
             ) : (
                 <section aria-label="Raccourcis" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {shortcuts.map((s) => {
-                        const Icon = GROUP_ICONS[s.group.key];
+                        const Icon = SCREEN_ICONS[s.key] ?? GROUP_ICONS[s.group.key];
 
                         return (
                             <Link

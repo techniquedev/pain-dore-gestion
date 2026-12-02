@@ -1,3 +1,4 @@
+import { SCREEN_ICONS } from '@/components/app/navigation';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -5,14 +6,17 @@ import AppLayout from '@/layouts/app-layout';
 import { Badge } from '@/shared/badge';
 import { CostHeader } from '@/shared/cost-header';
 import { type Column, DataTable } from '@/shared/data-table';
+import { EmptyState } from '@/shared/empty-state';
+import { FilterTabs } from '@/shared/filter-tabs';
 import { Field } from '@/shared/form';
 import { formatFcfa, formatUnits } from '@/shared/format';
 import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { SegmentedControl } from '@/shared/segmented-control';
+import { type Tone } from '@/shared/tone';
 import { type CatalogAbilities, type Category, type FinishedProduct, type RawMaterial, type RecipeSummary } from '@/types/catalog';
 import { Link, router, useForm } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Package, Plus, Wheat } from 'lucide-react';
 import { type FormEventHandler, useState } from 'react';
 
 interface Props {
@@ -22,6 +26,24 @@ interface Props {
     categories: Category[];
     recipes: RecipeSummary[];
     can: CatalogAbilities;
+}
+
+type ActiveFilter = 'all' | 'active' | 'inactive';
+
+const activeTone = (row: { is_active: boolean }): Tone => (row.is_active ? 'success' : 'danger');
+
+function activeTabs(rows: { is_active: boolean }[]): { value: ActiveFilter; label: string; count: number }[] {
+    const active = rows.filter((r) => r.is_active).length;
+
+    return [
+        { value: 'all', label: 'Tous', count: rows.length },
+        { value: 'active', label: 'Actifs', count: active },
+        { value: 'inactive', label: 'Inactifs', count: rows.length - active },
+    ];
+}
+
+function byActive<T extends { is_active: boolean }>(rows: T[], filter: ActiveFilter): T[] {
+    return filter === 'all' ? rows : rows.filter((r) => r.is_active === (filter === 'active'));
 }
 
 const money = (amount: number | null) => (amount === null ? <span className="text-pd-muted">—</span> : formatFcfa(amount));
@@ -128,10 +150,13 @@ const materialColumns: Column<RawMaterial>[] = [
 
 export default function ProductsIndex({ tab, products, materials, categories, recipes, can }: Props) {
     const [categoryOpen, setCategoryOpen] = useState(false);
+    const [activeFilter, setActiveFilter] = useState<ActiveFilter>('all');
+    const filtered = (all: number) => (all === 0 ? null : 'Aucun élément dans cet état.');
 
     return (
         <AppLayout title="Produits & tarifs">
             <PageHeader
+                icon={SCREEN_ICONS.products}
                 title="Produits, recettes et tarifs"
                 subtitle="Grilles détail / gros — historique daté, prix gérés par la Direction uniquement"
                 actions={
@@ -169,10 +194,28 @@ export default function ProductsIndex({ tab, products, materials, categories, re
                 }
             />
 
+            <FilterTabs
+                label="Filtrer par état"
+                options={activeTabs(tab === 'finished' ? products : materials)}
+                value={activeFilter}
+                onChange={setActiveFilter}
+            />
             {tab === 'finished' ? (
-                <DataTable columns={productColumns} rows={products} rowKey={(p) => p.id} empty="Aucun produit fini." />
+                <DataTable
+                    columns={productColumns}
+                    rows={byActive(products, activeFilter)}
+                    rowKey={(p) => p.id}
+                    rowTone={activeTone}
+                    empty={<EmptyState icon={Package}>{filtered(products.length) ?? 'Aucun produit fini pour le moment.'}</EmptyState>}
+                />
             ) : (
-                <DataTable columns={materialColumns} rows={materials} rowKey={(m) => m.id} empty="Aucune matière première." />
+                <DataTable
+                    columns={materialColumns}
+                    rows={byActive(materials, activeFilter)}
+                    rowKey={(m) => m.id}
+                    rowTone={activeTone}
+                    empty={<EmptyState icon={Wheat}>{filtered(materials.length) ?? 'Aucune matière première pour le moment.'}</EmptyState>}
+                />
             )}
 
             {tab === 'finished' && (

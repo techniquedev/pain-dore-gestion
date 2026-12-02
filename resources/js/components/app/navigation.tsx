@@ -1,7 +1,23 @@
 import { cn } from '@/lib/utils';
 import { type NavGroup } from '@/types';
 import { Link } from '@inertiajs/react';
-import { Boxes, ChefHat, Handshake, LayoutDashboard, type LucideIcon, ReceiptText, Settings, Store } from 'lucide-react';
+import {
+    ArrowLeftRight,
+    Boxes,
+    ChefHat,
+    ClipboardList,
+    Handshake,
+    House,
+    LayoutDashboard,
+    type LucideIcon,
+    MapPin,
+    ReceiptText,
+    Settings,
+    ShieldCheck,
+    Store,
+    Tags,
+    Users,
+} from 'lucide-react';
 
 export const GROUP_ICONS: Record<NavGroup['key'], LucideIcon> = {
     pilotage: LayoutDashboard,
@@ -12,6 +28,28 @@ export const GROUP_ICONS: Record<NavGroup['key'], LucideIcon> = {
     purchasing: ReceiptText,
     admin: Settings,
 };
+
+/**
+ * Icône de chaque écran : la même dans le panneau de sous-menu, le tiroir et
+ * l'en-tête de la page (PageHeader). Lucide, taille 16 px dans les menus,
+ * 20 px dans les en-têtes, épaisseur par défaut partout.
+ */
+export const SCREEN_ICONS: Record<string, LucideIcon> = {
+    home: House,
+    overview: LayoutDashboard,
+    stock: Boxes,
+    movements: ArrowLeftRight,
+    products: Tags,
+    recipes: ClipboardList,
+    users: Users,
+    roles: ShieldCheck,
+    sites: MapPin,
+};
+
+/** Repère vertical orange (3 px, arrondi) de l'élément actif, posé contre son bord gauche. */
+export function ActiveMark({ className }: { className?: string }) {
+    return <span aria-hidden className={cn('bg-pd-accent pointer-events-none absolute inset-y-1.5 w-[3px] rounded-full', className)} />;
+}
 
 /** Chemin sans requête ni ancre. */
 export function pathOf(url: string): string {
@@ -34,6 +72,7 @@ export function ScreenList({ group, currentUrl, onNavigate }: { group: NavGroup;
         <ul className="grid gap-0.5">
             {group.screens.map((screen) => {
                 const active = isScreenActive(currentUrl, screen.url);
+                const Icon = SCREEN_ICONS[screen.key] ?? GROUP_ICONS[group.key];
 
                 return (
                     <li key={screen.key}>
@@ -43,12 +82,14 @@ export function ScreenList({ group, currentUrl, onNavigate }: { group: NavGroup;
                             onClick={onNavigate}
                             aria-current={active ? 'page' : undefined}
                             className={cn(
-                                'touch:py-3 block rounded-[10px] px-3 py-2 text-sm transition-colors',
+                                'touch:py-3 relative flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-sm transition-colors',
                                 active
                                     ? 'bg-pd-accent-soft text-pd-accent-strong font-semibold'
                                     : 'text-pd-neutral hover:bg-pd-head hover:text-pd-ink',
                             )}
                         >
+                            {active && <ActiveMark className="left-0" />}
+                            <Icon className="size-4 shrink-0" aria-hidden />
                             {screen.label}
                         </Link>
                     </li>
