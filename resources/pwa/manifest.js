@@ -17,4 +17,9 @@ export const manifest = {
         { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
         { src: '/maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
+    // Captures du tableau de bord directeur (données de démo) : fenêtre d'installation enrichie de Chrome.
+    screenshots: [
+        { src: '/screenshots/dashboard-wide.png', sizes: '1280x800', type: 'image/png', form_factor: 'wide', label: 'Tableau de bord du directeur' },
+        { src: '/screenshots/dashboard-narrow.png', sizes: '750x1334', type: 'image/png', form_factor: 'narrow', label: 'Tableau de bord du directeur sur téléphone' },
+    ],
 };

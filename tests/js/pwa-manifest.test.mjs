@@ -44,6 +44,19 @@ test('icônes 192, 512 et maskable 512 présentes et aux bonnes dimensions', () 
     assert.ok(existsSync(new URL('public/favicon.svg', root)));
 });
 
+test('captures d’écran « wide » et « narrow » présentes et aux bonnes dimensions', () => {
+    for (const [formFactor, sizes] of [
+        ['wide', '1280x800'],
+        ['narrow', '750x1334'],
+    ]) {
+        const shot = manifest.screenshots.find((s) => s.form_factor === formFactor);
+        assert.ok(shot, `capture ${formFactor} absente`);
+        assert.equal(shot.sizes, sizes);
+        assert.equal(shot.type, 'image/png');
+        assert.equal(pngSize(shot.src).join('x'), sizes, shot.src);
+    }
+});
+
 test('la page Blade déclare le manifeste, la couleur du thème et l’icône Apple', () => {
     const blade = readFileSync(new URL('resources/views/app.blade.php', root), 'utf8');
     assert.match(blade, /<link rel="manifest" href="\/manifest\.webmanifest">/);

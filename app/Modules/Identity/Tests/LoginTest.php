@@ -62,7 +62,7 @@ it('déconnecte un compte désactivé pendant sa session', function () {
     $this->assertGuest();
 });
 
-it('« Changer d’utilisateur » déconnecte et ramène à la connexion', function () {
+it('« Se déconnecter » déconnecte et ramène à la connexion', function () {
     $f = Fixtures::bakery();
     $this->actingAs(App\Models\User::query()->findOrFail($f['cashier']));
 

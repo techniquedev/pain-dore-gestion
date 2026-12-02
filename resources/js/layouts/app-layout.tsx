@@ -38,7 +38,7 @@ export default function AppLayout({ title, children }: { title?: string; childre
     useEffect(() => {
         forgetOtherUsers(auth.user.id);
     }, [auth.user.id]);
-    // « Changer d'utilisateur » fait hors connexion : la session est fermée dès le retour du réseau.
+    // « Se déconnecter » fait hors connexion : la session est fermée dès le retour du réseau.
     useEffect(
         () =>
             onOnlineChange((online) => {

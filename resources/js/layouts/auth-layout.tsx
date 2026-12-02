@@ -5,26 +5,30 @@ import '@fontsource/dm-sans/700.css';
 
 import { Head } from '@inertiajs/react';
 import { type ReactNode } from 'react';
+import fournil from '../../images/fournil.webp';
 
 /**
  * Pages de connexion, style « boulangerie » de la maquette : moitié gauche
- * brun foncé avec l'accroche, moitié droite le formulaire.
+ * photo du fournil (masquée sous 1024 px) sous un voile brun avec l'accroche,
+ * moitié droite le formulaire.
  */
 export default function AuthLayout({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
     return (
         <div className="font-brand text-pd-ink grid min-h-svh bg-white lg:grid-cols-2">
             <Head title={title} />
             <section className="bg-pd-crust relative flex flex-col justify-between px-8 py-10 text-white sm:px-12 lg:px-16 lg:py-14">
-                <div className="flex items-center gap-3">
+                <img src={fournil} alt="" aria-hidden className="absolute inset-0 hidden size-full object-cover lg:block" />
+                <div className="absolute inset-0 hidden bg-linear-to-t from-[#3B2A1F]/60 via-[#3B2A1F]/35 to-[#3B2A1F]/25 lg:block" aria-hidden />
+                <div className="relative flex items-center gap-3">
                     <span className="bg-pd-gold text-pd-crust flex size-10 items-center justify-center rounded-xl text-base font-bold" aria-hidden>
                         PD
                     </span>
                     <span className="text-lg font-medium tracking-wide">Le Pain Doré</span>
                 </div>
-                <h1 className="mt-10 max-w-md text-4xl leading-tight font-bold sm:text-5xl lg:mt-0">
+                <h1 className="relative mt-10 max-w-md text-4xl leading-tight font-bold sm:text-5xl lg:mt-0">
                     La boulangerie, <span className="text-pd-gold">pilotée simplement.</span>
                 </h1>
-                <p className="mt-8 hidden text-sm text-white/60 lg:block">
+                <p className="relative mt-8 hidden text-sm text-white/60 lg:block">
                     Production, stocks, boutiques et caisse, sur chaque site, même hors ligne.
                 </p>
             </section>

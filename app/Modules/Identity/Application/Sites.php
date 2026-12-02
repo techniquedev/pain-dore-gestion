@@ -54,7 +54,7 @@ final class Sites
      * Sites non supprimés, actifs puis désactivés, par code.
      *
      * @param  list<string>|null  $onlyIds  null = tous
-     * @return list<array{id: string, code: string, name: string, type: string, type_label: string, address: string|null, is_active: bool}>
+     * @return list<array{id: string, code: string, name: string, type: string, type_label: string, type_short_label: string, address: string|null, is_active: bool}>
      */
     public function all(?array $onlyIds = null): array
     {
@@ -70,6 +70,7 @@ final class Sites
                 'name' => (string) $s->name,
                 'type' => (string) $s->type,
                 'type_label' => SiteType::tryFrom((string) $s->type)?->label() ?? (string) $s->type,
+                'type_short_label' => SiteType::tryFrom((string) $s->type)?->shortLabel() ?? (string) $s->type,
                 'address' => $s->address === null ? null : (string) $s->address,
                 'is_active' => (bool) $s->is_active,
             ])->all());

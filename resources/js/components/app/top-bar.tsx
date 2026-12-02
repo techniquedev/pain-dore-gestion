@@ -15,7 +15,7 @@ import { Badge } from '@/shared/badge';
 import { formatDateTime } from '@/shared/format';
 import { type User } from '@/types';
 import { Link } from '@inertiajs/react';
-import { ChevronDown, Download, LogOut, Menu, RefreshCw, Share, Smartphone, SquarePlus, UserRound } from 'lucide-react';
+import { ChevronDown, Download, KeyRound, LogOut, Menu, RefreshCw, Share, Smartphone, SquarePlus, UserRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 function useNow(intervalMs = 30_000): Date {
@@ -27,6 +27,17 @@ function useNow(intervalMs = 30_000): Date {
     }, [intervalMs]);
 
     return now;
+}
+
+/** Initiales du nom (deux lettres au plus) pour la pastille du profil. */
+function initials(name: string): string {
+    const words = name
+        .replace(/\(.*?\)/g, '')
+        .split(/\s+/)
+        .filter(Boolean);
+    const letters = words.length > 1 ? [words[0][0], words[words.length - 1][0]] : [...(words[0] ?? '?').slice(0, 2)];
+
+    return letters.join('').toUpperCase();
 }
 
 export function TopBar({ user, onOpenMenu }: { user: User; onOpenMenu: () => void }) {
@@ -42,38 +53,6 @@ export function TopBar({ user, onOpenMenu }: { user: User; onOpenMenu: () => voi
                 <Menu className="size-5" />
             </Button>
 
-            <DropdownMenu>
-                <DropdownMenuTrigger
-                    className="focus-visible:ring-pd-accent hover:bg-pd-head flex min-h-11 min-w-0 items-center gap-1.5 rounded-[10px] px-2 text-left focus-visible:ring-2 focus-visible:outline-none"
-                    data-test="user-menu"
-                >
-                    <span className="min-w-0">
-                        {context && <span className="text-pd-muted block truncate text-xs">{context}</span>}
-                        <span className="text-pd-ink block truncate text-[15px] font-semibold">{user.name}</span>
-                    </span>
-                    <ChevronDown className="text-pd-muted size-4 shrink-0" aria-hidden />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-64">
-                    <DropdownMenuLabel className="text-pd-muted text-xs font-medium">{user.email}</DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem asChild className="touch:min-h-11">
-                        <Link href={route('profile.edit')}>
-                            <UserRound className="size-4" aria-hidden /> Mon profil
-                        </Link>
-                    </DropdownMenuItem>
-                    {canInstall && (
-                        <DropdownMenuItem className="touch:min-h-11" onSelect={() => void install()} data-test="install-app">
-                            <Download className="size-4" aria-hidden /> Installer l’application
-                        </DropdownMenuItem>
-                    )}
-                    {showIosHelp && (
-                        <DropdownMenuItem className="touch:min-h-11" onSelect={() => setIosHelp(true)}>
-                            <Smartphone className="size-4" aria-hidden /> Installer sur iPhone / iPad
-                        </DropdownMenuItem>
-                    )}
-                </DropdownMenuContent>
-            </DropdownMenu>
-
             <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
                 <time dateTime={now.toISOString()} className="text-pd-muted hidden text-sm tabular-nums xl:block" title="Heure de Porto-Novo">
                     {formatDateTime(now)}
@@ -84,20 +63,66 @@ export function TopBar({ user, onOpenMenu }: { user: User; onOpenMenu: () => voi
                     Synchronisé
                 </Badge>
                 <ConnectionStatus />
-                <Button
-                    variant="outline"
-                    size="sm"
-                    data-test="switch-user"
-                    disabled={leaving}
-                    onClick={() => {
-                        setLeaving(true);
-                        void switchUser().finally(() => setLeaving(false));
-                    }}
-                >
-                    <LogOut className="size-4" aria-hidden />
-                    <span className="hidden sm:inline">Changer d’utilisateur</span>
-                    <span className="sr-only sm:hidden">Changer d’utilisateur</span>
-                </Button>
+                <DropdownMenu>
+                    <DropdownMenuTrigger
+                        className="focus-visible:ring-pd-accent hover:bg-pd-head flex min-h-11 min-w-0 items-center gap-2.5 rounded-[10px] px-1.5 text-left focus-visible:ring-2 focus-visible:outline-none sm:px-2"
+                        data-test="user-menu"
+                        aria-label={`Menu de ${user.name}`}
+                    >
+                        <span
+                            className="bg-pd-ink flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white"
+                            aria-hidden
+                        >
+                            {initials(user.name)}
+                        </span>
+                        <span className="hidden max-w-48 min-w-0 sm:block">
+                            <span className="text-pd-ink block truncate text-sm font-semibold">{user.name}</span>
+                            {user.role_label && <span className="text-pd-muted block truncate text-xs">{user.role_label}</span>}
+                        </span>
+                        <ChevronDown className="text-pd-muted hidden size-4 shrink-0 sm:block" aria-hidden />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-64">
+                        <DropdownMenuLabel className="font-normal">
+                            <span className="text-pd-ink block truncate text-sm font-semibold">{user.name}</span>
+                            {context && <span className="text-pd-muted block truncate text-xs">{context}</span>}
+                            <span className="text-pd-muted block truncate text-xs">{user.email}</span>
+                        </DropdownMenuLabel>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem asChild className="touch:min-h-11">
+                            <Link href={route('profile.edit')}>
+                                <UserRound className="size-4" aria-hidden /> Mon profil
+                            </Link>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem asChild className="touch:min-h-11">
+                            <Link href={route('password.edit')}>
+                                <KeyRound className="size-4" aria-hidden /> Mot de passe
+                            </Link>
+                        </DropdownMenuItem>
+                        {canInstall && (
+                            <DropdownMenuItem className="touch:min-h-11" onSelect={() => void install()} data-test="install-app">
+                                <Download className="size-4" aria-hidden /> Installer l’application
+                            </DropdownMenuItem>
+                        )}
+                        {showIosHelp && (
+                            <DropdownMenuItem className="touch:min-h-11" onSelect={() => setIosHelp(true)}>
+                                <Smartphone className="size-4" aria-hidden /> Installer sur iPhone / iPad
+                            </DropdownMenuItem>
+                        )}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                            className="touch:min-h-11"
+                            data-test="logout"
+                            disabled={leaving}
+                            onSelect={() => {
+                                setLeaving(true);
+                                // Purge des caches PWA de l'appareil avant le retour à la connexion.
+                                void switchUser().finally(() => setLeaving(false));
+                            }}
+                        >
+                            <LogOut className="size-4" aria-hidden /> Se déconnecter
+                        </DropdownMenuItem>
+                    </DropdownMenuContent>
+                </DropdownMenu>
             </div>
 
             <Dialog open={iosHelp} onOpenChange={setIosHelp}>

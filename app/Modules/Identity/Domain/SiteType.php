@@ -19,6 +19,16 @@ enum SiteType: string
         };
     }
 
+    /** Libellé court (badge de l'écran Sites & emplacements). */
+    public function shortLabel(): string
+    {
+        return match ($this) {
+            self::Headquarters => 'Direction',
+            self::Production => 'Production',
+            self::Shop => 'Boutique',
+        };
+    }
+
     /** @return list<array{value: string, label: string}> */
     public static function options(): array
     {

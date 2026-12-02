@@ -174,6 +174,7 @@ it('affiche chaque site avec ses emplacements', function () {
         ->has('sites', 5)
         ->where('sites.2.code', 'SITE1')
         ->where('sites.2.type_label', 'Unité de production et magasin central')
+        ->where('sites.2.type_short_label', 'Production')
         ->has('sites.2.locations', 8)
         ->where('sites.2.locations.0.code', 'ATL-B')
         ->where('sites.2.locations.0.name', 'Atelier boulangerie')

@@ -21,6 +21,7 @@ interface Site {
     name: string;
     type: string;
     type_label: string;
+    type_short_label: string;
     address: string | null;
     is_active: boolean;
     locations: Location[];
@@ -75,7 +76,7 @@ export default function SitesIndex({
                         }
                         actions={
                             <>
-                                <Badge variant="info">{site.type_label}</Badge>
+                                <Badge variant="info">{site.type_short_label}</Badge>
                                 {site.is_active ? <Badge variant="success">Actif</Badge> : <Badge variant="neutral">Désactivé</Badge>}
                             </>
                         }
@@ -95,7 +96,7 @@ export default function SitesIndex({
                                         <span className="text-pd-ink w-20 shrink-0 font-semibold">{l.code}</span>
                                         <span className="text-pd-ink flex-1">
                                             {l.name}
-                                            <span className="text-pd-muted block text-xs">{l.type_label}</span>
+                                            {l.type_label !== l.name && <span className="text-pd-muted block text-xs">{l.type_label}</span>}
                                         </span>
                                         {!l.is_active && <Badge variant="neutral">Inactif</Badge>}
                                         {can.manage && (
