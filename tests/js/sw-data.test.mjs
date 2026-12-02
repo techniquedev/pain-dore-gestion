@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mock, test } from 'node:test';
+import { setImmediate } from 'node:timers';
 import vm from 'node:vm';
 import { FakeCacheStorage } from './support/fake-caches.mjs';
 
@@ -290,7 +291,8 @@ test('extractPage / injectPage : aller-retour fidèle, y compris guillemets et c
 
     return html.text().then((text) => {
         const extracted = api.extractPage(text);
-        assert.deepEqual(extracted, original);
+        // Objets créés dans le contexte du service worker : on compare leur contenu.
+        assert.deepEqual(JSON.parse(JSON.stringify(extracted)), original);
         const reinjected = api.injectPage(text, { ...original, props: { text: 'autre' } });
         assert.equal(api.extractPage(reinjected).props.text, 'autre');
     });
