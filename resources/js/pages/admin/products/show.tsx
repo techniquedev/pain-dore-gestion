@@ -6,6 +6,7 @@ import { Card } from '@/shared/card';
 import { type Column, DataTable } from '@/shared/data-table';
 import { Field, NativeSelect } from '@/shared/form';
 import { formatDateTime, formatFcfa, formatUnits } from '@/shared/format';
+import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { SegmentedControl } from '@/shared/segmented-control';
 import { type SharedData } from '@/types';
@@ -124,7 +125,7 @@ function ProductForm({
     return (
         <Card title="Fiche produit">
             <form onSubmit={submit} className="grid gap-5">
-                <fieldset disabled={!canEdit} className="grid gap-5">
+                <OnlineFieldset disabled={!canEdit}>
                     <Field id="name" label="Nom" error={formErrors.name}>
                         <Input id="name" value={data.name} onChange={(e) => setData('name', e.target.value)} required />
                     </Field>
@@ -201,12 +202,14 @@ function ProductForm({
                         />
                         Produit actif
                     </label>
-                </fieldset>
+                </OnlineFieldset>
                 {canEdit && (
                     <div>
-                        <Button type="submit" disabled={processing}>
-                            Enregistrer
-                        </Button>
+                        <OnlineOnly>
+                            <Button type="submit" disabled={processing}>
+                                Enregistrer
+                            </Button>
+                        </OnlineOnly>
                     </div>
                 )}
             </form>
@@ -247,34 +250,38 @@ function PriceCard({ product, canEdit }: { product: FinishedProduct; canEdit: bo
             </dl>
             {canEdit && (
                 <form onSubmit={submit} className="border-pd-line mt-5 grid gap-3 border-t pt-5">
-                    <SegmentedControl
-                        label="Type de prix"
-                        options={[
-                            { value: 'retail', label: 'Détail' },
-                            { value: 'wholesale', label: 'Gros' },
-                        ]}
-                        value={type}
-                        onChange={setType}
-                    />
-                    <Field
-                        id="amount"
-                        label="Nouveau prix (FCFA)"
-                        hint="Laisser vide pour retirer ce prix. L’ancien prix est conservé dans l’historique."
-                        error={formErrors.amount ?? formErrors.price_type}
-                    >
-                        <Input
-                            id="amount"
-                            inputMode="numeric"
-                            value={data.amount}
-                            onChange={(e) => setData('amount', e.target.value.replace(/\D/g, ''))}
-                            className="w-48"
+                    <OnlineFieldset className="gap-3">
+                        <SegmentedControl
+                            label="Type de prix"
+                            options={[
+                                { value: 'retail', label: 'Détail' },
+                                { value: 'wholesale', label: 'Gros' },
+                            ]}
+                            value={type}
+                            onChange={setType}
                         />
-                    </Field>
-                    <div>
-                        <Button type="submit" disabled={processing}>
-                            Enregistrer le prix
-                        </Button>
-                    </div>
+                        <Field
+                            id="amount"
+                            label="Nouveau prix (FCFA)"
+                            hint="Laisser vide pour retirer ce prix. L’ancien prix est conservé dans l’historique."
+                            error={formErrors.amount ?? formErrors.price_type}
+                        >
+                            <Input
+                                id="amount"
+                                inputMode="numeric"
+                                value={data.amount}
+                                onChange={(e) => setData('amount', e.target.value.replace(/\D/g, ''))}
+                                className="w-48"
+                            />
+                        </Field>
+                        <div>
+                            <OnlineOnly>
+                                <Button type="submit" disabled={processing}>
+                                    Enregistrer le prix
+                                </Button>
+                            </OnlineOnly>
+                        </div>
+                    </OnlineFieldset>
                 </form>
             )}
         </Card>
@@ -300,21 +307,25 @@ function CostCard({ product, canEdit }: { product: RawMaterial; canEdit: boolean
             </p>
             {canEdit && (
                 <form onSubmit={submit} className="border-pd-line mt-5 grid gap-3 border-t pt-5">
-                    <Field id="cost" label={`Nouveau coût (FCFA par ${per})`} error={errors.amount}>
-                        <Input
-                            id="cost"
-                            inputMode="numeric"
-                            value={data.amount}
-                            onChange={(e) => setData('amount', e.target.value.replace(/\D/g, ''))}
-                            className="w-48"
-                            required
-                        />
-                    </Field>
-                    <div>
-                        <Button type="submit" disabled={processing}>
-                            Enregistrer le coût
-                        </Button>
-                    </div>
+                    <OnlineFieldset className="gap-3">
+                        <Field id="cost" label={`Nouveau coût (FCFA par ${per})`} error={errors.amount}>
+                            <Input
+                                id="cost"
+                                inputMode="numeric"
+                                value={data.amount}
+                                onChange={(e) => setData('amount', e.target.value.replace(/\D/g, ''))}
+                                className="w-48"
+                                required
+                            />
+                        </Field>
+                        <div>
+                            <OnlineOnly>
+                                <Button type="submit" disabled={processing}>
+                                    Enregistrer le coût
+                                </Button>
+                            </OnlineOnly>
+                        </div>
+                    </OnlineFieldset>
                 </form>
             )}
         </Card>

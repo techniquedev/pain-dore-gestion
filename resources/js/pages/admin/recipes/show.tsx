@@ -7,6 +7,7 @@ import { type Column, DataTable } from '@/shared/data-table';
 import { NativeSelect } from '@/shared/form';
 import { formatDateTime, formatFcfa, formatQuantity } from '@/shared/format';
 import { KpiCard } from '@/shared/kpi-card';
+import { OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { Link, router } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
@@ -135,9 +136,11 @@ export default function RecipeShow({ recipe, can }: { recipe: RecipeDetail; can:
                             </NativeSelect>
                         </label>
                         {can.manage && recipe.is_latest && (
-                            <Button asChild>
-                                <Link href={route('admin.recipes.edit', recipe.code)}>Nouvelle version</Link>
-                            </Button>
+                            <OnlineOnly>
+                                <Button asChild>
+                                    <Link href={route('admin.recipes.edit', recipe.code)}>Nouvelle version</Link>
+                                </Button>
+                            </OnlineOnly>
                         )}
                     </>
                 }

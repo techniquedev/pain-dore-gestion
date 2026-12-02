@@ -43,7 +43,7 @@ export function ScreenList({ group, currentUrl, onNavigate }: { group: NavGroup;
                             onClick={onNavigate}
                             aria-current={active ? 'page' : undefined}
                             className={cn(
-                                'block rounded-[10px] px-3 py-2 text-sm transition-colors',
+                                'touch:py-3 block rounded-[10px] px-3 py-2 text-sm transition-colors',
                                 active
                                     ? 'bg-pd-accent-soft text-pd-accent-strong font-semibold'
                                     : 'text-pd-neutral hover:bg-pd-head hover:text-pd-ink',

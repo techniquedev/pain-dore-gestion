@@ -5,6 +5,7 @@ import { Badge } from '@/shared/badge';
 import { type Column, DataTable } from '@/shared/data-table';
 import { NativeSelect } from '@/shared/form';
 import { formatDateTime } from '@/shared/format';
+import { OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { type Option, type SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
@@ -114,25 +115,31 @@ export default function UsersIndex({ users, sites, roles, filters, can, currentU
             cell: (u) => (
                 <span className="flex justify-end gap-2">
                     {u.locked && (
-                        <Button size="sm" variant="outline" onClick={() => setPending({ user: u, action: 'unlock' })}>
-                            Déverrouiller
-                        </Button>
+                        <OnlineOnly>
+                            <Button size="sm" variant="outline" onClick={() => setPending({ user: u, action: 'unlock' })}>
+                                Déverrouiller
+                            </Button>
+                        </OnlineOnly>
                     )}
                     {u.is_active ? (
                         u.id !== currentUserId && (
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                className="text-pd-danger hover:bg-pd-danger-soft hover:text-pd-danger"
-                                onClick={() => setPending({ user: u, action: 'deactivate' })}
-                            >
-                                Désactiver
-                            </Button>
+                            <OnlineOnly>
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="text-pd-danger hover:bg-pd-danger-soft hover:text-pd-danger"
+                                    onClick={() => setPending({ user: u, action: 'deactivate' })}
+                                >
+                                    Désactiver
+                                </Button>
+                            </OnlineOnly>
                         )
                     ) : (
-                        <Button size="sm" variant="ghost" onClick={() => setPending({ user: u, action: 'reactivate' })}>
-                            Réactiver
-                        </Button>
+                        <OnlineOnly>
+                            <Button size="sm" variant="ghost" onClick={() => setPending({ user: u, action: 'reactivate' })}>
+                                Réactiver
+                            </Button>
+                        </OnlineOnly>
                     )}
                 </span>
             ),
@@ -146,11 +153,13 @@ export default function UsersIndex({ users, sites, roles, filters, can, currentU
                 subtitle={can.manage ? 'Comptes du personnel : création, désactivation, déverrouillage.' : 'Comptes de votre équipe (lecture seule).'}
                 actions={
                     can.create ? (
-                        <Button asChild>
-                            <Link href={route('admin.users.create')}>
-                                <Plus className="size-4" /> Nouveau compte
-                            </Link>
-                        </Button>
+                        <OnlineOnly>
+                            <Button asChild>
+                                <Link href={route('admin.users.create')}>
+                                    <Plus className="size-4" /> Nouveau compte
+                                </Link>
+                            </Button>
+                        </OnlineOnly>
                     ) : (
                         can.manage && <p className="text-pd-muted text-xs">Création de compte : uniquement sur le serveur central.</p>
                     )
@@ -200,9 +209,15 @@ export default function UsersIndex({ users, sites, roles, filters, can, currentU
                                 <Button variant="outline" onClick={() => setPending(null)}>
                                     Annuler
                                 </Button>
-                                <Button variant={pending.action === 'deactivate' ? 'destructive' : 'default'} onClick={confirm} disabled={processing}>
-                                    {confirmTexts[pending.action].cta}
-                                </Button>
+                                <OnlineOnly>
+                                    <Button
+                                        variant={pending.action === 'deactivate' ? 'destructive' : 'default'}
+                                        onClick={confirm}
+                                        disabled={processing}
+                                    >
+                                        {confirmTexts[pending.action].cta}
+                                    </Button>
+                                </OnlineOnly>
                             </DialogFooter>
                         </>
                     )}

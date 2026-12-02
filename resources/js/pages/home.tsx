@@ -4,6 +4,7 @@ import { StockCards } from '@/components/stock/stock-cards';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { Card } from '@/shared/card';
+import { OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { type SharedData } from '@/types';
 import { type MovementForm, type StockOverviewData } from '@/types/stock';
@@ -36,9 +37,11 @@ export default function Home({ stock }: Props) {
                 subtitle={context || 'Aucun poste attribué pour le moment.'}
                 actions={
                     stock?.movementForm && (
-                        <Button onClick={() => setMoving(true)}>
-                            <Plus className="size-4" /> Nouveau mouvement
-                        </Button>
+                        <OnlineOnly>
+                            <Button onClick={() => setMoving(true)}>
+                                <Plus className="size-4" /> Nouveau mouvement
+                            </Button>
+                        </OnlineOnly>
                     )
                 }
             />

@@ -1,8 +1,11 @@
+import { OfflineBanner } from '@/components/app/connection';
 import { activeGroupKey, BrandMark, GROUP_ICONS, ScreenList } from '@/components/app/navigation';
 import { TopBar } from '@/components/app/top-bar';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
+import { onOnlineChange } from '@/pwa/online-status';
+import { completePendingLogout, forgetOtherUsers } from '@/pwa/session';
 import { type NavGroup, type SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/react';
 import { CheckCircle2, ChevronsLeft, ChevronsRight, House } from 'lucide-react';
@@ -31,6 +34,18 @@ export default function AppLayout({ title, children }: { title?: string; childre
     useEffect(() => {
         setSelected(activeGroupKey(navigation, url) ?? navigation[0]?.key ?? null);
     }, [url, navigation]);
+    // Tablette partagée : seules les données hors connexion de l'utilisateur connecté restent.
+    useEffect(() => {
+        forgetOtherUsers(auth.user.id);
+    }, [auth.user.id]);
+    // « Changer d'utilisateur » fait hors connexion : la session est fermée dès le retour du réseau.
+    useEffect(
+        () =>
+            onOnlineChange((online) => {
+                if (online) void completePendingLogout();
+            }),
+        [],
+    );
 
     const togglePanel = (open: boolean) => {
         setPanelOpen(open);
@@ -113,8 +128,9 @@ export default function AppLayout({ title, children }: { title?: string; childre
                             <TopBar user={auth.user} onOpenMenu={() => setDrawerOpen(true)} />
                         </div>
                     </div>
+                    <OfflineBanner />
 
-                    <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-6 lg:px-8">
+                    <main className="mx-auto w-full max-w-[1280px] min-w-0 flex-1 px-3 py-5 sm:px-4 sm:py-6 lg:px-8">
                         {flash.success && (
                             <div
                                 role="status"

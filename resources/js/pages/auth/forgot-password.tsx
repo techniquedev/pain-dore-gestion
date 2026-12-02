@@ -1,3 +1,4 @@
+import { OnlineOnly } from '@/shared/online-only';
 import { Link, useForm } from '@inertiajs/react';
 import { LoaderCircle } from 'lucide-react';
 import { type FormEventHandler } from 'react';
@@ -34,10 +35,12 @@ export default function ForgotPassword({ status }: { status?: string }) {
                     <InputError message={errors.email} />
                 </div>
 
-                <button type="submit" className={authButtonClass} disabled={processing}>
-                    {processing && <LoaderCircle className="size-4 animate-spin" />}
-                    Envoyer le lien
-                </button>
+                <OnlineOnly>
+                    <button type="submit" className={authButtonClass} disabled={processing}>
+                        {processing && <LoaderCircle className="size-4 animate-spin" />}
+                        Envoyer le lien
+                    </button>
+                </OnlineOnly>
             </form>
 
             <p className="text-pd-muted mt-6 text-center text-sm">

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="fr">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="theme-color" content="#122238" />
+        <title>Hors connexion · Le Pain Doré</title>
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <!-- Page précachée par le service worker : aucune ressource externe, styles en ligne. -->
+        <style>
+            :root {
+                color-scheme: light;
+            }
+            * {
+                box-sizing: border-box;
+            }
+            body {
+                margin: 0;
+                min-height: 100vh;
+                display: grid;
+                place-items: center;
+                padding: 24px;
+                background: #f8fafc;
+                color: #122238;
+                font:
+                    15px/1.5 Inter,
+                    system-ui,
+                    -apple-system,
+                    'Segoe UI',
+                    Roboto,
+                    sans-serif;
+            }
+            main {
+                width: 100%;
+                max-width: 440px;
+                background: #fff;
+                border: 1px solid #e6eaf0;
+                border-radius: 14px;
+                padding: 28px 24px;
+                text-align: center;
+            }
+            img {
+                width: 64px;
+                height: 64px;
+            }
+            h1 {
+                margin: 16px 0 8px;
+                font-size: 20px;
+                font-weight: 700;
+            }
+            p {
+                margin: 0 0 12px;
+                color: #667085;
+            }
+            .status {
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+                margin-bottom: 16px;
+                padding: 4px 10px;
+                border-radius: 999px;
+                font-size: 12px;
+                font-weight: 600;
+                color: #9a6208;
+                background: #fff3df;
+            }
+            .status::before {
+                content: '';
+                width: 8px;
+                height: 8px;
+                border-radius: 50%;
+                background: #f28a2e;
+            }
+            .actions {
+                display: grid;
+                gap: 10px;
+                margin-top: 20px;
+            }
+            button,
+            a {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                min-height: 44px;
+                padding: 10px 12px;
+                border-radius: 10px;
+                font: inherit;
+                font-weight: 600;
+                font-size: 14px;
+                text-decoration: none;
+                cursor: pointer;
+            }
+            button {
+                border: 0;
+                background: #f28a2e;
+                color: #fff;
+            }
+            a {
+                border: 1px solid #e6eaf0;
+                background: #fff;
+                color: #122238;
+            }
+            button:focus-visible,
+            a:focus-visible {
+                outline: 2px solid #f28a2e;
+                outline-offset: 2px;
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <img src="/favicon.svg" alt="" />
+            <h1>Page non disponible hors connexion</h1>
+            <span class="status" id="status">Hors ligne</span>
+            <p>Cette page n’a pas encore été consultée sur cet appareil, ou ses données ont plus de 24 heures.</p>
+            <p>Hors connexion, seules les pages déjà ouvertes avec votre compte peuvent être consultées, sans modification possible.</p>
+            <div class="actions">
+                <button type="button" id="retry">Réessayer</button>
+                <a href="/dashboard" id="home">Tableau de bord</a>
+            </div>
+        </main>
+        <script>
+            (function () {
+                var status = document.getElementById('status');
+                function refresh() {
+                    status.textContent = navigator.onLine ? 'Connexion rétablie' : 'Hors ligne';
+                }
+                // ?from=/stocks : page demandée depuis l'application (réponse Inertia hors connexion).
+                var from = new URLSearchParams(location.search).get('from');
+                var target = from && from.charAt(0) === '/' && from.charAt(1) !== '/' ? from : null;
+                document.getElementById('retry').addEventListener('click', function () {
+                    if (target) {
+                        location.assign(target);
+                    } else {
+                        location.reload();
+                    }
+                });
+                window.addEventListener('online', refresh);
+                window.addEventListener('offline', refresh);
+                refresh();
+            })();
+        </script>
+    </body>
+</html>

@@ -8,6 +8,9 @@
 
 @plugin 'tailwindcss-animate';
 
+/* Écrans tactiles (téléphones, tablettes) : cibles de 44 px minimum (ENF-02). Ex. : touch:min-h-11. */
+@custom-variant touch (@media (pointer: coarse));
+
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 
 /*

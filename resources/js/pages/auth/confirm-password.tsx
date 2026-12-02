@@ -1,3 +1,4 @@
+import { OnlineOnly } from '@/shared/online-only';
 import { useForm } from '@inertiajs/react';
 import { LoaderCircle } from 'lucide-react';
 import { type FormEventHandler } from 'react';
@@ -32,10 +33,12 @@ export default function ConfirmPassword() {
                     <InputError message={errors.password} />
                 </div>
 
-                <button type="submit" className={authButtonClass} disabled={processing}>
-                    {processing && <LoaderCircle className="size-4 animate-spin" />}
-                    Confirmer
-                </button>
+                <OnlineOnly>
+                    <button type="submit" className={authButtonClass} disabled={processing}>
+                        {processing && <LoaderCircle className="size-4 animate-spin" />}
+                        Confirmer
+                    </button>
+                </OnlineOnly>
             </form>
         </AuthLayout>
     );

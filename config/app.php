@@ -57,6 +57,12 @@ return [
     'url' => env('APP_URL', 'http://localhost'),
 
     /*
+    | Proxys de confiance (adresses séparées par des virgules, ou « * ») : vide par défaut.
+    | Seulement pour une démonstration derrière un tunnel HTTPS (docs/demo-pwa.md).
+    */
+    'trusted_proxies' => env('TRUSTED_PROXIES'),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------

@@ -6,6 +6,7 @@ import { Badge, type BadgeVariant } from '@/shared/badge';
 import { type Column, DataTable } from '@/shared/data-table';
 import { NativeSelect } from '@/shared/form';
 import { formatDateTime, formatUnits } from '@/shared/format';
+import { OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { type MovementForm, siteLabel } from '@/types/stock';
 import { router } from '@inertiajs/react';
@@ -100,9 +101,11 @@ export default function Movements({ history, filters, sites, types, movementForm
                 subtitle={`Journal en ajout seul, avec le solde après chaque mouvement — ${history.total} mouvement(s)`}
                 actions={
                     movementForm && (
-                        <Button onClick={() => setMoving(true)}>
-                            <Plus className="size-4" /> Nouveau mouvement
-                        </Button>
+                        <OnlineOnly>
+                            <Button onClick={() => setMoving(true)}>
+                                <Plus className="size-4" /> Nouveau mouvement
+                            </Button>
+                        </OnlineOnly>
                     )
                 }
             />
