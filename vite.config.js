@@ -2,13 +2,25 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import laravel from 'laravel-vite-plugin';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { manifest } from './resources/pwa/manifest.js';
 
 /** Empreinte courte d'un fichier de public/ : change quand le fichier change (mise à jour du service worker). */
 const revision = (file) => createHash('sha256').update(readFileSync(`public/${file}`)).digest('hex').slice(0, 16);
+
+/**
+ * vite-plugin-pwa émet le manifeste dans le dossier du bundle (public/build) : on l'écrit nous-mêmes à la
+ * racine de public/, où le déclare resources/views/app.blade.php (portée « / »).
+ */
+const webManifest = {
+    name: 'pain-dore-web-manifest',
+    apply: 'build',
+    writeBundle() {
+        writeFileSync('public/manifest.webmanifest', `${JSON.stringify(manifest, null, 2)}\n`);
+    },
+};
 
 export default defineConfig({
     plugins: [
@@ -29,7 +41,7 @@ export default defineConfig({
             base: '/',
             buildBase: '/',
             scope: '/',
-            manifest,
+            manifest: false,
             includeManifestIcons: false,
             workbox: {
                 globDirectory: 'public',
@@ -60,6 +72,7 @@ export default defineConfig({
             },
             devOptions: { enabled: false },
         }),
+        webManifest,
     ],
     esbuild: {
         jsx: 'automatic',
