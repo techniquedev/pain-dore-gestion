@@ -64,7 +64,9 @@ export function isScreenActive(currentUrl: string, screenUrl: string): boolean {
 
 /** URL de l'écran actif d'une liste : la correspondance la plus longue (« /stocks/movements » l'emporte sur « /stocks »). */
 export function activeScreenUrl(screens: { url: string }[], currentUrl: string): string | null {
-    return screens.filter((s) => isScreenActive(currentUrl, s.url)).reduce<string | null>((best, s) => (best && best.length >= s.url.length ? best : s.url), null);
+    return screens
+        .filter((s) => isScreenActive(currentUrl, s.url))
+        .reduce<string | null>((best, s) => (best && best.length >= s.url.length ? best : s.url), null);
 }
 
 export function activeGroupKey(groups: NavGroup[], currentUrl: string): NavGroup['key'] | null {

@@ -71,14 +71,24 @@ const siteColumns: Column<SiteRow>[] = [
         header: 'Matières sous le minimum',
         align: 'right',
         cell: (s) =>
-            s.below_count === null ? dash : s.below_count > 0 ? <Badge variant="warning">{s.below_count}</Badge> : <span className="tabular-nums">0</span>,
+            s.below_count === null ? (
+                dash
+            ) : s.below_count > 0 ? (
+                <Badge variant="warning">{s.below_count}</Badge>
+            ) : (
+                <span className="tabular-nums">0</span>
+            ),
     },
     {
         key: 'value',
         header: 'Valeur stock magasin',
         align: 'right',
         cell: (s) =>
-            s.value === null ? <span className="text-pd-muted whitespace-nowrap">Aucun stock</span> : <span className="tabular-nums">{formatFcfa(s.value)}</span>,
+            s.value === null ? (
+                <span className="text-pd-muted whitespace-nowrap">Aucun stock</span>
+            ) : (
+                <span className="tabular-nums">{formatFcfa(s.value)}</span>
+            ),
     },
     { key: 'orders', header: 'Bons en attente / écarts', align: 'right', cell: () => dash },
     { key: 'bdl', header: 'BDL en transit / avec écart', align: 'right', cell: () => dash },

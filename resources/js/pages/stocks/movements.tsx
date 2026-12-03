@@ -75,9 +75,7 @@ const columns: Column<Row>[] = [
         key: 'qty',
         header: 'Quantité',
         align: 'right',
-        cell: (r) => (
-            <span className="whitespace-nowrap tabular-nums">{formatMovementQuantity(r, true)}</span>
-        ),
+        cell: (r) => <span className="whitespace-nowrap tabular-nums">{formatMovementQuantity(r, true)}</span>,
     },
     {
         key: 'balance',

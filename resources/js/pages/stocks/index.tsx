@@ -191,11 +191,7 @@ export default function StocksIndex({ overview, sites, selectedSite, consolidate
             <StockCards
                 overview={overview}
                 scope={
-                    selectedSite
-                        ? siteLabel(sites.find((s) => s.id === selectedSite)?.code ?? '')
-                        : consolidated
-                          ? 'tous sites'
-                          : 'tous mes sites'
+                    selectedSite ? siteLabel(sites.find((s) => s.id === selectedSite)?.code ?? '') : consolidated ? 'tous sites' : 'tous mes sites'
                 }
             />
 
