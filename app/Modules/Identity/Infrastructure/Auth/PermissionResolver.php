@@ -52,7 +52,7 @@ final class PermissionResolver
             ->join('permissions as p', 'p.id', '=', 'rp.permission_id')
             ->join('users as u', 'u.id', '=', 'usr.user_id')
             ->join('sites as s', 's.id', '=', 'usr.site_id')
-            ->where('usr.user_id', Id::toBytes($userId))
+            ->where('usr.user_id', $userId)
             ->where('u.is_active', true)
             ->whereNull('u.deleted_at')
             ->where('s.is_active', true)
@@ -63,10 +63,9 @@ final class PermissionResolver
 
         $all = [];
         $onSite = [];
-        $siteBytes = $siteId === null ? null : Id::toBytes($siteId);
         foreach ($rows as $row) {
             $all[(string) $row->name] = true;
-            if ($siteBytes !== null && $row->site_id === $siteBytes) {
+            if (Id::same($siteId, (string) $row->site_id)) {
                 $onSite[(string) $row->name] = true;
             }
         }

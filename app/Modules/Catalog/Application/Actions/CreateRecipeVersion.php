@@ -60,24 +60,24 @@ final class CreateRecipeVersion
         $lines = $this->lines($data->lines);
 
         return Transaction::run(function () use ($actorId, $data, $code, $name, $batchLabel, $yield, $dough, $lines) {
-            $revision = (int) DB::table('recipes')->where('code', $code)->lockForUpdate()->max('revision') + 1;
+            $revision = (int) DB::table('recipes')->where('code', $code)->lockForUpdate()->pluck('revision')->max() + 1;   // PostgreSQL : pas de FOR UPDATE avec un agrégat
             $pieceUnit = DB::table('units')->where('code', 'pc')->value('id')
                 ?? throw new BusinessRuleViolation('Unité « pc » (pièce) absente du référentiel.');
 
             $id = Id::generate();
             $now = now('UTC');
             DB::table('recipes')->insert([
-                'id' => Id::toBytes($id), 'code' => $code, 'revision' => $revision, 'name' => $name, 'kind' => $data->kind,
+                'id' => $id, 'code' => $code, 'revision' => $revision, 'name' => $name, 'kind' => $data->kind,
                 'batch_label' => $batchLabel, 'dough_weight_grams' => $dough, 'product_id' => null,
                 'yield_quantity' => $yield, 'yield_unit_id' => $pieceUnit, 'instructions' => $data->instructions,
-                'is_active' => true, 'version' => 1, 'created_at' => $now, 'updated_at' => $now, 'created_by' => Id::toBytes($actorId),
+                'is_active' => true, 'version' => 1, 'created_at' => $now, 'updated_at' => $now, 'created_by' => $actorId,
             ]);
             foreach ($lines as $position => $line) {
                 DB::table('recipe_lines')->insert([
-                    'id' => Id::toBytes(Id::generate()), 'recipe_id' => Id::toBytes($id),
-                    'ingredient_id' => Id::toBytes($line['ingredient_id']), 'quantity' => $line['quantity'],
-                    'unit_id' => Id::toBytes($line['unit_id']), 'position' => $position,
-                    'version' => 1, 'created_at' => $now, 'updated_at' => $now, 'created_by' => Id::toBytes($actorId),
+                    'id' => Id::generate(), 'recipe_id' => $id,
+                    'ingredient_id' => $line['ingredient_id'], 'quantity' => $line['quantity'],
+                    'unit_id' => $line['unit_id'], 'position' => $position,
+                    'version' => 1, 'created_at' => $now, 'updated_at' => $now, 'created_by' => $actorId,
                 ]);
             }
 
@@ -144,7 +144,7 @@ final class CreateRecipeVersion
                 throw new BusinessRuleViolation("Ligne {$n} : choisissez une matière et une unité.");
             }
             $ingredient = DB::table('products as p')->join('units as u', 'u.id', '=', 'p.stock_unit_id')
-                ->where('p.id', Id::toBytes($line['ingredient_id']))->whereNull('p.deleted_at')
+                ->where('p.id', $line['ingredient_id'])->whereNull('p.deleted_at')
                 ->first(['p.name', 'p.type', 'p.is_active', 'u.base_code']);
             if ($ingredient === null || $ingredient->type !== 'raw' || ! $ingredient->is_active) {
                 throw new BusinessRuleViolation("Ligne {$n} : matière première inconnue ou inactive.");
@@ -154,7 +154,7 @@ final class CreateRecipeVersion
             }
             $seen[$line['ingredient_id']] = true;
 
-            $unitBase = DB::table('units')->where('id', Id::toBytes($line['unit_id']))->whereNull('deleted_at')->value('base_code');
+            $unitBase = DB::table('units')->where('id', $line['unit_id'])->whereNull('deleted_at')->value('base_code');
             if ($unitBase !== $ingredient->base_code) {
                 throw new BusinessRuleViolation("Ligne {$n} : cette unité ne se convertit pas pour {$ingredient->name}.");
             }
@@ -163,7 +163,7 @@ final class CreateRecipeVersion
                 throw new BusinessRuleViolation("Ligne {$n} : la quantité doit être positive.");
             }
 
-            $result[] = ['ingredient_id' => (string) Id::fromBytes($line['ingredient_id']), 'quantity' => $quantity->toDecimal(), 'unit_id' => (string) Id::fromBytes($line['unit_id'])];
+            $result[] = ['ingredient_id' => (string) $line['ingredient_id'], 'quantity' => $quantity->toDecimal(), 'unit_id' => (string) $line['unit_id']];
         }
 
         return $result;

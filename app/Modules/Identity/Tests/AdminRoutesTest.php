@@ -5,7 +5,6 @@ declare(strict_types=1);
 use App\Models\User;
 use App\Modules\Identity\Database\Seeders\DemoSeeder as IdentityDemoSeeder;
 use App\Modules\Inventory\Database\Seeders\DemoSeeder as InventoryDemoSeeder;
-use App\Modules\Shared\Domain\Id;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -138,10 +137,10 @@ it('désactive, réactive et déverrouille depuis l’écran', function () {
 
     $this->post("/admin/users/{$f['cashier']}/deactivate")->assertRedirect()->assertSessionHas('success', 'Compte désactivé.');
     $this->post("/admin/users/{$f['cashier']}/reactivate")->assertSessionHas('success', 'Compte réactivé.');
-    DB::table('users')->where('id', Id::toBytes($f['cashier']))->update(['locked_at' => now('UTC'), 'failed_login_count' => 5]);
+    DB::table('users')->where('id', $f['cashier'])->update(['locked_at' => now('UTC'), 'failed_login_count' => 5]);
     $this->post("/admin/users/{$f['cashier']}/unlock")->assertSessionHas('success', 'Compte déverrouillé.');
 
-    expect(DB::table('users')->where('id', Id::toBytes($f['cashier']))->value('locked_at'))->toBeNull();
+    expect(DB::table('users')->where('id', $f['cashier'])->value('locked_at'))->toBeNull();
 });
 
 it('refuse désactivation, réactivation et déverrouillage à la caissière', function (string $action) {
@@ -168,7 +167,7 @@ it('affiche chaque site avec ses emplacements', function () {
     Fixtures::bakery();
     app(IdentityDemoSeeder::class)->run();
     app(InventoryDemoSeeder::class)->run();
-    signIn((string) Id::fromBytes(DB::table('users')->where('email', 'directeur@paindore.demo')->value('id')));
+    signIn((string) DB::table('users')->where('email', 'directeur@paindore.demo')->value('id'));
 
     $this->get('/admin/sites')->assertInertia(fn (Assert $page) => $page
         ->has('sites', 5)
@@ -189,7 +188,7 @@ it('crée, modifie, désactive et réactive un site depuis l’écran (central)'
 
     $this->post('/admin/sites', ['code' => 'SITE4', 'name' => 'Boutique C', 'type' => 'shop'])
         ->assertSessionHasNoErrors()->assertSessionHas('success', 'Site créé.');
-    $id = (string) Id::fromBytes(DB::table('sites')->where('code', 'SITE4')->value('id'));
+    $id = (string) DB::table('sites')->where('code', 'SITE4')->value('id');
     $this->put("/admin/sites/{$id}", ['name' => 'Boutique C', 'type' => 'shop', 'address' => 'Akpakpa'])->assertSessionHasNoErrors();
     $this->post("/admin/sites/{$id}/deactivate")->assertSessionHas('success', 'Site désactivé.');
     $this->post("/admin/sites/{$id}/reactivate")->assertSessionHas('success', 'Site réactivé.');

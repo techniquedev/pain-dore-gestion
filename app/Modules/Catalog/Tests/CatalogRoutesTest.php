@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\Catalog\Database\Seeders\DemoSeeder;
-use App\Modules\Shared\Domain\Id;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -16,8 +15,8 @@ function catalogRoutesFixture(): array
 {
     $f = Fixtures::bakery();
     (new DemoSeeder)->run();
-    $f['pf01'] = (string) Id::fromBytes(DB::table('products')->where('sku', 'PF-01')->value('id'));
-    $f['mp01'] = (string) Id::fromBytes(DB::table('products')->where('sku', 'MP-01')->value('id'));
+    $f['pf01'] = (string) DB::table('products')->where('sku', 'PF-01')->value('id');
+    $f['mp01'] = (string) DB::table('products')->where('sku', 'MP-01')->value('id');
 
     return $f;
 }
@@ -111,7 +110,7 @@ it('consulte une fiche technique et en crée une nouvelle version', function () 
     $this->get('/admin/recipes/create')->assertOk()->assertInertia(fn (Assert $page) => $page->component('admin/recipes/form')->where('recipe', null));
     $this->get('/admin/recipes/R-INCONNU')->assertNotFound();
 
-    $kg = (string) Id::fromBytes(DB::table('units')->where('code', 'kg')->value('id'));
+    $kg = (string) DB::table('units')->where('code', 'kg')->value('id');
     $this->post('/admin/recipes', [
         'code' => 'R-BOUL-01', 'name' => 'Pain standard (EPS)', 'kind' => 'eps', 'batch_label' => '1 sac de farine (50 kg)',
         'dough_weight_grams' => '82000', 'lines' => [['ingredient_id' => $f['mp01'], 'quantity' => '50', 'unit_id' => $kg]],

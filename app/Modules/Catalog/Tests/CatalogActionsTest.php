@@ -13,7 +13,6 @@ use App\Modules\Catalog\Application\Data\RecipeData;
 use App\Modules\Catalog\Database\Seeders\DemoSeeder;
 use App\Modules\Catalog\Domain\PriceType;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
-use App\Modules\Shared\Domain\Id;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -32,12 +31,12 @@ function catalogFixture(): array
 
 function productId(string $sku): string
 {
-    return (string) Id::fromBytes(DB::table('products')->where('sku', $sku)->value('id'));
+    return (string) DB::table('products')->where('sku', $sku)->value('id');
 }
 
 function unitId(string $code): string
 {
-    return (string) Id::fromBytes(DB::table('units')->where('code', $code)->value('id'));
+    return (string) DB::table('units')->where('code', $code)->value('id');
 }
 
 /** @return array<string, mixed> */
@@ -71,8 +70,8 @@ it('recalcule le coût de revient quand le coût de référence d’une matière
 
     // 30 540 + 1 500 = 32 040 F par sac ; × 150 g ÷ 80 000 g = 60,075
     expect(finished('PF-01')['cost'])->toBe(60)
-        ->and(DB::table('product_costs')->where('product_id', Id::toBytes(productId('MP-01')))->count())->toBe(2)
-        ->and(DB::table('product_costs')->where('product_id', Id::toBytes(productId('MP-01')))->whereNull('valid_to')->value('amount'))->toBe(30000);
+        ->and(DB::table('product_costs')->where('product_id', productId('MP-01'))->count())->toBe(2)
+        ->and(DB::table('product_costs')->where('product_id', productId('MP-01'))->whereNull('valid_to')->value('amount'))->toBe(30000);
 });
 
 it('historise les prix détail et gros sans jamais les modifier', function () {
@@ -83,7 +82,7 @@ it('historise les prix détail et gros sans jamais les modifier', function () {
     app(ChangeProductPrice::class)->handle($f['admin'], $id, PriceType::Retail, 180);
     app(ChangeProductPrice::class)->handle($f['admin'], $id, PriceType::Wholesale, null);
 
-    $retail = DB::table('product_prices')->where('product_id', Id::toBytes($id))->where('price_type', 'retail')->orderBy('valid_from')->get();
+    $retail = DB::table('product_prices')->where('product_id', $id)->where('price_type', 'retail')->orderBy('valid_from')->get();
     expect($retail->pluck('amount')->all())->toBe([150, 175, 180])
         ->and($retail->whereNull('valid_to')->pluck('amount')->all())->toBe([180])
         ->and(finished('PF-01'))->toMatchArray(['retail_price' => 180, 'wholesale_price' => null])
@@ -103,23 +102,23 @@ it('réserve les prix et coûts à la direction', function () {
 it('modifie une fiche produit avec verrouillage optimiste', function () {
     $f = catalogFixture();
     $id = productId('MP-02');
-    $version = (int) DB::table('products')->where('id', Id::toBytes($id))->value('version');
+    $version = (int) DB::table('products')->where('id', $id)->value('version');
     $data = fn (int $v, string $min) => new ProductUpdateData($v, 'Levure sèche', null, purchaseUnitId: unitId('CRT-LEV'), minimum: $min);
 
     app(UpdateProduct::class)->handle($f['admin'], $id, $data($version, '25'));
-    expect(DB::table('products')->where('id', Id::toBytes($id))->first())
+    expect(DB::table('products')->where('id', $id)->first())
         ->name->toBe('Levure sèche')->alert_threshold->toBe('25.000')->version->toBe($version + 1);
 
     // Un second écran ouvert avant la modification envoie l'ancienne version.
     expect(fn () => app(UpdateProduct::class)->handle($f['admin'], $id, $data($version, '30')))
         ->toThrow(BusinessRuleViolation::class, 'Ce produit a été modifié entre-temps, rechargez la page.');
-    expect(DB::table('products')->where('id', Id::toBytes($id))->value('alert_threshold'))->toBe('25.000');
+    expect(DB::table('products')->where('id', $id)->value('alert_threshold'))->toBe('25.000');
 });
 
 it('refuse une unité d’achat non convertible et une modification sans permission', function () {
     $f = catalogFixture();
     $id = productId('MP-01');
-    $version = (int) DB::table('products')->where('id', Id::toBytes($id))->value('version');
+    $version = (int) DB::table('products')->where('id', $id)->value('version');
 
     expect(fn () => app(UpdateProduct::class)->handle($f['admin'], $id, new ProductUpdateData($version, 'Farine', null, purchaseUnitId: unitId('PLT30'))))
         ->toThrow(BusinessRuleViolation::class, 'ne se convertit pas')

@@ -10,7 +10,6 @@ use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
-use App\Modules\Shared\Domain\Id;
 use App\Modules\Shared\Infrastructure\Site\CurrentSite;
 use Illuminate\Support\Facades\DB;
 
@@ -35,7 +34,7 @@ final class ChangeWarehouseStatus
         $this->authorizer->ensure($actorId, Permissions::SITE_MANAGE);
 
         Transaction::run(function () use ($actorId, $warehouseId, $active) {
-            $warehouse = DB::table('warehouses')->where('id', Id::toBytes($warehouseId))->whereNull('deleted_at')
+            $warehouse = DB::table('warehouses')->where('id', $warehouseId)->whereNull('deleted_at')
                 ->lockForUpdate()->first(['site_id', 'is_active', 'version']);
             if ($warehouse === null) {
                 throw new BusinessRuleViolation('Emplacement inconnu.');
@@ -45,10 +44,10 @@ final class ChangeWarehouseStatus
             }
 
             $version = (int) $warehouse->version + 1;
-            DB::table('warehouses')->where('id', Id::toBytes($warehouseId))
+            DB::table('warehouses')->where('id', $warehouseId)
                 ->update(['is_active' => $active, 'version' => $version, 'updated_at' => now('UTC')]);
 
-            $siteId = (string) Id::fromBytes($warehouse->site_id);
+            $siteId = (string) $warehouse->site_id;
             $action = $active ? 'inventory.warehouse.reactivated' : 'inventory.warehouse.deactivated';
             $this->audit->record($actorId, $action, 'warehouses', $warehouseId, $siteId, ['is_active' => ! $active], ['is_active' => $active]);
             $this->outbox->record($action, 'warehouses', $warehouseId, $version, ['is_active' => $active], $siteId);

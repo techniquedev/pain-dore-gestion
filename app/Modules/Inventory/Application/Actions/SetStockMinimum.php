@@ -55,8 +55,8 @@ final class SetStockMinimum
         }
 
         Transaction::run(function () use ($actorId, $site, $productId, $value) {
-            $siteBin = Id::toBytes($site['id']);
-            $existing = DB::table('stock_minimums')->where('site_id', $siteBin)->where('product_id', Id::toBytes($productId))
+            $siteId = $site['id'];
+            $existing = DB::table('stock_minimums')->where('site_id', $siteId)->where('product_id', $productId)
                 ->lockForUpdate()->first(['id', 'quantity', 'version']);
             $now = now('UTC');
 
@@ -64,11 +64,11 @@ final class SetStockMinimum
                 $id = Id::generate();
                 $version = 1;
                 DB::table('stock_minimums')->insert([
-                    'id' => Id::toBytes($id), 'site_id' => $siteBin, 'product_id' => Id::toBytes($productId), 'quantity' => $value,
-                    'version' => 1, 'created_at' => $now, 'updated_at' => $now, 'created_by' => Id::toBytes($actorId),
+                    'id' => $id, 'site_id' => $siteId, 'product_id' => $productId, 'quantity' => $value,
+                    'version' => 1, 'created_at' => $now, 'updated_at' => $now, 'created_by' => $actorId,
                 ]);
             } else {
-                $id = (string) Id::fromBytes($existing->id);
+                $id = (string) $existing->id;
                 $version = (int) $existing->version + 1;
                 DB::table('stock_minimums')->where('id', $existing->id)->update(['quantity' => $value, 'version' => $version, 'updated_at' => $now]);
             }

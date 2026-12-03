@@ -10,7 +10,6 @@ use App\Modules\Inventory\Application\MovementHistory;
 use App\Modules\Inventory\Application\StockOverview;
 use App\Modules\Inventory\Domain\MovementType;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
-use App\Modules\Shared\Domain\Id;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -23,11 +22,11 @@ uses(RefreshDatabase::class);
 function stockDemo(): array
 {
     test()->seed(DemoSeeder::class);
-    $user = fn (string $email) => (string) Id::fromBytes(DB::table('users')->where('email', $email)->value('id'));
-    $site = fn (string $code) => (string) Id::fromBytes(DB::table('sites')->where('code', $code)->value('id'));
-    $warehouse = fn (string $site, string $code) => (string) Id::fromBytes(DB::table('warehouses as w')->join('sites as s', 's.id', '=', 'w.site_id')
-        ->where('s.code', $site)->where('w.code', $code)->value('w.id'));
-    $product = fn (string $sku) => (string) Id::fromBytes(DB::table('products')->where('sku', $sku)->value('id'));
+    $user = fn (string $email) => (string) DB::table('users')->where('email', $email)->value('id');
+    $site = fn (string $code) => (string) DB::table('sites')->where('code', $code)->value('id');
+    $warehouse = fn (string $site, string $code) => (string) DB::table('warehouses as w')->join('sites as s', 's.id', '=', 'w.site_id')
+        ->where('s.code', $site)->where('w.code', $code)->value('w.id');
+    $product = fn (string $sku) => (string) DB::table('products')->where('sku', $sku)->value('id');
 
     return [
         'director' => $user('directeur@paindore.demo'), 'central' => $user('magasinier.central@paindore.demo'),
@@ -41,7 +40,7 @@ function stockDemo(): array
 
 function levelOf(string $warehouse, string $product): string
 {
-    return (string) DB::table('stock_levels')->where('warehouse_id', Id::toBytes($warehouse))->where('product_id', Id::toBytes($product))->value('quantity');
+    return (string) DB::table('stock_levels')->where('warehouse_id', $warehouse)->where('product_id', $product)->value('quantity');
 }
 
 it('crée les stocks initiaux par des mouvements d’entrée, sans doublon', function () {

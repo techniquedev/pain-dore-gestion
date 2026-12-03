@@ -14,8 +14,6 @@ class StockLevel extends BaseModel
 
     protected $table = 'stock_levels';
 
-    protected array $uuidColumns = ['site_id', 'warehouse_id', 'product_id', 'created_by'];
-
     /** @return array<string, string> */
     protected function casts(): array
     {

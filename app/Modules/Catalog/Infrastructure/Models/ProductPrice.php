@@ -18,8 +18,6 @@ class ProductPrice extends BaseModel
 
     protected $table = 'product_prices';
 
-    protected array $uuidColumns = ['product_id', 'site_id', 'created_by'];
-
     public bool $includesSharedRows = true;
 
     /** @return array<string, string> */

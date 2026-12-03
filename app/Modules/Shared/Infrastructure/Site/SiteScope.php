@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Modules\Shared\Infrastructure\Site;
 
-use App\Modules\Shared\Domain\Id;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Scope;
@@ -27,14 +26,14 @@ final class SiteScope implements Scope
         }
 
         $column = $model->qualifyColumn('site_id');
-        $bytes = Id::toBytes($site->id());
+        $siteId = $site->id();
 
         if (property_exists($model, 'includesSharedRows') && $model->includesSharedRows) {
-            $builder->getQuery()->where(fn ($q) => $q->where($column, $bytes)->orWhereNull($column));
+            $builder->getQuery()->where(fn ($q) => $q->where($column, $siteId)->orWhereNull($column));
 
             return;
         }
 
-        $builder->getQuery()->where($column, $bytes);
+        $builder->getQuery()->where($column, $siteId);
     }
 }

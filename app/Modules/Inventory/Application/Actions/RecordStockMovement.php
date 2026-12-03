@@ -59,7 +59,7 @@ final class RecordStockMovement
         foreach ($lines as $i => $line) {
             $sites[$i] = $this->warehouseSite($line->warehouseId);
             // Le droit est vérifié sur le site de l'emplacement (un magasinier n'agit que sur ses sites).
-            $this->authorizer->ensure($actorId, $line->type->permission(), (string) Id::fromBytes($sites[$i]));
+            $this->authorizer->ensure($actorId, $line->type->permission(), (string) $sites[$i]);
 
             $info = $this->products->stockInfo($line->productId);
             if ($info === null || ! $info->isActive) {
@@ -94,8 +94,8 @@ final class RecordStockMovement
 
         // 3. Ordre de verrouillage stable.
         $order = array_keys($lines);
-        usort($order, fn (int $a, int $b) => [Id::toBytes($lines[$a]->productId), Id::toBytes($lines[$a]->warehouseId)]
-            <=> [Id::toBytes($lines[$b]->productId), Id::toBytes($lines[$b]->warehouseId)]);
+        usort($order, fn (int $a, int $b) => [$lines[$a]->productId, $lines[$a]->warehouseId]
+            <=> [$lines[$b]->productId, $lines[$b]->warehouseId]);
 
         $occurredAt ??= now('UTC');
 
@@ -108,13 +108,13 @@ final class RecordStockMovement
             foreach ($order as $i) {
                 $line = $lines[$i];
                 $info = $infos[$i];
-                $siteBin = $sites[$i];
-                $warehouseBin = Id::toBytes($line->warehouseId);
-                $productBin = Id::toBytes($line->productId);
+                $siteId = $sites[$i];
+                $warehouseId = $line->warehouseId;
+                $productId = $line->productId;
 
                 $level = DB::table('stock_levels')
-                    ->where('warehouse_id', $warehouseBin)
-                    ->where('product_id', $productBin)
+                    ->where('warehouse_id', $warehouseId)
+                    ->where('product_id', $productId)
                     ->lockForUpdate()
                     ->first() ?? throw new RuntimeException('Niveau de stock introuvable.');
 
@@ -130,21 +130,21 @@ final class RecordStockMovement
 
                 $movementId = Id::generate();
                 DB::table('stock_movements')->insert([
-                    'id' => Id::toBytes($movementId),
-                    'site_id' => $siteBin,
-                    'warehouse_id' => $warehouseBin,
-                    'product_id' => $productBin,
+                    'id' => $movementId,
+                    'site_id' => $siteId,
+                    'warehouse_id' => $warehouseId,
+                    'product_id' => $productId,
                     'type' => $line->type->value,
                     'quantity' => $deltas[$i]->toDecimal(),
                     'balance_after' => $next->toDecimal(),
                     'reference_type' => $reference['type'] ?? null,
-                    'reference_id' => isset($reference['id']) ? Id::toBytes($reference['id']) : null,
+                    'reference_id' => isset($reference['id']) ? $reference['id'] : null,
                     'reason' => $line->reason,
                     'occurred_at' => $occurredAt,
                     'version' => 1,
                     'created_at' => $now,
                     'updated_at' => $now,
-                    'created_by' => Id::toBytes($actorId),
+                    'created_by' => $actorId,
                 ]);
 
                 DB::table('stock_levels')->where('id', $level->id)->update([
@@ -165,7 +165,7 @@ final class RecordStockMovement
                     'reason' => $line->reason,
                     'occurred_at' => $occurredAt->format('Y-m-d\TH:i:s.uP'),
                     'created_by' => $actorId,
-                ], Id::fromBytes($siteBin));
+                ], $siteId);
 
                 $movementIds[] = $movementId;
                 $balances[$line->warehouseId.':'.$line->productId] = $next->toDecimal();
@@ -207,29 +207,29 @@ final class RecordStockMovement
         return $stock.' '.($unit !== '' ? $unit : $info->stockUnitCode);
     }
 
-    /** Site propriétaire de l'entrepôt (binaire), après contrôle d'appartenance au site courant. */
+    /** Site propriétaire de l'entrepôt, après contrôle d'appartenance au site courant. */
     private function warehouseSite(string $warehouseId): string
     {
-        $warehouse = DB::table('warehouses')->where('id', Id::toBytes($warehouseId))->whereNull('deleted_at')->first();
+        $warehouse = DB::table('warehouses')->where('id', $warehouseId)->whereNull('deleted_at')->first();
         if ($warehouse === null || ! $warehouse->is_active) {
             throw new BusinessRuleViolation('Entrepôt introuvable ou inactif.');
         }
         // Serveur de site configuré : seuls ses emplacements (sans site configuré, pas de filtrage, comme SiteScope).
-        if ($this->currentSite->isSite() && $this->currentSite->id() !== null && $warehouse->site_id !== Id::toBytes($this->currentSite->id())) {
+        if ($this->currentSite->isSite() && $this->currentSite->id() !== null && ! Id::same((string) $warehouse->site_id, $this->currentSite->id())) {
             throw new BusinessRuleViolation("Cet entrepôt n'appartient pas à ce site.");
         }
 
         return $warehouse->site_id;
     }
 
-    private function ensureLevelExists(MovementLine $line, string $siteBin, ProductStockInfo $info): void
+    private function ensureLevelExists(MovementLine $line, string $siteId, ProductStockInfo $info): void
     {
         $now = now('UTC');
         DB::table('stock_levels')->insertOrIgnore([
-            'id' => Id::toBytes(Id::generate()),
-            'site_id' => $siteBin,
-            'warehouse_id' => Id::toBytes($line->warehouseId),
-            'product_id' => Id::toBytes($line->productId),
+            'id' => Id::generate(),
+            'site_id' => $siteId,
+            'warehouse_id' => $line->warehouseId,
+            'product_id' => $line->productId,
             'quantity' => '0.000',
             'allow_negative' => $info->allowNegativeStock,
             'version' => 1,

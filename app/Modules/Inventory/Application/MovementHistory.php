@@ -36,16 +36,16 @@ final class MovementHistory
     {
         $query = DB::table('stock_movements as m')->join('warehouses as w', 'w.id', '=', 'm.warehouse_id');
         if ($siteIds !== null) {
-            $query->whereIn('m.site_id', array_map(fn (string $id) => Id::toBytes($id), $siteIds === [] ? [Id::generate()] : $siteIds));
+            $query->whereIn('m.site_id', $siteIds === [] ? [Id::generate()] : $siteIds);
         }
         if (! empty($filters['site'])) {
-            $query->where('m.site_id', Id::toBytes($filters['site']));
+            $query->where('m.site_id', $filters['site']);
         }
         if (! empty($filters['warehouse'])) {
-            $query->where('m.warehouse_id', Id::toBytes($filters['warehouse']));
+            $query->where('m.warehouse_id', $filters['warehouse']);
         }
         if (! empty($filters['product'])) {
-            $query->where('m.product_id', Id::toBytes($filters['product']));
+            $query->where('m.product_id', $filters['product']);
         }
         if (! empty($filters['type'])) {
             $query->where('m.type', $filters['type']);
@@ -64,20 +64,20 @@ final class MovementHistory
         $rows = $query->orderByDesc('m.occurred_at')->orderByDesc('m.id')->forPage($page, $perPage)
             ->get(['m.id', 'm.site_id', 'm.product_id', 'm.type', 'm.quantity', 'm.balance_after', 'm.reason', 'm.occurred_at', 'm.created_by', 'w.code as warehouse_code', 'w.name as warehouse_name']);
 
-        $products = $this->products->stockInfos(array_values(array_unique($rows->map(fn ($r) => (string) Id::fromBytes($r->product_id))->all())));
-        $authors = $this->accounts->names(array_values(array_unique($rows->pluck('created_by')->filter()->map(fn ($id) => (string) Id::fromBytes((string) $id))->all())));
+        $products = $this->products->stockInfos(array_values(array_unique($rows->map(fn ($r) => (string) $r->product_id)->all())));
+        $authors = $this->accounts->names(array_values(array_unique($rows->pluck('created_by')->filter()->map(fn ($id) => (string) $id)->all())));
         $sites = array_column($this->sites->all(), 'code', 'id');
 
         return [
             'rows' => array_values($rows->map(function (object $r) use ($products, $authors, $sites) {
-                $productId = (string) Id::fromBytes($r->product_id);
+                $productId = (string) $r->product_id;
                 $product = $products[$productId] ?? null;
                 $type = MovementType::tryFrom((string) $r->type);
 
                 return [
-                    'id' => (string) Id::fromBytes($r->id),
+                    'id' => (string) $r->id,
                     'occurred_at' => CarbonImmutable::parse((string) $r->occurred_at, 'UTC')->toIso8601ZuluString(),
-                    'site_code' => $sites[(string) Id::fromBytes($r->site_id)] ?? '',
+                    'site_code' => $sites[(string) $r->site_id] ?? '',
                     'warehouse' => (string) $r->warehouse_code,
                     'warehouse_name' => (string) $r->warehouse_name,
                     'sku' => $product->sku ?? '',
@@ -95,7 +95,7 @@ final class MovementHistory
                     'purchase_unit_plural' => $product?->purchaseUnitPlural,
                     'balance_after' => Decimal::trim((string) $r->balance_after),
                     'reason' => $r->reason === null ? null : (string) $r->reason,
-                    'author' => $r->created_by === null ? null : ($authors[(string) Id::fromBytes((string) $r->created_by)] ?? null),
+                    'author' => $r->created_by === null ? null : ($authors[(string) $r->created_by] ?? null),
                 ];
             })->all()),
             'page' => $page,

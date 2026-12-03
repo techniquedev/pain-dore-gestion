@@ -18,8 +18,6 @@ class Role extends BaseModel
 
     protected $table = 'roles';
 
-    protected array $uuidColumns = ['created_by'];
-
     /** @return BelongsToMany<Permission, $this> */
     public function permissions(): BelongsToMany
     {

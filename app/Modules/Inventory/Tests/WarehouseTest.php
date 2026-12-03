@@ -10,7 +10,6 @@ use App\Modules\Inventory\Application\Data\MovementLine;
 use App\Modules\Inventory\Application\Data\WarehouseData;
 use App\Modules\Inventory\Domain\MovementType;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
-use App\Modules\Shared\Domain\Id;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +19,7 @@ uses(RefreshDatabase::class);
 
 function warehouseRow(string $id): object
 {
-    return DB::table('warehouses')->where('id', Id::toBytes($id))->first();
+    return DB::table('warehouses')->where('id', $id)->first();
 }
 
 it('crée puis modifie un emplacement, avec audit et outbox', function () {
@@ -55,12 +54,12 @@ it('déplace un emplacement sans mouvement, refuse si des mouvements existent', 
     $empty = app(SaveWarehouse::class)->create($f['admin'], new WarehouseData($f['site'], 'TMP', 'Temporaire', 'cold_room'));
 
     app(SaveWarehouse::class)->update($f['admin'], $empty, new WarehouseData($other, 'TMP', 'Temporaire', 'cold_room'));
-    expect(Id::fromBytes(warehouseRow($empty)->site_id))->toBe($other);
+    expect(warehouseRow($empty)->site_id)->toBe($other);
 
     app(RecordStockMovement::class)->handle($f['admin'], [new MovementLine($f['warehouse'], $f['product'], MovementType::In, '5')]);
     expect(fn () => app(SaveWarehouse::class)->update($f['admin'], $f['warehouse'], new WarehouseData($other, 'MAG', 'Magasin', 'central_store')))
         ->toThrow(BusinessRuleViolation::class, 'ne peut pas changer de site');
-    expect(Id::fromBytes(warehouseRow($f['warehouse'])->site_id))->toBe($f['site']);
+    expect(warehouseRow($f['warehouse'])->site_id)->toBe($f['site']);
 });
 
 it('désactive puis réactive un emplacement ; un emplacement inactif refuse les mouvements', function () {

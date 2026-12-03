@@ -25,7 +25,7 @@ final class CatalogQueries
     {
         return array_values(DB::table('units')->whereNull('deleted_at')->orderBy('base_code')->orderBy('factor_to_base')->get()
             ->map(fn (object $u) => [
-                'id' => (string) Id::fromBytes($u->id), 'code' => (string) $u->code, 'label' => (string) $u->label,
+                'id' => (string) $u->id, 'code' => (string) $u->code, 'label' => (string) $u->label,
                 'base_code' => (string) $u->base_code, 'factor_to_base' => Decimal::trim((string) $u->factor_to_base),
                 'short_label' => $u->short_label === null ? null : (string) $u->short_label,
                 'short_plural' => $u->short_plural === null ? null : (string) $u->short_plural,
@@ -38,7 +38,7 @@ final class CatalogQueries
         return array_values(DB::table('product_categories')->whereNull('deleted_at')
             ->when($kind !== null, fn ($q) => $q->where('kind', $kind))
             ->orderBy('name')->get(['id', 'name', 'kind'])
-            ->map(fn (object $c) => ['id' => (string) Id::fromBytes($c->id), 'name' => (string) $c->name, 'kind' => (string) $c->kind])->all());
+            ->map(fn (object $c) => ['id' => (string) $c->id, 'name' => (string) $c->name, 'kind' => (string) $c->kind])->all());
     }
 
     /**
@@ -54,14 +54,14 @@ final class CatalogQueries
             ->get(['p.id', 'p.sku', 'p.name', 'p.format', 'p.unit_weight_grams', 'p.recipe_code', 'p.is_active', 'p.version', 'p.category_id', 'c.name as category']);
 
         return array_values($rows->map(function (object $p) use ($prices) {
-            $id = (string) Id::fromBytes($p->id);
+            $id = (string) $p->id;
             $recipe = $p->recipe_code === null ? null : $this->currentRecipe((string) $p->recipe_code);
 
             return [
                 'id' => $id,
                 'sku' => (string) $p->sku,
                 'name' => (string) $p->name,
-                'category_id' => $p->category_id === null ? null : (string) Id::fromBytes($p->category_id),
+                'category_id' => $p->category_id === null ? null : (string) $p->category_id,
                 'category' => $p->category === null ? null : (string) $p->category,
                 'format' => $p->format === null ? null : (string) $p->format,
                 'unit_weight_grams' => $p->unit_weight_grams === null ? null : Decimal::trim((string) $p->unit_weight_grams),
@@ -99,14 +99,14 @@ final class CatalogQueries
             $factor = $p->purchase_factor === null ? null : Decimal::trim(Decimal::div((string) $p->purchase_factor, (string) $p->stock_factor));
 
             return [
-                'id' => (string) Id::fromBytes($p->id),
+                'id' => (string) $p->id,
                 'sku' => (string) $p->sku,
                 'name' => (string) $p->name,
-                'category_id' => $p->category_id === null ? null : (string) Id::fromBytes($p->category_id),
+                'category_id' => $p->category_id === null ? null : (string) $p->category_id,
                 'category' => $p->category === null ? null : (string) $p->category,
                 'stock_unit' => (string) $p->stock_unit,
                 'stock_unit_label' => (string) $p->stock_unit_label,
-                'purchase_unit_id' => $p->purchase_unit_id === null ? null : (string) Id::fromBytes($p->purchase_unit_id),
+                'purchase_unit_id' => $p->purchase_unit_id === null ? null : (string) $p->purchase_unit_id,
                 'purchase_unit_label' => $p->purchase_unit_label === null ? null : (string) $p->purchase_unit_label,
                 'purchase_factor' => $factor,
                 'minimum' => Decimal::trim((string) $p->alert_threshold),
@@ -129,20 +129,20 @@ final class CatalogQueries
      */
     public function product(string $productId): ?array
     {
-        $type = DB::table('products')->where('id', Id::toBytes($productId))->whereNull('deleted_at')->value('type');
+        $type = DB::table('products')->where('id', $productId)->whereNull('deleted_at')->value('type');
         if ($type === null) {
             return null;
         }
         $list = $type === 'finished' ? $this->finishedProducts() : $this->rawMaterials();
-        $product = collect($list)->firstWhere('id', Id::fromBytes($productId));
+        $product = collect($list)->firstWhere('id', $productId);
         if ($product === null) {
             return null;
         }
 
         $history = $type === 'finished'
-            ? DB::table('product_prices')->where('product_id', Id::toBytes($productId))->whereNull('site_id')
+            ? DB::table('product_prices')->where('product_id', $productId)->whereNull('site_id')
                 ->orderByDesc('valid_from')->get(['price_type', 'amount', 'valid_from', 'valid_to', 'created_by'])
-            : DB::table('product_costs')->where('product_id', Id::toBytes($productId))
+            : DB::table('product_costs')->where('product_id', $productId)
                 ->orderByDesc('valid_from')->get(['amount', 'valid_from', 'valid_to', 'created_by']);
         $authors = DB::table('users')->whereIn('id', $history->pluck('created_by')->filter()->all())->pluck('name', 'id');
 
@@ -211,7 +211,7 @@ final class CatalogQueries
                 $weight = $p->unit_weight_grams === null ? null : (string) $p->unit_weight_grams;
 
                 return [
-                    'id' => (string) Id::fromBytes($p->id), 'sku' => (string) $p->sku, 'name' => (string) $p->name,
+                    'id' => (string) $p->id, 'sku' => (string) $p->sku, 'name' => (string) $p->name,
                     'format' => $p->format === null ? null : (string) $p->format,
                     'expected_pieces' => $recipe['kind'] === 'eps'
                         ? ($weight === null ? null : (string) RecipeCost::piecesFor((string) $recipe['dough_weight_grams'], $weight))
@@ -306,11 +306,11 @@ final class CatalogQueries
                 ];
 
                 return [
-                    'ingredient_id' => (string) Id::fromBytes($l->ingredient_id),
+                    'ingredient_id' => (string) $l->ingredient_id,
                     'sku' => (string) $l->sku,
                     'name' => (string) $l->name,
                     'quantity' => Decimal::trim((string) $l->quantity),
-                    'unit_id' => (string) Id::fromBytes($l->unit_id),
+                    'unit_id' => (string) $l->unit_id,
                     'unit' => (string) $l->unit,
                     'reference_cost' => $reference,
                     'purchase_unit_label' => $l->purchase_unit_label === null ? null : (string) $l->purchase_unit_label,
@@ -327,7 +327,7 @@ final class CatalogQueries
     {
         $result = [];
         foreach (DB::table('product_prices')->whereNull('site_id')->whereNull('valid_to')->get(['product_id', 'price_type', 'amount']) as $row) {
-            $result[(string) Id::fromBytes($row->product_id)][(string) $row->price_type] = (int) $row->amount;
+            $result[(string) $row->product_id][(string) $row->price_type] = (int) $row->amount;
         }
 
         return $result;

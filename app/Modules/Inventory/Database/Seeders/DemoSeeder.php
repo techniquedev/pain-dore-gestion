@@ -65,13 +65,13 @@ final class DemoSeeder extends Seeder
 
                 continue;
             }
-            $siteBin = Id::toBytes($site['id']);
+            $siteId = $site['id'];
 
             foreach ($locations as $code => [$name, $type]) {
-                $existing = DB::table('warehouses')->where('site_id', $siteBin)->where('code', $code)->first(['id', 'name', 'type']);
+                $existing = DB::table('warehouses')->where('site_id', $siteId)->where('code', $code)->first(['id', 'name', 'type']);
                 if ($existing === null) {
                     DB::table('warehouses')->insert([
-                        'id' => Id::toBytes(Id::generate()), 'site_id' => $siteBin, 'code' => $code,
+                        'id' => Id::generate(), 'site_id' => $siteId, 'code' => $code,
                         'name' => $name, 'type' => $type->value, 'is_active' => true, 'version' => 1,
                         'created_at' => $now, 'updated_at' => $now,
                     ]);

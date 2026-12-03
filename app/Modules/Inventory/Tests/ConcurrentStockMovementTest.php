@@ -14,7 +14,7 @@ use Tests\Support\Fixtures;
 
 /*
  * Test de concurrence exigé par l'architecture : sorties simultanées sur le
- * même produit, dans des processus séparés (vraies connexions MariaDB).
+ * même produit, dans des processus séparés (vraies connexions PostgreSQL).
  * Stock initial 20, 25 caisses vendent 1 en même temps :
  * exactement 20 réussissent, 5 sont refusées, niveau final 0, jamais négatif.
  */
@@ -28,7 +28,7 @@ uses(DatabaseTruncation::class);
  */
 afterEach(function () {
     $tables = array_diff(
-        Schema::getTableListing(DB::getDatabaseName(), schemaQualified: false),
+        Schema::getTableListing(schemaQualified: false),
         ['migrations'],
     );
 

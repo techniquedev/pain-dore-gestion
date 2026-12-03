@@ -46,9 +46,9 @@ final class SaveWarehouse
             $now = now('UTC');
             try {
                 DB::table('warehouses')->insert([
-                    'id' => Id::toBytes($id), 'site_id' => Id::toBytes($values['site_id']), 'code' => $values['code'],
+                    'id' => $id, 'site_id' => $values['site_id'], 'code' => $values['code'],
                     'name' => $values['name'], 'type' => $values['type'], 'is_active' => true, 'version' => 1,
-                    'created_at' => $now, 'updated_at' => $now, 'created_by' => Id::toBytes($actorId),
+                    'created_at' => $now, 'updated_at' => $now, 'created_by' => $actorId,
                 ]);
             } catch (UniqueConstraintViolationException) {
                 throw new BusinessRuleViolation("Le code {$values['code']} existe déjà sur ce site.");
@@ -66,27 +66,27 @@ final class SaveWarehouse
         $values = $this->validated($actorId, $data);
 
         Transaction::run(function () use ($actorId, $warehouseId, $values) {
-            $current = DB::table('warehouses')->where('id', Id::toBytes($warehouseId))->whereNull('deleted_at')
+            $current = DB::table('warehouses')->where('id', $warehouseId)->whereNull('deleted_at')
                 ->lockForUpdate()->first(['site_id', 'code', 'name', 'type', 'version']);
             if ($current === null) {
                 throw new BusinessRuleViolation('Emplacement inconnu.');
             }
-            $oldSite = (string) Id::fromBytes($current->site_id);
+            $oldSite = (string) $current->site_id;
             if ($oldSite !== $values['site_id']
-                && DB::table('stock_movements')->where('warehouse_id', Id::toBytes($warehouseId))->exists()) {
+                && DB::table('stock_movements')->where('warehouse_id', $warehouseId)->exists()) {
                 throw new BusinessRuleViolation('Cet emplacement a des mouvements de stock : il ne peut pas changer de site.');
             }
             $this->ensureCodeFree($values['site_id'], $values['code'], $warehouseId);
 
             $version = (int) $current->version + 1;
             try {
-                DB::table('warehouses')->where('id', Id::toBytes($warehouseId))->update([
-                    'site_id' => Id::toBytes($values['site_id']), 'code' => $values['code'], 'name' => $values['name'],
+                DB::table('warehouses')->where('id', $warehouseId)->update([
+                    'site_id' => $values['site_id'], 'code' => $values['code'], 'name' => $values['name'],
                     'type' => $values['type'], 'version' => $version, 'updated_at' => now('UTC'),
                 ]);
                 // Les niveaux (tous à zéro, sans mouvement) suivent l'emplacement.
-                DB::table('stock_levels')->where('warehouse_id', Id::toBytes($warehouseId))
-                    ->update(['site_id' => Id::toBytes($values['site_id'])]);
+                DB::table('stock_levels')->where('warehouse_id', $warehouseId)
+                    ->update(['site_id' => $values['site_id']]);
             } catch (UniqueConstraintViolationException) {
                 throw new BusinessRuleViolation("Le code {$values['code']} existe déjà sur ce site.");
             }
@@ -124,9 +124,9 @@ final class SaveWarehouse
 
     private function ensureCodeFree(string $siteId, string $code, ?string $exceptId): void
     {
-        $query = DB::table('warehouses')->where('site_id', Id::toBytes($siteId))->where('code', $code);
+        $query = DB::table('warehouses')->where('site_id', $siteId)->where('code', $code);
         if ($exceptId !== null) {
-            $query->where('id', '!=', Id::toBytes($exceptId));
+            $query->where('id', '!=', $exceptId);
         }
         if ($query->exists()) {
             throw new BusinessRuleViolation("Le code {$code} existe déjà sur ce site.");

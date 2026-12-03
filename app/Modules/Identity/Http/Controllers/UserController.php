@@ -14,7 +14,6 @@ use App\Modules\Identity\Application\Data\UserData;
 use App\Modules\Identity\Application\Sites;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Identity\Http\Requests\StoreUserRequest;
-use App\Modules\Shared\Domain\Id;
 use App\Modules\Shared\Infrastructure\Site\CurrentSite;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -76,7 +75,7 @@ final class UserController extends Controller
     public function deactivate(Request $request, string $user, DeactivateUser $action): RedirectResponse
     {
         $this->authorize(Permissions::USER_MANAGE);
-        $action->handle($this->currentUser($request)->id, Id::fromBytes($user));
+        $action->handle($this->currentUser($request)->id, $user);
 
         return back()->with('success', 'Compte désactivé.');
     }
@@ -84,7 +83,7 @@ final class UserController extends Controller
     public function reactivate(Request $request, string $user, ReactivateUser $action): RedirectResponse
     {
         $this->authorize(Permissions::USER_MANAGE);
-        $action->handle($this->currentUser($request)->id, Id::fromBytes($user));
+        $action->handle($this->currentUser($request)->id, $user);
 
         return back()->with('success', 'Compte réactivé.');
     }
@@ -92,7 +91,7 @@ final class UserController extends Controller
     public function unlock(Request $request, string $user, UnlockUser $action): RedirectResponse
     {
         $this->authorize(Permissions::USER_MANAGE);
-        $action->handle($this->currentUser($request)->id, Id::fromBytes($user));
+        $action->handle($this->currentUser($request)->id, $user);
 
         return back()->with('success', 'Compte déverrouillé.');
     }

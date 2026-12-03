@@ -10,7 +10,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 function overviewUser(string $email): User
 {
-    return User::query()->findOrFail((string) Id::fromBytes(DB::table('users')->where('email', $email)->value('id')));
+    return User::query()->findOrFail((string) DB::table('users')->where('email', $email)->value('id'));
 }
 
 it('protège le tableau de bord DG : visiteur, caissière, contrôleur', function () {
@@ -38,7 +38,7 @@ it('affiche le stock réel, les sites et les derniers mouvements de la période'
         ->where('siteRows.0.value', fn ($v) => $v > 1759900)
         ->has('movements', 10));
 
-    $site2 = (string) Id::fromBytes(DB::table('sites')->where('code', 'SITE2')->value('id'));
+    $site2 = (string) DB::table('sites')->where('code', 'SITE2')->value('id');
     $this->get("/overview?site={$site2}&mode=month&date=2026-10-26")->assertInertia(fn (Assert $page) => $page
         ->where('selectedSite', $site2)
         ->where('period.label', 'octobre 2026')
@@ -50,8 +50,8 @@ it('liste tous les sites actifs Production et Boutique, même sans magasin mati�
     $this->seed(DemoSeeder::class);
     $now = now('UTC');
     DB::table('sites')->insert([
-        ['id' => Id::toBytes(Id::generate()), 'code' => 'SITE4', 'name' => 'Boutique C', 'type' => 'shop', 'is_active' => true, 'version' => 1, 'created_at' => $now, 'updated_at' => $now],
-        ['id' => Id::toBytes(Id::generate()), 'code' => 'SITE5', 'name' => 'Boutique fermée', 'type' => 'shop', 'is_active' => false, 'version' => 1, 'created_at' => $now, 'updated_at' => $now],
+        ['id' => Id::generate(), 'code' => 'SITE4', 'name' => 'Boutique C', 'type' => 'shop', 'is_active' => true, 'version' => 1, 'created_at' => $now, 'updated_at' => $now],
+        ['id' => Id::generate(), 'code' => 'SITE5', 'name' => 'Boutique fermée', 'type' => 'shop', 'is_active' => false, 'version' => 1, 'created_at' => $now, 'updated_at' => $now],
     ]);
 
     $this->actingAs(overviewUser('directeur@paindore.demo'))->get('/overview')->assertInertia(fn (Assert $page) => $page

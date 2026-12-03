@@ -23,11 +23,11 @@ final class DatabaseOutbox implements Outbox
 
         $id = Id::generate();
         DB::table('sync_outbox')->insert([
-            'id' => Id::toBytes($id),
-            'site_id' => Id::toBytes($siteId),
+            'id' => $id,
+            'site_id' => $siteId,
             'type' => $type,
             'entity' => $entity,
-            'entity_id' => Id::toBytes($entityId),
+            'entity_id' => $entityId,
             'entity_version' => $version,
             'payload' => json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
             'schema_version' => (int) config('pain_dore.sync.schema_version', 1),

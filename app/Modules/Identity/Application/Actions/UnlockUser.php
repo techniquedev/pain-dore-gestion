@@ -10,7 +10,6 @@ use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
-use App\Modules\Shared\Domain\Id;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -31,7 +30,7 @@ final class UnlockUser
         $this->authorizer->ensure($actorId, Permissions::USER_MANAGE);
 
         Transaction::run(function () use ($actorId, $userId) {
-            $user = DB::table('users')->where('id', Id::toBytes($userId))->whereNull('deleted_at')
+            $user = DB::table('users')->where('id', $userId)->whereNull('deleted_at')
                 ->lockForUpdate()->first(['locked_at', 'failed_login_count', 'version']);
             if ($user === null) {
                 throw new BusinessRuleViolation('Utilisateur inconnu.');
@@ -41,7 +40,7 @@ final class UnlockUser
             }
 
             $version = (int) $user->version + 1;
-            DB::table('users')->where('id', Id::toBytes($userId))->update([
+            DB::table('users')->where('id', $userId)->update([
                 'locked_at' => null, 'failed_login_count' => 0, 'version' => $version, 'updated_at' => now('UTC'),
             ]);
 

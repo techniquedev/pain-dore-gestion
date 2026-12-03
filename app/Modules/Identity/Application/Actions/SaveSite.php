@@ -49,8 +49,8 @@ final class SaveSite
             $now = now('UTC');
             try {
                 DB::table('sites')->insert($values + [
-                    'id' => Id::toBytes($id), 'code' => $code, 'is_active' => true, 'version' => 1,
-                    'created_at' => $now, 'updated_at' => $now, 'created_by' => Id::toBytes($actorId),
+                    'id' => $id, 'code' => $code, 'is_active' => true, 'version' => 1,
+                    'created_at' => $now, 'updated_at' => $now, 'created_by' => $actorId,
                 ]);
             } catch (UniqueConstraintViolationException) {
                 throw new BusinessRuleViolation("Le code {$code} est déjà utilisé.");
@@ -70,13 +70,13 @@ final class SaveSite
         $values = $this->validated($data);
 
         Transaction::run(function () use ($actorId, $siteId, $values) {
-            $site = DB::table('sites')->where('id', Id::toBytes($siteId))->whereNull('deleted_at')
+            $site = DB::table('sites')->where('id', $siteId)->whereNull('deleted_at')
                 ->lockForUpdate()->first(['name', 'type', 'address', 'version']);
             if ($site === null) {
                 throw new BusinessRuleViolation('Site inconnu.');
             }
             $version = (int) $site->version + 1;
-            DB::table('sites')->where('id', Id::toBytes($siteId))
+            DB::table('sites')->where('id', $siteId)
                 ->update($values + ['version' => $version, 'updated_at' => now('UTC')]);
 
             $before = ['name' => $site->name, 'type' => $site->type, 'address' => $site->address];

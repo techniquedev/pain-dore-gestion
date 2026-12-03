@@ -56,22 +56,22 @@ return new class extends Migration
 
         Schema::create('audit_logs', function (Blueprint $table) {
             $table->uuidPrimary();
-            $table->binary('site_id', 16, fixed: true)->nullable()->index();
-            $table->binary('user_id', 16, fixed: true)->nullable();
+            $table->uuid('site_id')->nullable()->index();
+            $table->uuid('user_id')->nullable();
             $table->string('action', 100);                  // ex. catalog.product.updated
             $table->string('entity', 100);
-            $table->binary('entity_id', 16, fixed: true);
+            $table->uuid('entity_id');
             $table->json('before')->nullable();
             $table->json('after')->nullable();
             $table->dateTime('created_at', 6);
             $table->index(['entity', 'entity_id']);
         });
 
-        // Variante Sanctum : tokenable_id en CHAR(36) (Laravel y écrit la clé en chaîne).
+        // Variante Sanctum : tokenable_id en uuid (les comptes ont un id UUIDv7).
         Schema::create('personal_access_tokens', function (Blueprint $table) {
             $table->id();
             $table->string('tokenable_type');
-            $table->char('tokenable_id', 36);
+            $table->uuid('tokenable_id');
             $table->string('name');
             $table->string('token', 64)->unique();
             $table->text('abilities')->nullable();

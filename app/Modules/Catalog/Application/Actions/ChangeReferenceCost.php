@@ -36,13 +36,13 @@ final class ChangeReferenceCost
         }
 
         Transaction::run(function () use ($actorId, $productId, $amount) {
-            $product = DB::table('products')->where('id', Id::toBytes($productId))->whereNull('deleted_at')
+            $product = DB::table('products')->where('id', $productId)->whereNull('deleted_at')
                 ->lockForUpdate()->first(['type']);
             if ($product === null || $product->type !== 'raw') {
                 throw new BusinessRuleViolation('Le coût de référence ne concerne que les matières premières.');
             }
 
-            $current = DB::table('product_costs')->where('product_id', Id::toBytes($productId))->whereNull('valid_to')
+            $current = DB::table('product_costs')->where('product_id', $productId)->whereNull('valid_to')
                 ->lockForUpdate()->first(['id', 'amount', 'valid_from']);
             if ($current !== null && (int) $current->amount === $amount) {
                 throw new BusinessRuleViolation('Le coût de référence est inchangé.');
@@ -59,8 +59,8 @@ final class ChangeReferenceCost
             }
             $costId = Id::generate();
             DB::table('product_costs')->insert([
-                'id' => Id::toBytes($costId), 'product_id' => Id::toBytes($productId), 'amount' => $amount,
-                'valid_from' => $at, 'version' => 1, 'created_at' => $at, 'updated_at' => $at, 'created_by' => Id::toBytes($actorId),
+                'id' => $costId, 'product_id' => $productId, 'amount' => $amount,
+                'valid_from' => $at, 'version' => 1, 'created_at' => $at, 'updated_at' => $at, 'created_by' => $actorId,
             ]);
 
             $payload = ['product_id' => $productId, 'amount' => $amount, 'valid_from' => $at];

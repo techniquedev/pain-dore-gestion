@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Modules\Inventory\Infrastructure\Console;
 
-use App\Modules\Shared\Domain\Id;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -46,7 +45,7 @@ final class VerifyInventoryCommand extends Command
         }
 
         $report = array_map(fn ($r) => [
-            Id::fromBytes($r->warehouse_id), Id::fromBytes($r->product_id), $r->journal_qty, $r->level_qty,
+            $r->warehouse_id, $r->product_id, $r->journal_qty, $r->level_qty,
         ], $rows);
 
         $this->error(count($rows).' écart(s) détecté(s).');

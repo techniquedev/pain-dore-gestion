@@ -31,12 +31,12 @@ final class Accounts
      */
     public function profile(string $userId): array
     {
-        $user = DB::table('users')->where('id', Id::toBytes($userId))->first(['name', 'email']);
+        $user = DB::table('users')->where('id', $userId)->first(['name', 'email']);
         $assignment = DB::table('user_site_roles as usr')
             ->join('roles as r', 'r.id', '=', 'usr.role_id')
             ->join('sites as s', 's.id', '=', 'usr.site_id')
-            ->where('usr.user_id', Id::toBytes($userId))
-            ->when($this->currentSite->id() !== null, fn ($q) => $q->orderByRaw('usr.site_id = ? desc', [Id::toBytes($this->currentSite->id())]))
+            ->where('usr.user_id', $userId)
+            ->when($this->currentSite->id() !== null, fn ($q) => $q->orderByRaw('usr.site_id = ? desc', [$this->currentSite->id()]))
             ->orderByDesc('s.is_active')
             ->orderBy('usr.created_at')
             ->first(['r.label as role_label', 's.name as site_name']);
@@ -56,7 +56,7 @@ final class Accounts
     {
         $id = DB::table('users')->where('email', mb_strtolower(trim($email)))->where('is_active', true)->whereNull('deleted_at')->value('id');
 
-        return $id === null ? null : (string) Id::fromBytes((string) $id);
+        return $id === null ? null : (string) $id;
     }
 
     /**
@@ -71,8 +71,8 @@ final class Accounts
             return [];
         }
         $result = [];
-        foreach (DB::table('users')->whereIn('id', array_map(fn (string $id) => Id::toBytes($id), $userIds))->get(['id', 'name']) as $u) {
-            $result[(string) Id::fromBytes($u->id)] = (string) $u->name;
+        foreach (DB::table('users')->whereIn('id', $userIds)->get(['id', 'name']) as $u) {
+            $result[(string) $u->id] = (string) $u->name;
         }
 
         return $result;
@@ -108,8 +108,8 @@ final class Accounts
 
         $byUser = [];
         foreach ($assignments as $a) {
-            $byUser[(string) Id::fromBytes($a->user_id)][] = [
-                'site_id' => (string) Id::fromBytes($a->site_id),
+            $byUser[(string) $a->user_id][] = [
+                'site_id' => (string) $a->site_id,
                 'site_code' => (string) $a->site_code,
                 'site_name' => (string) $a->site_name,
                 'role_code' => (string) $a->role_code,
@@ -122,7 +122,7 @@ final class Accounts
 
         $result = [];
         foreach ($users as $u) {
-            $id = (string) Id::fromBytes($u->id);
+            $id = (string) $u->id;
             $mine = $byUser[$id] ?? [];
 
             if ($siteIds !== null && array_intersect(array_column($mine, 'site_id'), $siteIds) === []) {

@@ -86,9 +86,9 @@ final class StockAccess
             return [];
         }
 
-        return array_values(DB::table('warehouses')->whereIn('site_id', array_map(fn (array $s) => Id::toBytes($s['id']), $sites))
+        return array_values(DB::table('warehouses')->whereIn('site_id', array_map(fn (array $s) => $s['id'], $sites))
             ->whereIn('type', ['central_store', 'raw_materials'])->whereNull('deleted_at')
-            ->pluck('site_id')->map(fn ($id) => (string) Id::fromBytes((string) $id))->unique()->all());
+            ->pluck('site_id')->map(fn ($id) => (string) $id)->unique()->all());
     }
 
     /**
@@ -110,15 +110,15 @@ final class StockAccess
 
         $sites = array_column(array_filter($this->sites->all($this->visibleSiteIds($userId)), fn (array $s) => $s['is_active']), null, 'id');
         $warehouses = DB::table('warehouses')
-            ->whereIn('site_id', array_map(fn (string $id) => Id::toBytes($id), array_keys($sites)))
+            ->whereIn('site_id', array_keys($sites))
             ->where('is_active', true)->whereNull('deleted_at')->orderBy('code')->get(['id', 'site_id', 'code', 'name']);
 
         return [
             'types' => $types,
             'warehouses' => array_values($warehouses->map(function (object $w) use ($sites) {
-                $site = $sites[(string) Id::fromBytes($w->site_id)];
+                $site = $sites[(string) $w->site_id];
 
-                return ['id' => (string) Id::fromBytes($w->id), 'code' => (string) $w->code, 'name' => (string) $w->name, 'site_code' => $site['code']];
+                return ['id' => (string) $w->id, 'code' => (string) $w->code, 'name' => (string) $w->name, 'site_code' => $site['code']];
             })->sortBy(fn (array $w) => $w['site_code'].' '.$w['code'])->values()->all()),
             'materials' => array_map(fn ($m) => [
                 'id' => $m->id, 'sku' => $m->sku, 'name' => $m->name,

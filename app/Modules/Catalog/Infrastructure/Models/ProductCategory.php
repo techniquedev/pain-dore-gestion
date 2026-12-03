@@ -12,6 +12,4 @@ class ProductCategory extends BaseModel
     use SoftDeletes;
 
     protected $table = 'product_categories';
-
-    protected array $uuidColumns = ['created_by'];
 }

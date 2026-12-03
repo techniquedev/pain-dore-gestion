@@ -14,7 +14,6 @@ use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Identity\Domain\SiteType;
 use App\Modules\Identity\Http\Requests\SaveSiteRequest;
 use App\Modules\Shared\Application\Contracts\StorageLocations;
-use App\Modules\Shared\Domain\Id;
 use App\Modules\Shared\Infrastructure\Site\CurrentSite;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -49,7 +48,7 @@ final class SiteController extends Controller
 
     public function update(SaveSiteRequest $request, string $site, SaveSite $action): RedirectResponse
     {
-        $action->update($this->currentUser($request)->id, Id::fromBytes($site), SiteData::fromArray($request->validated()));
+        $action->update($this->currentUser($request)->id, $site, SiteData::fromArray($request->validated()));
 
         return back()->with('success', 'Site modifié.');
     }
@@ -57,7 +56,7 @@ final class SiteController extends Controller
     public function deactivate(Request $request, string $site, ChangeSiteStatus $action): RedirectResponse
     {
         $this->authorize(Permissions::SITE_MANAGE);
-        $action->deactivate($this->currentUser($request)->id, Id::fromBytes($site));
+        $action->deactivate($this->currentUser($request)->id, $site);
 
         return back()->with('success', 'Site désactivé.');
     }
@@ -65,7 +64,7 @@ final class SiteController extends Controller
     public function reactivate(Request $request, string $site, ChangeSiteStatus $action): RedirectResponse
     {
         $this->authorize(Permissions::SITE_MANAGE);
-        $action->reactivate($this->currentUser($request)->id, Id::fromBytes($site));
+        $action->reactivate($this->currentUser($request)->id, $site);
 
         return back()->with('success', 'Site réactivé.');
     }

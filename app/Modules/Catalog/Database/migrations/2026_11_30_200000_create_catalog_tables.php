@@ -23,7 +23,7 @@ return new class extends Migration
         Schema::create('product_categories', function (Blueprint $table) {
             $table->uuidPrimary();
             $table->string('name');
-            $table->enum('kind', ['finished', 'raw']);
+            $table->string('kind', 20);
             $table->commonColumns(siteScoped: false, softDeletes: true);
         });
 
@@ -31,7 +31,7 @@ return new class extends Migration
             $table->uuidPrimary();
             $table->string('sku', 40)->unique();
             $table->string('name');
-            $table->enum('type', ['finished', 'raw']);
+            $table->string('type', 20);
             $table->uuidRef('category_id')->nullable();
             $table->uuidRef('stock_unit_id');
             $table->decimal('alert_threshold', 14, 3)->default(0);
@@ -45,7 +45,7 @@ return new class extends Migration
         Schema::create('product_prices', function (Blueprint $table) {
             $table->uuidPrimary();
             $table->uuidRef('product_id');
-            $table->unsignedBigInteger('amount');               // francs CFA entiers
+            $table->bigInteger('amount');               // francs CFA entiers
             $table->dateTime('valid_from', 6);
             $table->dateTime('valid_to', 6)->nullable();
             $table->commonColumns(siteScoped: true, nullableSite: true);   // NULL = prix enseigne
@@ -71,7 +71,7 @@ return new class extends Migration
             $table->uuidRef('ingredient_id');                   // matière première (products.type = raw)
             $table->decimal('quantity', 14, 3);
             $table->uuidRef('unit_id');
-            $table->unsignedSmallInteger('position')->default(0);
+            $table->smallInteger('position')->default(0);
             $table->commonColumns(siteScoped: false);
             $table->foreign('recipe_id')->references('id')->on('recipes')->cascadeOnDelete();
             $table->foreign('ingredient_id')->references('id')->on('products');
@@ -79,6 +79,9 @@ return new class extends Migration
             $table->unique(['recipe_id', 'ingredient_id']);
         });
 
+        DB::statement("ALTER TABLE product_categories ADD CONSTRAINT chk_categories_kind CHECK (kind IN ('finished', 'raw'))");
+        DB::statement("ALTER TABLE products ADD CONSTRAINT chk_products_type CHECK (type IN ('finished', 'raw'))");
+        DB::statement('ALTER TABLE product_prices ADD CONSTRAINT chk_prices_amount CHECK (amount >= 0)');
         DB::statement('ALTER TABLE units ADD CONSTRAINT chk_units_factor CHECK (factor_to_base > 0)');
         DB::statement('ALTER TABLE products ADD CONSTRAINT chk_products_threshold CHECK (alert_threshold >= 0)');
         DB::statement('ALTER TABLE product_prices ADD CONSTRAINT chk_prices_period CHECK (valid_to IS NULL OR valid_to > valid_from)');

@@ -42,8 +42,8 @@ final class CreateCategory
             $id = Id::generate();
             $now = now('UTC');
             DB::table('product_categories')->insert([
-                'id' => Id::toBytes($id), 'name' => $name, 'kind' => $kind, 'version' => 1,
-                'created_at' => $now, 'updated_at' => $now, 'created_by' => Id::toBytes($actorId),
+                'id' => $id, 'name' => $name, 'kind' => $kind, 'version' => 1,
+                'created_at' => $now, 'updated_at' => $now, 'created_by' => $actorId,
             ]);
 
             $this->audit->record($actorId, 'catalog.category.created', 'product_categories', $id, null, null, ['name' => $name, 'kind' => $kind]);

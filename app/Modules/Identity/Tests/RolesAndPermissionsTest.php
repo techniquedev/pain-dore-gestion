@@ -63,12 +63,12 @@ it('applique la matrice B.3 de la semaine 2', function () {
 
 it('renomme le rôle admin en director : les comptes existants le gardent', function () {
     $now = now('UTC');
-    $roleId = Id::toBytes(Id::generate());
+    $roleId = Id::generate();
     DB::table('roles')->insert(['id' => $roleId, 'code' => 'admin', 'label' => 'Administrateur', 'created_at' => $now, 'updated_at' => $now]);
     $site = Fixtures::site('COT01');
     $user = Id::generate();
-    DB::table('users')->insert(['id' => Id::toBytes($user), 'name' => 'Admin', 'email' => 'a@paindore.test', 'password' => 'x', 'created_at' => $now, 'updated_at' => $now]);
-    DB::table('user_site_roles')->insert(['id' => Id::toBytes(Id::generate()), 'user_id' => Id::toBytes($user), 'site_id' => Id::toBytes($site), 'role_id' => $roleId, 'created_at' => $now, 'updated_at' => $now]);
+    DB::table('users')->insert(['id' => $user, 'name' => 'Admin', 'email' => 'a@paindore.test', 'password' => 'x', 'created_at' => $now, 'updated_at' => $now]);
+    DB::table('user_site_roles')->insert(['id' => Id::generate(), 'user_id' => $user, 'site_id' => $site, 'role_id' => $roleId, 'created_at' => $now, 'updated_at' => $now]);
 
     $migration = require base_path('app/Modules/Identity/Database/migrations/2026_12_01_100000_accounts_roles_and_sites.php');
     (new ReflectionMethod($migration, 'renameRole'))->invoke($migration, 'admin', 'director', 'Directeur Général');

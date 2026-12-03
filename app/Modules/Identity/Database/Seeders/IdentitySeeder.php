@@ -20,7 +20,7 @@ final class IdentitySeeder extends Seeder
 
             foreach (Permissions::all() as $name => $label) {
                 $existing = DB::table('permissions')->where('name', $name)->value('id');
-                $permissionIds[$name] = $existing ?? Id::toBytes(Id::generate());
+                $permissionIds[$name] = $existing ?? Id::generate();
                 DB::table('permissions')->upsert(
                     [['id' => $permissionIds[$name], 'name' => $name, 'label' => $label, 'created_at' => $now, 'updated_at' => $now]],
                     ['name'], ['label', 'updated_at'],
@@ -28,7 +28,7 @@ final class IdentitySeeder extends Seeder
             }
 
             foreach (Permissions::defaultRoles() as $code => $role) {
-                $roleId = DB::table('roles')->where('code', $code)->value('id') ?? Id::toBytes(Id::generate());
+                $roleId = DB::table('roles')->where('code', $code)->value('id') ?? Id::generate();
                 DB::table('roles')->upsert(
                     [['id' => $roleId, 'code' => $code, 'label' => $role['label'], 'created_at' => $now, 'updated_at' => $now]],
                     ['code'], ['label', 'updated_at'],

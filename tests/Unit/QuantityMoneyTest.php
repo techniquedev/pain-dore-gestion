@@ -23,12 +23,12 @@ it('calcule un montant en francs CFA entiers', function () {
         ->and(Money::fcfa(1500)->format())->toBe('1 500 F CFA');
 });
 
-it('génère des UUIDv7 ordonnés et convertibles en binaire', function () {
+it('génère des UUIDv7 ordonnés', function () {
     $a = Id::generate();
     usleep(2000);
     $b = Id::generate();
 
-    expect(strcmp(Id::toBytes($a), Id::toBytes($b)))->toBeLessThan(0)
-        ->and(Id::fromBytes(Id::toBytes($a)))->toBe($a)
-        ->and(strlen(Id::toBytes($a)))->toBe(16);
+    expect(strcmp($a, $b))->toBeLessThan(0)
+        ->and(Id::isUuid($a))->toBeTrue()
+        ->and($a[14])->toBe('7');
 });

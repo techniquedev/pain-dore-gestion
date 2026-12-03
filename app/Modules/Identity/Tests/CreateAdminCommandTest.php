@@ -37,7 +37,7 @@ it('crée le site (Direction Générale), le directeur, son PIN et son rôle dir
         ->and(Hash::check('2026', $user->pin_hash))->toBeTrue()
         ->and(DB::table('user_site_roles as usr')->join('roles as r', 'r.id', '=', 'usr.role_id')->value('r.code'))->toBe('director')
         ->and(app(PermissionResolver::class)->has(
-            (string) Id::fromBytes($user->id), Permissions::USER_MANAGE, (string) Id::fromBytes($site->id),
+            (string) $user->id, Permissions::USER_MANAGE, (string) $site->id,
         ))->toBeTrue()
         ->and(DB::table('sync_outbox')->pluck('type')->sort()->values()->all())
         ->toBe(['identity.role.assigned', 'identity.site.created', 'identity.user.created']);
@@ -45,7 +45,7 @@ it('crée le site (Direction Générale), le directeur, son PIN et son rôle dir
 
 it('rattache l’administrateur à un site existant sans le recréer', function () {
     $now = now('UTC');
-    DB::table('sites')->insert(['id' => Id::toBytes(Id::generate()), 'code' => 'COT01', 'name' => 'Cotonou', 'created_at' => $now, 'updated_at' => $now]);
+    DB::table('sites')->insert(['id' => Id::generate(), 'code' => 'COT01', 'name' => 'Cotonou', 'created_at' => $now, 'updated_at' => $now]);
 
     $this->artisan('user:create-admin')
         ->expectsQuestion('Code du site (ex. COT01)', 'COT01')
@@ -65,7 +65,7 @@ it('rattache l’administrateur à un site existant sans le recréer', function 
 it('échoue sans rien écrire si l’e-mail est déjà pris', function () {
     $now = now('UTC');
     DB::table('users')->insert([
-        'id' => Id::toBytes(Id::generate()), 'name' => 'Existant', 'email' => 'admin@paindore.test',
+        'id' => Id::generate(), 'name' => 'Existant', 'email' => 'admin@paindore.test',
         'password' => Hash::make('secret-secret'), 'created_at' => $now, 'updated_at' => $now,
     ]);
 

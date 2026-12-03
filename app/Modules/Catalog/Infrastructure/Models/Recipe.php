@@ -15,8 +15,6 @@ class Recipe extends BaseModel
 
     protected $table = 'recipes';
 
-    protected array $uuidColumns = ['product_id', 'yield_unit_id', 'created_by'];
-
     /** @return BelongsTo<Product, $this> */
     public function product(): BelongsTo
     {

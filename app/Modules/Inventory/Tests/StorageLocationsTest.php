@@ -16,7 +16,7 @@ it('liste les emplacements par site, triés par code, avec le libellé du type',
     $now = now('UTC');
     $cold = Id::generate();
     DB::table('warehouses')->insert([
-        'id' => Id::toBytes($cold), 'site_id' => Id::toBytes($f['site']), 'code' => 'CF-01',
+        'id' => $cold, 'site_id' => $f['site'], 'code' => 'CF-01',
         'name' => 'Chambre froide', 'type' => 'cold_room', 'created_at' => $now, 'updated_at' => $now,
     ]);
 
@@ -34,7 +34,7 @@ it('refuse un type d’emplacement inconnu (contrainte CHECK)', function () {
     $now = now('UTC');
 
     DB::table('warehouses')->insert([
-        'id' => Id::toBytes(Id::generate()), 'site_id' => Id::toBytes($f['site']), 'code' => 'X',
+        'id' => Id::generate(), 'site_id' => $f['site'], 'code' => 'X',
         'name' => 'X', 'type' => 'garage', 'created_at' => $now, 'updated_at' => $now,
     ]);
 })->throws(Illuminate\Database\QueryException::class);

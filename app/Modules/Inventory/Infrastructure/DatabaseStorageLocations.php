@@ -6,7 +6,6 @@ namespace App\Modules\Inventory\Infrastructure;
 
 use App\Modules\Inventory\Domain\WarehouseType;
 use App\Modules\Shared\Application\Contracts\StorageLocations;
-use App\Modules\Shared\Domain\Id;
 use Illuminate\Support\Facades\DB;
 
 final class DatabaseStorageLocations implements StorageLocations
@@ -18,7 +17,7 @@ final class DatabaseStorageLocations implements StorageLocations
         }
 
         $rows = DB::table('warehouses')
-            ->whereIn('site_id', array_map(fn (string $id) => Id::toBytes($id), $siteIds))
+            ->whereIn('site_id', $siteIds)
             ->whereNull('deleted_at')
             ->orderBy('code')
             ->get(['id', 'site_id', 'code', 'name', 'type', 'is_active']);
@@ -26,8 +25,8 @@ final class DatabaseStorageLocations implements StorageLocations
         $result = [];
         foreach ($rows as $row) {
             $type = WarehouseType::tryFrom((string) $row->type);
-            $result[(string) Id::fromBytes($row->site_id)][] = [
-                'id' => (string) Id::fromBytes($row->id),
+            $result[(string) $row->site_id][] = [
+                'id' => (string) $row->id,
                 'code' => (string) $row->code,
                 'name' => (string) $row->name,
                 'type' => (string) $row->type,

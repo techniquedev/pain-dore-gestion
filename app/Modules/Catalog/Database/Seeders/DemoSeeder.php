@@ -116,7 +116,7 @@ final class DemoSeeder extends Seeder
             foreach (self::UNITS as $code => [$label, $base, $factor, $short, $plural]) {
                 $id = $this->existingId(DB::table('units')->where('code', $code));
                 if ($id === null) {
-                    DB::table('units')->insert(['id' => Id::toBytes(Id::generate()), 'code' => $code, 'label' => $label,
+                    DB::table('units')->insert(['id' => Id::generate(), 'code' => $code, 'label' => $label,
                         'base_code' => $base, 'factor_to_base' => $factor, 'short_label' => $short, 'short_plural' => $plural] + $common);
                 } else {
                     DB::table('units')->where('id', $id)->whereNull('short_label')->update(['short_label' => $short, 'short_plural' => $plural]);
@@ -125,7 +125,7 @@ final class DemoSeeder extends Seeder
 
             foreach (self::CATEGORIES as $name => $kind) {
                 if ($this->existingId($this->categoryQuery($name)) === null) {
-                    DB::table('product_categories')->insert(['id' => Id::toBytes(Id::generate()), 'name' => $name, 'kind' => $kind] + $common);
+                    DB::table('product_categories')->insert(['id' => Id::generate(), 'name' => $name, 'kind' => $kind] + $common);
                 }
             }
 
@@ -136,7 +136,7 @@ final class DemoSeeder extends Seeder
                     'alert_threshold' => $minimum,
                 ], $common);
                 if (! DB::table('product_costs')->where('product_id', $id)->whereNull('valid_to')->exists()) {
-                    DB::table('product_costs')->insert(['id' => Id::toBytes(Id::generate()), 'product_id' => $id, 'amount' => $cost, 'valid_from' => $now] + $common);
+                    DB::table('product_costs')->insert(['id' => Id::generate(), 'product_id' => $id, 'amount' => $cost, 'valid_from' => $now] + $common);
                 }
             }
 
@@ -153,7 +153,7 @@ final class DemoSeeder extends Seeder
                 foreach (['retail' => $retail, 'wholesale' => $wholesale] as $type => $amount) {
                     $exists = DB::table('product_prices')->where('product_id', $id)->where('price_type', $type)->whereNull('site_id')->exists();
                     if ($amount !== null && ! $exists) {
-                        DB::table('product_prices')->insert(['id' => Id::toBytes(Id::generate()), 'product_id' => $id, 'price_type' => $type,
+                        DB::table('product_prices')->insert(['id' => Id::generate(), 'product_id' => $id, 'price_type' => $type,
                             'site_id' => null, 'amount' => $amount, 'valid_from' => $now] + $common);
                     }
                 }
@@ -164,7 +164,7 @@ final class DemoSeeder extends Seeder
     /**
      * @param  array<string, mixed>  $values
      * @param  array<string, mixed>  $common
-     * @return string id binaire du produit
+     * @return string id du produit
      */
     private function product(string $sku, array $values, array $common): string
     {
@@ -172,7 +172,7 @@ final class DemoSeeder extends Seeder
         if ($existing !== null) {
             return $existing;
         }
-        $id = Id::toBytes(Id::generate());
+        $id = Id::generate();
         DB::table('products')->insert(['id' => $id, 'sku' => $sku, 'allow_negative_stock' => false] + $values + $common);
 
         return $id;
@@ -187,7 +187,7 @@ final class DemoSeeder extends Seeder
         if (DB::table('recipes')->where('code', $code)->exists()) {
             return;
         }
-        $id = Id::toBytes(Id::generate());
+        $id = Id::generate();
         DB::table('recipes')->insert([
             'id' => $id, 'code' => $code, 'revision' => 1, 'name' => $name, 'kind' => $kind, 'batch_label' => $batch,
             'dough_weight_grams' => $kind === 'eps' ? $yield : null, 'product_id' => null,
@@ -197,7 +197,7 @@ final class DemoSeeder extends Seeder
         $position = 0;
         foreach ($lines as $sku => [$quantity, $unit]) {
             DB::table('recipe_lines')->insert([
-                'id' => Id::toBytes(Id::generate()), 'recipe_id' => $id,
+                'id' => Id::generate(), 'recipe_id' => $id,
                 'ingredient_id' => $this->existingId(DB::table('products')->where('sku', $sku)) ?? throw new LogicException("Matière {$sku} absente."),
                 'quantity' => $quantity, 'unit_id' => $this->unitId($unit), 'position' => $position++,
             ] + $common);
@@ -221,7 +221,7 @@ final class DemoSeeder extends Seeder
         return DB::table('product_categories')->where('name', $name)->whereNull('deleted_at');
     }
 
-    /** Id binaire de la première ligne trouvée, ou null. */
+    /** Id de la première ligne trouvée, ou null. */
     private function existingId(Builder $query): ?string
     {
         $id = $query->value('id');

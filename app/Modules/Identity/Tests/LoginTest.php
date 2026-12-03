@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Modules\Shared\Domain\Id;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -18,12 +17,12 @@ function loginAs(string $email, string $password = 'secret-secret'): Illuminate\
 it('connecte un compte actif, enregistre la date et remet le compteur à zéro', function () {
     $f = Fixtures::bakery();
     $id = Fixtures::user('baker', $f['site'], 'koffi@paindore.test');
-    DB::table('users')->where('id', Id::toBytes($id))->update(['failed_login_count' => 3]);
+    DB::table('users')->where('id', $id)->update(['failed_login_count' => 3]);
 
     loginAs('Koffi@PainDore.test')->assertRedirect('/dashboard');
 
     $this->assertAuthenticated();
-    $row = DB::table('users')->where('id', Id::toBytes($id))->first();
+    $row = DB::table('users')->where('id', $id)->first();
     expect($row->failed_login_count)->toBe(0)->and($row->last_login_at)->not->toBeNull();
 });
 
@@ -55,7 +54,7 @@ it('déconnecte un compte désactivé pendant sa session', function () {
     loginAs('koffi@paindore.test')->assertRedirect('/dashboard');
     $this->get('/home')->assertOk();
 
-    DB::table('users')->where('id', Id::toBytes($id))->update(['is_active' => false]);
+    DB::table('users')->where('id', $id)->update(['is_active' => false]);
     $this->app['auth']->forgetGuards();     // requête suivante : l'utilisateur est relu depuis la session, comme en production
 
     $this->get('/home')->assertRedirect('/login');

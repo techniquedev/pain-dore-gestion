@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Identity\Infrastructure\Models;
 
-use App\Modules\Shared\Infrastructure\Eloquent\UsesBinaryUuid;
-use App\Modules\Shared\Infrastructure\Eloquent\UuidBuilder;
+use App\Modules\Shared\Infrastructure\Eloquent\UsesUuid;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -29,15 +28,9 @@ class User extends Authenticatable
     use HasApiTokens;
     use Notifiable;
     use SoftDeletes;
-    use UsesBinaryUuid;
+    use UsesUuid;
 
     protected $table = 'users';
-
-    /** @var list<string> */
-    protected array $uuidColumns = ['created_by'];
-
-    /** Convertit les UUID texte en binaire dans les where (voir UsesBinaryUuid). */
-    protected static string $builder = UuidBuilder::class;
 
     protected $dateFormat = 'Y-m-d H:i:s.u';
 

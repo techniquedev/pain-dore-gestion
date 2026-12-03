@@ -69,7 +69,7 @@ final class Quantity implements JsonSerializable
         return $this->milli > 0;
     }
 
-    /** Représentation pour MariaDB DECIMAL(14,3) : "12.500". */
+    /** Représentation pour PostgreSQL numeric(14,3) : "12.500". */
     public function toDecimal(): string
     {
         $abs = abs($this->milli);

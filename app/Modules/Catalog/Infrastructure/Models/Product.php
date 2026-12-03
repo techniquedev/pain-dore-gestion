@@ -23,8 +23,6 @@ class Product extends BaseModel
 
     protected $table = 'products';
 
-    protected array $uuidColumns = ['category_id', 'stock_unit_id', 'created_by'];
-
     /** @return array<string, string> */
     protected function casts(): array
     {

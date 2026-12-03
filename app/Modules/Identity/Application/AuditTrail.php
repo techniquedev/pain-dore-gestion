@@ -27,12 +27,12 @@ final class AuditTrail
         ?array $after = null,
     ): void {
         DB::table('audit_logs')->insert([
-            'id' => Id::toBytes(Id::generate()),
-            'site_id' => Id::toBytes($siteId),
-            'user_id' => Id::toBytes($actorId),
+            'id' => Id::generate(),
+            'site_id' => $siteId,
+            'user_id' => $actorId,
             'action' => $action,
             'entity' => $entity,
-            'entity_id' => Id::toBytes($entityId),
+            'entity_id' => $entityId,
             'before' => $before === null ? null : json_encode($before, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
             'after' => $after === null ? null : json_encode($after, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
             'created_at' => now('UTC'),

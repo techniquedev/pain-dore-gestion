@@ -10,7 +10,6 @@ use App\Modules\Inventory\Application\Actions\RecordStockMovement;
 use App\Modules\Inventory\Application\Data\MovementLine;
 use App\Modules\Inventory\Domain\MovementType;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
-use App\Modules\Shared\Domain\Id;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -70,16 +69,16 @@ final class StockDemoSeeder extends Seeder
                 continue;
             }
             foreach ($warehouses as $code => $quantities) {
-                $warehouse = DB::table('warehouses')->where('site_id', Id::toBytes($site['id']))->where('code', $code)->value('id');
+                $warehouse = DB::table('warehouses')->where('site_id', $site['id'])->where('code', $code)->value('id');
                 if ($warehouse === null) {
                     continue;
                 }
                 $lines = [];
                 foreach ($quantities as $sku => $quantity) {
-                    if (! isset($skus[$sku]) || DB::table('stock_movements')->where('warehouse_id', $warehouse)->where('product_id', Id::toBytes($skus[$sku]))->exists()) {
+                    if (! isset($skus[$sku]) || DB::table('stock_movements')->where('warehouse_id', $warehouse)->where('product_id', $skus[$sku])->exists()) {
                         continue;
                     }
-                    $lines[] = new MovementLine((string) Id::fromBytes((string) $warehouse), $skus[$sku], MovementType::In, $quantity, 'Stock initial (démonstration)');
+                    $lines[] = new MovementLine((string) $warehouse, $skus[$sku], MovementType::In, $quantity, 'Stock initial (démonstration)');
                 }
                 if ($lines !== []) {
                     $this->movements->handle($author, $lines);

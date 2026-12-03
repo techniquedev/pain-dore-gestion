@@ -15,7 +15,6 @@ use App\Modules\Catalog\Domain\PriceType;
 use App\Modules\Catalog\Http\Requests\ChangePriceRequest;
 use App\Modules\Catalog\Http\Requests\UpdateProductRequest;
 use App\Modules\Identity\Domain\Permissions;
-use App\Modules\Shared\Domain\Id;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -44,7 +43,7 @@ final class ProductController extends Controller
     public function show(string $product, CatalogQueries $catalog): Response
     {
         abort_unless(Gate::any([Permissions::PRICE_UPDATE, Permissions::RECIPE_VIEW]), 403);
-        $detail = $catalog->product(Id::fromBytes($product)) ?? abort(404);
+        $detail = $catalog->product($product) ?? abort(404);
 
         return Inertia::render('admin/products/show', [
             'product' => $detail,
@@ -57,7 +56,7 @@ final class ProductController extends Controller
 
     public function update(UpdateProductRequest $request, string $product, UpdateProduct $action): RedirectResponse
     {
-        $action->handle($this->currentUser($request)->id, Id::fromBytes($product), ProductUpdateData::fromArray($request->validated()));
+        $action->handle($this->currentUser($request)->id, $product, ProductUpdateData::fromArray($request->validated()));
 
         return back()->with('success', 'Produit enregistré.');
     }
@@ -66,14 +65,14 @@ final class ProductController extends Controller
     {
         $data = $request->validated();
         $type = PriceType::from((string) $data['price_type']);
-        $action->handle($this->currentUser($request)->id, Id::fromBytes($product), $type, isset($data['amount']) ? (int) $data['amount'] : null);
+        $action->handle($this->currentUser($request)->id, $product, $type, isset($data['amount']) ? (int) $data['amount'] : null);
 
         return back()->with('success', "{$type->label()} enregistré.");
     }
 
     public function referenceCost(ChangePriceRequest $request, string $product, ChangeReferenceCost $action): RedirectResponse
     {
-        $action->handle($this->currentUser($request)->id, Id::fromBytes($product), (int) $request->validated()['amount']);
+        $action->handle($this->currentUser($request)->id, $product, (int) $request->validated()['amount']);
 
         return back()->with('success', 'Coût de référence enregistré.');
     }

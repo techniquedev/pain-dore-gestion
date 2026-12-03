@@ -18,7 +18,7 @@ uses(RefreshDatabase::class);
 function itAdministrator(string $siteId): string
 {
     $now = now('UTC');
-    $roleId = Id::toBytes(Id::generate());
+    $roleId = Id::generate();
     DB::table('roles')->insert(['id' => $roleId, 'code' => 'it_admin', 'label' => 'Informatique', 'created_at' => $now, 'updated_at' => $now]);
     foreach ([Permissions::USER_MANAGE, Permissions::ROLE_ASSIGN, Permissions::SITE_MANAGE, Permissions::ALL_SITES] as $permission) {
         DB::table('role_permission')->insert(['role_id' => $roleId, 'permission_id' => DB::table('permissions')->where('name', $permission)->value('id')]);
@@ -34,7 +34,7 @@ it('interdit de désactiver le dernier Directeur Général actif', function () {
 
     expect(fn () => app(DeactivateUser::class)->handle($it, $f['admin']))
         ->toThrow(BusinessRuleViolation::class, 'il doit rester au moins un Directeur Général actif');
-    expect((bool) DB::table('users')->where('id', Id::toBytes($f['admin']))->value('is_active'))->toBeTrue()
+    expect((bool) DB::table('users')->where('id', $f['admin'])->value('is_active'))->toBeTrue()
         ->and(DB::table('audit_logs')->count())->toBe(0);
 });
 
@@ -45,7 +45,7 @@ it('autorise la désactivation d’un directeur s’il en reste un autre', funct
 
     app(DeactivateUser::class)->handle($f['admin'], $second);
 
-    expect((bool) DB::table('users')->where('id', Id::toBytes($second))->value('is_active'))->toBeFalse();
+    expect((bool) DB::table('users')->where('id', $second)->value('is_active'))->toBeFalse();
 });
 
 it('interdit au dernier directeur de se retirer son propre rôle', function () {

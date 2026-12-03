@@ -13,6 +13,4 @@ use App\Modules\Shared\Infrastructure\Eloquent\BaseModel;
 class Permission extends BaseModel
 {
     protected $table = 'permissions';
-
-    protected array $uuidColumns = ['created_by'];
 }

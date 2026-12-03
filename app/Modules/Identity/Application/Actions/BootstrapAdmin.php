@@ -54,11 +54,11 @@ final class BootstrapAdmin
                 }
                 $siteId = Id::generate();
                 DB::table('sites')->insert([
-                    'id' => Id::toBytes($siteId), 'code' => $siteCode, 'name' => $name, 'type' => SiteType::Headquarters->value,
+                    'id' => $siteId, 'code' => $siteCode, 'name' => $name, 'type' => SiteType::Headquarters->value,
                     'version' => 1, 'created_at' => $now, 'updated_at' => $now,
                 ]);
             } else {
-                $siteId = (string) Id::fromBytes($site->id);
+                $siteId = (string) $site->id;
             }
 
             $role = DB::table('roles')->where('code', Permissions::BOOTSTRAP_ROLE)->whereNull('deleted_at')->first();
@@ -70,8 +70,8 @@ final class BootstrapAdmin
 
             $assignmentId = Id::generate();
             DB::table('user_site_roles')->insert([
-                'id' => Id::toBytes($assignmentId), 'user_id' => Id::toBytes($created->id),
-                'site_id' => Id::toBytes($siteId), 'role_id' => $role->id,
+                'id' => $assignmentId, 'user_id' => $created->id,
+                'site_id' => $siteId, 'role_id' => $role->id,
                 'version' => 1, 'created_at' => $now, 'updated_at' => $now,
             ]);
 
@@ -95,12 +95,12 @@ final class BootstrapAdmin
     private function audit(string $action, string $entity, string $entityId, string $siteId, string $userId, array $after): void
     {
         DB::table('audit_logs')->insert([
-            'id' => Id::toBytes(Id::generate()),
-            'site_id' => Id::toBytes($siteId),
-            'user_id' => Id::toBytes($userId),   // amorçage : l'auteur est le compte créé
+            'id' => Id::generate(),
+            'site_id' => $siteId,
+            'user_id' => $userId,   // amorçage : l'auteur est le compte créé
             'action' => $action,
             'entity' => $entity,
-            'entity_id' => Id::toBytes($entityId),
+            'entity_id' => $entityId,
             'before' => null,
             'after' => json_encode($after, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
             'created_at' => now('UTC'),

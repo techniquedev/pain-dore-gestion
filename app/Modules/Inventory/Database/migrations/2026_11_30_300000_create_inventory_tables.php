@@ -26,11 +26,11 @@ return new class extends Migration
             $table->uuidPrimary();
             $table->uuidRef('warehouse_id');
             $table->uuidRef('product_id');
-            $table->enum('type', ['in', 'out', 'adjustment', 'transfer_out', 'transfer_in', 'count']);
+            $table->string('type', 20);
             $table->decimal('quantity', 14, 3);                  // signé : + entrée, - sortie
             $table->decimal('balance_after', 14, 3);
             $table->string('reference_type', 50)->nullable();    // purchase, production, sale, transfer, count
-            $table->binary('reference_id', 16, fixed: true)->nullable();
+            $table->uuid('reference_id')->nullable();
             $table->string('reason')->nullable();
             $table->dateTime('occurred_at', 6);
             $table->commonColumns(siteScoped: true);
@@ -58,10 +58,10 @@ return new class extends Migration
         Schema::create('stock_counts', function (Blueprint $table) {
             $table->uuidPrimary();
             $table->uuidRef('warehouse_id');
-            $table->enum('status', ['open', 'validated', 'cancelled'])->default('open');
+            $table->string('status', 20)->default('open');
             $table->dateTime('started_at', 6);
             $table->dateTime('validated_at', 6)->nullable();
-            $table->binary('validated_by', 16, fixed: true)->nullable();
+            $table->uuid('validated_by')->nullable();
             $table->commonColumns(siteScoped: true);
             $table->foreign('warehouse_id')->references('id')->on('warehouses');
         });
@@ -85,19 +85,22 @@ return new class extends Migration
             $table->string('number', 30)->unique();
             $table->uuidRef('from_warehouse_id');
             $table->uuidRef('to_site_id');
-            $table->binary('to_warehouse_id', 16, fixed: true)->nullable();
-            $table->enum('status', ['sent', 'received', 'cancelled'])->default('sent');
+            $table->uuid('to_warehouse_id')->nullable();
+            $table->string('status', 20)->default('sent');
             $table->dateTime('sent_at', 6);
             $table->dateTime('received_at', 6)->nullable();
-            $table->binary('received_by', 16, fixed: true)->nullable();
+            $table->uuid('received_by')->nullable();
             $table->commonColumns(siteScoped: true);              // site_id = site expéditeur (autorité)
             $table->foreign('from_warehouse_id')->references('id')->on('warehouses');
             $table->foreign('to_site_id')->references('id')->on('sites');
             $table->index(['to_site_id', 'status']);
         });
 
-        DB::statement('ALTER TABLE stock_levels ADD CONSTRAINT chk_levels_non_negative CHECK (quantity >= 0 OR allow_negative = 1)');
+        DB::statement('ALTER TABLE stock_levels ADD CONSTRAINT chk_levels_non_negative CHECK (quantity >= 0 OR allow_negative)');
         DB::statement("ALTER TABLE stock_movements ADD CONSTRAINT chk_movements_non_zero CHECK (quantity <> 0 OR type = 'count')");
+        DB::statement("ALTER TABLE stock_movements ADD CONSTRAINT chk_movements_type CHECK (type IN ('in', 'out', 'adjustment', 'transfer_out', 'transfer_in', 'count'))");
+        DB::statement("ALTER TABLE stock_counts ADD CONSTRAINT chk_counts_status CHECK (status IN ('open', 'validated', 'cancelled'))");
+        DB::statement("ALTER TABLE stock_transfers ADD CONSTRAINT chk_transfers_status CHECK (status IN ('sent', 'received', 'cancelled'))");
         DB::statement('ALTER TABLE stock_count_lines ADD CONSTRAINT chk_count_lines_counted CHECK (counted_quantity IS NULL OR counted_quantity >= 0)');
     }
 

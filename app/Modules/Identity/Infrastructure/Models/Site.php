@@ -19,8 +19,6 @@ class Site extends BaseModel
 
     protected $table = 'sites';
 
-    protected array $uuidColumns = ['created_by'];
-
     protected $hidden = ['token_hash'];
 
     /** @return array<string, string> */

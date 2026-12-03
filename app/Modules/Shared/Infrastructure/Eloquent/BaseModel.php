@@ -14,13 +14,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 abstract class BaseModel extends Model
 {
-    use UsesBinaryUuid;
-
-    /** @var list<string> colonnes BINARY(16) autres que la clé primaire */
-    protected array $uuidColumns = ['site_id', 'created_by'];
-
-    /** Convertit les UUID texte en binaire dans les where (voir UsesBinaryUuid). */
-    protected static string $builder = UuidBuilder::class;
+    use UsesUuid;
 
     protected $guarded = [];
 

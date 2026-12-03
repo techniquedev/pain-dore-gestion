@@ -19,8 +19,6 @@ class UserSiteRole extends BaseModel
 {
     protected $table = 'user_site_roles';
 
-    protected array $uuidColumns = ['user_id', 'role_id', 'site_id', 'created_by'];
-
     /** @return BelongsTo<Role, $this> */
     public function role(): BelongsTo
     {

@@ -94,12 +94,12 @@ final class CreateUser
             $after = ['name' => $name, 'email' => $email, 'phone' => $phone, 'is_active' => true];
 
             DB::table('audit_logs')->insert([
-                'id' => Id::toBytes(Id::generate()),
+                'id' => Id::generate(),
                 'site_id' => null,
-                'user_id' => Id::toBytes($actorId),
+                'user_id' => $actorId,
                 'action' => 'identity.user.created',
                 'entity' => 'users',
-                'entity_id' => Id::toBytes($user->id),
+                'entity_id' => $user->id,
                 'before' => null,
                 'after' => json_encode($after + ['has_pin' => $pinHash !== null], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),   // jamais de secret
                 'created_at' => now('UTC'),

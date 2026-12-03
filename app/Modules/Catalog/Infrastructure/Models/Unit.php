@@ -17,6 +17,4 @@ class Unit extends BaseModel
     use SoftDeletes;
 
     protected $table = 'units';
-
-    protected array $uuidColumns = ['created_by'];
 }

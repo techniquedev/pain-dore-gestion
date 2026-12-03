@@ -25,28 +25,28 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('units', function (Blueprint $table) {
-            $table->string('short_label', 30)->nullable()->after('label');     // « sac »
-            $table->string('short_plural', 30)->nullable()->after('short_label'); // « sacs »
+            $table->string('short_label', 30)->nullable();     // « sac »
+            $table->string('short_plural', 30)->nullable(); // « sacs »
         });
 
         Schema::table('products', function (Blueprint $table) {
-            $table->string('format', 30)->nullable()->after('name');               // 150 g, pot 125 ml
-            $table->decimal('unit_weight_grams', 10, 3)->nullable()->after('format'); // grammage
-            $table->binary('purchase_unit_id', 16, fixed: true)->nullable()->after('stock_unit_id');
-            $table->string('recipe_code', 20)->nullable()->after('purchase_unit_id');
+            $table->string('format', 30)->nullable();               // 150 g, pot 125 ml
+            $table->decimal('unit_weight_grams', 10, 3)->nullable(); // grammage
+            $table->uuid('purchase_unit_id')->nullable();
+            $table->string('recipe_code', 20)->nullable();
             $table->foreign('purchase_unit_id')->references('id')->on('units');
             $table->index('recipe_code');
         });
 
         Schema::table('product_prices', function (Blueprint $table) {
-            $table->string('price_type', 20)->default('retail')->after('product_id');
+            $table->string('price_type', 20)->default('retail');
             $table->index(['product_id', 'price_type', 'valid_to']);
         });
 
         Schema::create('product_costs', function (Blueprint $table) {
             $table->uuidPrimary();
             $table->uuidRef('product_id');
-            $table->unsignedBigInteger('amount');                   // FCFA par unité d'achat
+            $table->bigInteger('amount');                   // FCFA par unité d'achat
             $table->dateTime('valid_from', 6);
             $table->dateTime('valid_to', 6)->nullable();
             $table->commonColumns(siteScoped: false);
@@ -55,17 +55,20 @@ return new class extends Migration
         });
 
         Schema::table('recipes', function (Blueprint $table) {
-            $table->string('code', 20)->nullable()->after('id');
-            $table->unsignedInteger('revision')->default(1)->after('code');
-            $table->string('name')->nullable()->after('revision');
-            $table->string('kind', 20)->default('standard')->after('name');      // standard | eps
-            $table->string('batch_label', 100)->nullable()->after('kind');      // « 1 sac de farine (50 kg) »
-            $table->decimal('dough_weight_grams', 14, 3)->nullable()->after('batch_label');
+            $table->string('code', 20)->nullable();
+            $table->integer('revision')->default(1);
+            $table->string('name')->nullable();
+            $table->string('kind', 20)->default('standard');      // standard | eps
+            $table->string('batch_label', 100)->nullable();      // « 1 sac de farine (50 kg) »
+            $table->decimal('dough_weight_grams', 14, 3)->nullable();
             $table->unique(['code', 'revision']);
         });
-        DB::statement('ALTER TABLE recipes MODIFY product_id BINARY(16) NULL');
+        Schema::table('recipes', function (Blueprint $table) {
+            $table->uuid('product_id')->nullable()->change();
+        });
 
         DB::statement("ALTER TABLE product_prices ADD CONSTRAINT chk_prices_type CHECK (price_type IN ('retail', 'wholesale'))");
+        DB::statement('ALTER TABLE product_costs ADD CONSTRAINT chk_costs_amount CHECK (amount >= 0)');
         DB::statement('ALTER TABLE product_costs ADD CONSTRAINT chk_costs_period CHECK (valid_to IS NULL OR valid_to > valid_from)');
         DB::statement("ALTER TABLE recipes ADD CONSTRAINT chk_recipes_kind CHECK (kind IN ('standard', 'eps'))");
         DB::statement("ALTER TABLE recipes ADD CONSTRAINT chk_recipes_eps CHECK (kind <> 'eps' OR dough_weight_grams > 0)");
@@ -80,8 +83,8 @@ return new class extends Migration
         DB::statement('ALTER TABLE product_prices DROP CONSTRAINT chk_prices_type');
 
         DB::table('recipes')->whereNull('product_id')->delete();
-        DB::statement('ALTER TABLE recipes MODIFY product_id BINARY(16) NOT NULL');
         Schema::table('recipes', function (Blueprint $table) {
+            $table->uuid('product_id')->nullable(false)->change();
             $table->dropUnique(['code', 'revision']);
             $table->dropColumn(['code', 'revision', 'name', 'kind', 'batch_label', 'dough_weight_grams']);
         });

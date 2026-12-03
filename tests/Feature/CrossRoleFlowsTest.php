@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use App\Models\User;
-use App\Modules\Shared\Domain\Id;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -18,17 +17,17 @@ use Tests\Support\Fixtures;
 function crossDemo(): array
 {
     test()->seed(DemoSeeder::class);
-    $user = fn (string $email) => (string) Id::fromBytes(DB::table('users')->where('email', $email)->value('id'));
-    $site = fn (string $code) => (string) Id::fromBytes(DB::table('sites')->where('code', $code)->value('id'));
+    $user = fn (string $email) => (string) DB::table('users')->where('email', $email)->value('id');
+    $site = fn (string $code) => (string) DB::table('sites')->where('code', $code)->value('id');
 
     return [
         'director' => $user('directeur@paindore.demo'), 'manager' => $user('gerant@paindore.demo'),
         'purchasing' => $user('achats@paindore.demo'), 'storekeeper' => $user('magasinier.site@paindore.demo'),
         'cashier' => $user('caissiere@paindore.demo'), 'site2' => $site('SITE2'),
-        'mag_s2' => (string) Id::fromBytes(DB::table('warehouses')->where('site_id', Id::toBytes($site('SITE2')))->where('code', 'MAG-S2')->value('id')),
-        'flour' => (string) Id::fromBytes(DB::table('products')->where('sku', 'MP-01')->value('id')),
-        'eggs' => (string) Id::fromBytes(DB::table('products')->where('sku', 'MP-06')->value('id')),
-        'baguette' => (string) Id::fromBytes(DB::table('products')->where('sku', 'PF-01')->value('id')),
+        'mag_s2' => (string) DB::table('warehouses')->where('site_id', $site('SITE2'))->where('code', 'MAG-S2')->value('id'),
+        'flour' => (string) DB::table('products')->where('sku', 'MP-01')->value('id'),
+        'eggs' => (string) DB::table('products')->where('sku', 'MP-06')->value('id'),
+        'baguette' => (string) DB::table('products')->where('sku', 'PF-01')->value('id'),
     ];
 }
 

@@ -14,8 +14,6 @@ class StockMovement extends BaseModel
 
     protected $table = 'stock_movements';
 
-    protected array $uuidColumns = ['site_id', 'warehouse_id', 'product_id', 'reference_id', 'created_by'];
-
     /** @return array<string, string> */
     protected function casts(): array
     {

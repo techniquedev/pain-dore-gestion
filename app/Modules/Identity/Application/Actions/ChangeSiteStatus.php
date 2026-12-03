@@ -12,7 +12,6 @@ use App\Modules\Identity\Infrastructure\Auth\PermissionResolver;
 use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
-use App\Modules\Shared\Domain\Id;
 use App\Modules\Shared\Infrastructure\Site\CurrentSite;
 use Illuminate\Support\Facades\DB;
 
@@ -50,7 +49,7 @@ final class ChangeSiteStatus
         $this->authorizer->ensure($actorId, Permissions::SITE_MANAGE);
 
         Transaction::run(function () use ($actorId, $siteId, $active) {
-            $site = DB::table('sites')->where('id', Id::toBytes($siteId))->whereNull('deleted_at')
+            $site = DB::table('sites')->where('id', $siteId)->whereNull('deleted_at')
                 ->lockForUpdate()->first(['is_active', 'version']);
             if ($site === null) {
                 throw new BusinessRuleViolation('Site inconnu.');
@@ -59,13 +58,13 @@ final class ChangeSiteStatus
                 throw new BusinessRuleViolation($active ? 'Ce site est déjà actif.' : 'Ce site est déjà désactivé.');
             }
             // Sinon l'auteur perdrait ses propres droits (ceux de son rôle sur ce site).
-            if (! $active && DB::table('user_site_roles')->where('site_id', Id::toBytes($siteId))
-                ->where('user_id', Id::toBytes($actorId))->exists()) {
+            if (! $active && DB::table('user_site_roles')->where('site_id', $siteId)
+                ->where('user_id', $actorId)->exists()) {
                 throw new BusinessRuleViolation('Vous ne pouvez pas désactiver un site où vous avez vous-même un rôle.');
             }
 
             $version = (int) $site->version + 1;
-            DB::table('sites')->where('id', Id::toBytes($siteId))
+            DB::table('sites')->where('id', $siteId)
                 ->update(['is_active' => $active, 'version' => $version, 'updated_at' => now('UTC')]);
             if (! $active) {
                 $this->directors->ensureOneRemains();

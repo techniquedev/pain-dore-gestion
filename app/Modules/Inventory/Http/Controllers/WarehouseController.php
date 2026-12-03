@@ -10,7 +10,6 @@ use App\Modules\Inventory\Application\Actions\ChangeWarehouseStatus;
 use App\Modules\Inventory\Application\Actions\SaveWarehouse;
 use App\Modules\Inventory\Application\Data\WarehouseData;
 use App\Modules\Inventory\Http\Requests\SaveWarehouseRequest;
-use App\Modules\Shared\Domain\Id;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -26,7 +25,7 @@ final class WarehouseController extends Controller
 
     public function update(SaveWarehouseRequest $request, string $warehouse, SaveWarehouse $action): RedirectResponse
     {
-        $action->update($this->currentUser($request)->id, Id::fromBytes($warehouse), WarehouseData::fromArray($request->validated()));
+        $action->update($this->currentUser($request)->id, $warehouse, WarehouseData::fromArray($request->validated()));
 
         return back()->with('success', 'Emplacement modifié.');
     }
@@ -34,7 +33,7 @@ final class WarehouseController extends Controller
     public function deactivate(Request $request, string $warehouse, ChangeWarehouseStatus $action): RedirectResponse
     {
         $this->authorize(Permissions::SITE_MANAGE);
-        $action->handle($this->currentUser($request)->id, Id::fromBytes($warehouse), false);
+        $action->handle($this->currentUser($request)->id, $warehouse, false);
 
         return back()->with('success', 'Emplacement désactivé.');
     }
@@ -42,7 +41,7 @@ final class WarehouseController extends Controller
     public function reactivate(Request $request, string $warehouse, ChangeWarehouseStatus $action): RedirectResponse
     {
         $this->authorize(Permissions::SITE_MANAGE);
-        $action->handle($this->currentUser($request)->id, Id::fromBytes($warehouse), true);
+        $action->handle($this->currentUser($request)->id, $warehouse, true);
 
         return back()->with('success', 'Emplacement réactivé.');
     }

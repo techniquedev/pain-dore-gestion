@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use App\Modules\Identity\Domain\Permissions;
-use App\Modules\Shared\Domain\Id;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -59,15 +58,15 @@ it('crée un compte par rôle, mot de passe Demo@2026 et PIN hachés', function 
         ->and(Hash::check('Demo@2026', $director->password))->toBeTrue()
         ->and(Hash::check('2026', $director->pin_hash))->toBeTrue()
         ->and(app(App\Modules\Identity\Infrastructure\Auth\PermissionResolver::class)
-            ->has((string) Id::fromBytes($director->id), Permissions::SITE_MANAGE))->toBeTrue();
+            ->has((string) $director->id, Permissions::SITE_MANAGE))->toBeTrue();
 });
 
 it('part d’une base vide sans aucune trace de l’ancien site COT01, et le directeur de démo se connecte', function () {
     $this->seed(DemoSeeder::class);
 
-    $columns = DB::select("SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA = DATABASE() AND DATA_TYPE IN ('char', 'varchar', 'text', 'mediumtext', 'longtext', 'json')");
-    $traces = collect($columns)->filter(fn (object $col) => DB::table($col->t)->where($col->c, 'like', '%COT01%')->exists())
+    $columns = DB::select("SELECT table_name AS t, column_name AS c FROM information_schema.columns
+        WHERE table_schema = current_schema() AND data_type IN ('character', 'character varying', 'text', 'json', 'jsonb')");
+    $traces = collect($columns)->filter(fn (object $col) => DB::table($col->t)->whereRaw("\"{$col->c}\"::text LIKE ?", ['%COT01%'])->exists())
         ->map(fn (object $col) => "{$col->t}.{$col->c}")->values()->all();
 
     expect($traces)->toBe([])

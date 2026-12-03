@@ -26,15 +26,15 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('users', function (Blueprint $table) {
-            $table->string('pin_hash')->nullable()->after('password');   // Argon2id, jamais le PIN en clair
-            $table->dateTime('last_login_at', 6)->nullable()->after('failed_login_count');
-            $table->dateTime('locked_at', 6)->nullable()->after('last_login_at');
+            $table->string('pin_hash')->nullable();   // Argon2id, jamais le PIN en clair
+            $table->dateTime('last_login_at', 6)->nullable();
+            $table->dateTime('locked_at', 6)->nullable();
             $table->dropColumn('locked_until');
         });
 
         Schema::table('sites', function (Blueprint $table) {
-            $table->string('type', 20)->default('shop')->after('name');
-            $table->boolean('is_active')->default(true)->after('type');
+            $table->string('type', 20)->default('shop');
+            $table->boolean('is_active')->default(true);
         });
         DB::statement("ALTER TABLE sites ADD CONSTRAINT chk_sites_type CHECK (type IN ('headquarters', 'production', 'shop'))");
 

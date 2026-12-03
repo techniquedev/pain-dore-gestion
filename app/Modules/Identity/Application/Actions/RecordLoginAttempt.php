@@ -7,7 +7,6 @@ namespace App\Modules\Identity\Application\Actions;
 use App\Modules\Identity\Application\AuditTrail;
 use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Application\Transaction;
-use App\Modules\Shared\Domain\Id;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -33,7 +32,7 @@ final class RecordLoginAttempt
     public function failed(string $userId): bool
     {
         return Transaction::run(function () use ($userId) {
-            $user = DB::table('users')->where('id', Id::toBytes($userId))->lockForUpdate()
+            $user = DB::table('users')->where('id', $userId)->lockForUpdate()
                 ->first(['failed_login_count', 'locked_at', 'version']);
             if ($user === null || $user->locked_at !== null) {
                 return false;
@@ -46,7 +45,7 @@ final class RecordLoginAttempt
             if ($lock) {
                 $changes += ['locked_at' => $now, 'version' => (int) $user->version + 1, 'updated_at' => $now];
             }
-            DB::table('users')->where('id', Id::toBytes($userId))->update($changes);
+            DB::table('users')->where('id', $userId)->update($changes);
 
             if ($lock) {
                 $this->audit->record(null, 'identity.user.locked', 'users', $userId, null, null, ['failed_login_count' => $count]);
@@ -62,7 +61,7 @@ final class RecordLoginAttempt
     public function succeeded(string $userId): void
     {
         Transaction::run(function () use ($userId) {
-            DB::table('users')->where('id', Id::toBytes($userId))->update([
+            DB::table('users')->where('id', $userId)->update([
                 'failed_login_count' => 0, 'last_login_at' => now('UTC'),
             ]);
         });

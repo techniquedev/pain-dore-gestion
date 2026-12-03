@@ -26,7 +26,7 @@ final class Fixtures
             'site' => Id::generate(), 'warehouse' => Id::generate(), 'unit' => Id::generate(),
             'product' => Id::generate(), 'admin' => Id::generate(), 'cashier' => Id::generate(),
         ];
-        $b = fn (string $k) => Id::toBytes($ids[$k]);
+        $b = fn (string $k) => $ids[$k];
 
         DB::table('sites')->insert(['id' => $b('site'), 'code' => 'COT01', 'name' => 'Le Pain Doré Cotonou', 'created_at' => $now, 'updated_at' => $now]);
         DB::table('warehouses')->insert(['id' => $b('warehouse'), 'site_id' => $b('site'), 'code' => 'MAG', 'name' => 'Magasin', 'created_at' => $now, 'updated_at' => $now]);
@@ -43,7 +43,7 @@ final class Fixtures
                 'password' => bcrypt('secret'), 'created_at' => $now, 'updated_at' => $now,
             ]);
             DB::table('user_site_roles')->insert([
-                'id' => Id::toBytes(Id::generate()), 'user_id' => $b($key), 'site_id' => $b('site'),
+                'id' => Id::generate(), 'user_id' => $b($key), 'site_id' => $b('site'),
                 'role_id' => DB::table('roles')->where('code', $roleCode)->value('id'),
                 'created_at' => $now, 'updated_at' => $now,
             ]);
@@ -67,7 +67,7 @@ final class Fixtures
         $id = Id::generate();
         $now = now('UTC');
         DB::table('sites')->insert([
-            'id' => Id::toBytes($id), 'code' => $code, 'name' => "Site {$code}", 'type' => $type,
+            'id' => $id, 'code' => $code, 'name' => "Site {$code}", 'type' => $type,
             'is_active' => $active, 'created_at' => $now, 'updated_at' => $now,
         ]);
 
@@ -80,12 +80,12 @@ final class Fixtures
         $id = Id::generate();
         $now = now('UTC');
         DB::table('users')->insert([
-            'id' => Id::toBytes($id), 'name' => ucfirst($roleCode).' '.substr($id, -4),
+            'id' => $id, 'name' => ucfirst($roleCode).' '.substr($id, -4),
             'email' => $email ?? "{$roleCode}.".substr($id, -6).'@paindore.test',
             'password' => Hash::make('secret-secret'), 'is_active' => $active, 'created_at' => $now, 'updated_at' => $now,
         ]);
         DB::table('user_site_roles')->insert([
-            'id' => Id::toBytes(Id::generate()), 'user_id' => Id::toBytes($id), 'site_id' => Id::toBytes($siteId),
+            'id' => Id::generate(), 'user_id' => $id, 'site_id' => $siteId,
             'role_id' => DB::table('roles')->where('code', $roleCode)->value('id'),
             'created_at' => $now, 'updated_at' => $now,
         ]);
@@ -95,8 +95,8 @@ final class Fixtures
 
     public static function level(string $warehouseId, string $productId): ?string
     {
-        $q = DB::table('stock_levels')->where('warehouse_id', Id::toBytes($warehouseId))
-            ->where('product_id', Id::toBytes($productId))->value('quantity');
+        $q = DB::table('stock_levels')->where('warehouse_id', $warehouseId)
+            ->where('product_id', $productId)->value('quantity');
 
         return $q === null ? null : (string) $q;
     }

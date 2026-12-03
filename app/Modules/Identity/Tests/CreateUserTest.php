@@ -6,7 +6,6 @@ use App\Modules\Identity\Application\Actions\CreateUser;
 use App\Modules\Identity\Application\Data\UserData;
 use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
-use App\Modules\Shared\Domain\Id;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -25,17 +24,17 @@ it('crée un utilisateur : mot de passe haché, audit et outbox dans la même tr
 
     $user = app(CreateUser::class)->handle($f['admin'], newUser(email: '  Awa@PainDore.test '));
 
-    $row = DB::table('users')->where('id', Id::toBytes($user->id))->first();
+    $row = DB::table('users')->where('id', $user->id)->first();
     expect($row->email)->toBe('awa@paindore.test')
         ->and($row->name)->toBe('Awa Dossou')
         ->and($row->password)->not->toBe('motdepasse')
         ->and(Hash::check('motdepasse', $row->password))->toBeTrue()
         ->and(Hash::info($row->password)['algoName'])->toBe('argon2id')
-        ->and(Id::fromBytes($row->created_by))->toBe($f['admin']);
+        ->and($row->created_by)->toBe($f['admin']);
 
     $audit = DB::table('audit_logs')->where('action', 'identity.user.created')->first();
     expect($audit)->not->toBeNull()
-        ->and(Id::fromBytes($audit->entity_id))->toBe($user->id)
+        ->and($audit->entity_id)->toBe($user->id)
         ->and($audit->after)->not->toContain('password');
 
     $event = DB::table('sync_outbox')->where('type', 'identity.user.created')->first();
@@ -81,7 +80,7 @@ it('hache le code PIN et ne le stocke ni ne le journalise jamais en clair', func
 
     $user = app(CreateUser::class)->handle($f['admin'], new UserData('Awa', 'awa@paindore.test', 'motdepasse', pin: '482913'));
 
-    $row = DB::table('users')->where('id', Id::toBytes($user->id))->first();
+    $row = DB::table('users')->where('id', $user->id)->first();
     $audit = DB::table('audit_logs')->where('action', 'identity.user.created')->value('after');
     $event = DB::table('sync_outbox')->where('type', 'identity.user.created')->value('payload');
     expect($row->pin_hash)->not->toBe('482913')

@@ -7,7 +7,6 @@ namespace App\Modules\Catalog\Infrastructure;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
 use App\Modules\Shared\Application\Contracts\ProductStockInfo;
 use App\Modules\Shared\Domain\Decimal;
-use App\Modules\Shared\Domain\Id;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -15,7 +14,7 @@ final class DatabaseProductLookup implements ProductLookup
 {
     public function stockInfo(string $productId): ?ProductStockInfo
     {
-        return $this->stockInfos([$productId])[Id::fromBytes($productId)] ?? null;
+        return $this->stockInfos([$productId])[$productId] ?? null;
     }
 
     public function stockInfos(array $productIds): array
@@ -24,7 +23,7 @@ final class DatabaseProductLookup implements ProductLookup
             return [];
         }
 
-        return $this->load($this->query()->whereIn('p.id', array_map(fn (string $id) => Id::toBytes($id), $productIds)));
+        return $this->load($this->query()->whereIn('p.id', $productIds));
     }
 
     public function rawMaterials(): array
@@ -54,7 +53,7 @@ final class DatabaseProductLookup implements ProductLookup
 
         $result = [];
         foreach ($rows as $row) {
-            $id = (string) Id::fromBytes($row->id);
+            $id = (string) $row->id;
             $result[$id] = new ProductStockInfo(
                 id: $id,
                 name: (string) $row->name,

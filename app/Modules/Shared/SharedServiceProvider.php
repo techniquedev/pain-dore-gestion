@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Modules\Shared;
 
 use App\Modules\Shared\Domain\BusinessRuleViolation;
+use App\Modules\Shared\Infrastructure\PostgresConcurrencyErrorDetector;
 use App\Modules\Shared\Infrastructure\Site\CurrentSite;
+use Illuminate\Contracts\Database\ConcurrencyErrorDetector;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\ServiceProvider;
@@ -18,6 +20,9 @@ final class SharedServiceProvider extends ServiceProvider
             (string) config('pain_dore.role', 'site'),
             config('pain_dore.site_id') ?: null,
         ));
+
+        // Transaction::run rejoue sur 40001 et 40P01 (SQLSTATE, indépendant de la langue du serveur).
+        $this->app->singleton(ConcurrencyErrorDetector::class, PostgresConcurrencyErrorDetector::class);
     }
 
     public function boot(): void
@@ -34,35 +39,35 @@ final class SharedServiceProvider extends ServiceProvider
 
     /**
      * Conventions communes à toutes les tables (document d'architecture) :
-     *   $table->uuidPrimary();                       id BINARY(16)
-     *   $table->uuidRef('product_id');               BINARY(16) NOT NULL
+     *   $table->uuidPrimary();                       id uuid (type natif PostgreSQL)
+     *   $table->uuidRef('product_id');               uuid NOT NULL
      *   $table->commonColumns(siteScoped: true);     site_id, version, created_at, updated_at, created_by
      */
     private function registerBlueprintMacros(): void
     {
         Blueprint::macro('uuidPrimary', function (string $column = 'id') {
             /** @var Blueprint $this */
-            $this->binary($column, 16, fixed: true)->primary();
+            $this->uuid($column)->primary();
         });
 
         Blueprint::macro('uuidRef', function (string $column) {
             /** @var Blueprint $this */
-            return $this->binary($column, 16, fixed: true);
+            return $this->uuid($column);
         });
 
         Blueprint::macro('commonColumns', function (bool $siteScoped = true, bool $softDeletes = false, bool $nullableSite = false) {
             /** @var Blueprint $this */
             if ($siteScoped) {
-                $site = $this->binary('site_id', 16, fixed: true);
+                $site = $this->uuid('site_id');
                 if ($nullableSite) {
                     $site->nullable();
                 }
                 $this->index('site_id');
             }
-            $this->unsignedInteger('version')->default(1);
+            $this->integer('version')->default(1);
             $this->dateTime('created_at', 6)->nullable();
             $this->dateTime('updated_at', 6)->nullable();
-            $this->binary('created_by', 16, fixed: true)->nullable();
+            $this->uuid('created_by')->nullable();
             if ($softDeletes) {
                 $this->dateTime('deleted_at', 6)->nullable();
             }

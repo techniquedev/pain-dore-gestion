@@ -55,7 +55,7 @@ final class DemoSeeder extends Seeder
 
         foreach (self::SITES as $code => [$name, $type]) {
             DB::table('sites')->insertOrIgnore([
-                'id' => Id::toBytes(Id::generate()), 'code' => $code, 'name' => $name, 'type' => $type->value,
+                'id' => Id::generate(), 'code' => $code, 'name' => $name, 'type' => $type->value,
                 'is_active' => true, 'version' => 1, 'created_at' => $now, 'updated_at' => $now,
             ]);
         }
@@ -68,7 +68,7 @@ final class DemoSeeder extends Seeder
             }
             $user = $this->createUser->handle(null, new UserData($name, $email, self::PASSWORD, pin: self::PIN));
             DB::table('user_site_roles')->insert([
-                'id' => Id::toBytes(Id::generate()), 'user_id' => Id::toBytes($user->id),
+                'id' => Id::generate(), 'user_id' => $user->id,
                 'site_id' => $siteIds[$site], 'role_id' => $roleIds[$role],
                 'version' => 1, 'created_at' => $now, 'updated_at' => $now,
             ]);

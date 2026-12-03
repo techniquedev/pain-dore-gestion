@@ -41,17 +41,17 @@ final class AssignRole
             if ($role === null) {
                 throw new BusinessRuleViolation("Rôle inconnu : {$roleCode}");
             }
-            $site = DB::table('sites')->where('id', Id::toBytes($siteId))->whereNull('deleted_at')->first(['is_active']);
+            $site = DB::table('sites')->where('id', $siteId)->whereNull('deleted_at')->first(['is_active']);
             if ($site === null || ! $site->is_active) {
                 throw new BusinessRuleViolation('Site inconnu ou désactivé : choisir un site actif.');
             }
-            if (! DB::table('users')->where('id', Id::toBytes($userId))->whereNull('deleted_at')->exists()) {
+            if (! DB::table('users')->where('id', $userId)->whereNull('deleted_at')->exists()) {
                 throw new BusinessRuleViolation('Utilisateur inconnu.');
             }
 
             $existing = DB::table('user_site_roles')
-                ->where('user_id', Id::toBytes($userId))
-                ->where('site_id', Id::toBytes($siteId))
+                ->where('user_id', $userId)
+                ->where('site_id', $siteId)
                 ->lockForUpdate()
                 ->first();
 
@@ -60,12 +60,12 @@ final class AssignRole
                 $id = Id::generate();
                 $version = 1;
                 DB::table('user_site_roles')->insert([
-                    'id' => Id::toBytes($id), 'user_id' => Id::toBytes($userId), 'site_id' => Id::toBytes($siteId),
+                    'id' => $id, 'user_id' => $userId, 'site_id' => $siteId,
                     'role_id' => $role->id, 'version' => 1, 'created_at' => $now, 'updated_at' => $now,
-                    'created_by' => Id::toBytes($actorId),
+                    'created_by' => $actorId,
                 ]);
             } else {
-                $id = (string) Id::fromBytes($existing->id);
+                $id = (string) $existing->id;
                 $version = $existing->version + 1;
                 DB::table('user_site_roles')->where('id', $existing->id)
                     ->update(['role_id' => $role->id, 'version' => $version, 'updated_at' => $now]);
@@ -74,9 +74,9 @@ final class AssignRole
             $this->directors->ensureOneRemains();
 
             DB::table('audit_logs')->insert([
-                'id' => Id::toBytes(Id::generate()), 'site_id' => Id::toBytes($siteId), 'user_id' => Id::toBytes($actorId),
-                'action' => 'identity.role.assigned', 'entity' => 'user_site_roles', 'entity_id' => Id::toBytes($id),
-                'before' => $existing ? json_encode(['role_id' => Id::fromBytes($existing->role_id)]) : null,
+                'id' => Id::generate(), 'site_id' => $siteId, 'user_id' => $actorId,
+                'action' => 'identity.role.assigned', 'entity' => 'user_site_roles', 'entity_id' => $id,
+                'before' => $existing ? json_encode(['role_id' => $existing->role_id]) : null,
                 'after' => json_encode(['role' => $roleCode]), 'created_at' => $now,
             ]);
 

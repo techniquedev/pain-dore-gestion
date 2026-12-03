@@ -19,7 +19,7 @@ final class Sites
     {
         $id = DB::table('sites')->whereNull('deleted_at')->orderBy('created_at')->orderBy('id')->value('id');
 
-        return $id === null ? null : Id::fromBytes((string) $id);
+        return $id === null ? null : (string) $id;
     }
 
     /** @return array{id: string, name: string, type: string, is_active: bool, deleted: bool}|null */
@@ -31,7 +31,7 @@ final class Sites
         }
 
         return [
-            'id' => (string) Id::fromBytes($site->id), 'name' => (string) $site->name, 'type' => (string) $site->type,
+            'id' => (string) $site->id, 'name' => (string) $site->name, 'type' => (string) $site->type,
             'is_active' => (bool) $site->is_active, 'deleted' => $site->deleted_at !== null,
         ];
     }
@@ -39,13 +39,13 @@ final class Sites
     /** @return array{id: string, code: string, name: string, type: string, is_active: bool}|null site non supprimé */
     public function find(string $siteId): ?array
     {
-        $site = DB::table('sites')->where('id', Id::toBytes($siteId))->whereNull('deleted_at')->first(['code', 'name', 'type', 'is_active']);
+        $site = DB::table('sites')->where('id', $siteId)->whereNull('deleted_at')->first(['code', 'name', 'type', 'is_active']);
         if ($site === null) {
             return null;
         }
 
         return [
-            'id' => (string) Id::fromBytes($siteId), 'code' => (string) $site->code, 'name' => (string) $site->name,
+            'id' => (string) $siteId, 'code' => (string) $site->code, 'name' => (string) $site->name,
             'type' => (string) $site->type, 'is_active' => (bool) $site->is_active,
         ];
     }
@@ -60,12 +60,12 @@ final class Sites
     {
         $query = DB::table('sites')->whereNull('deleted_at')->orderByDesc('is_active')->orderBy('code');
         if ($onlyIds !== null) {
-            $query->whereIn('id', array_map(fn (string $id) => Id::toBytes($id), $onlyIds));
+            $query->whereIn('id', $onlyIds);
         }
 
         return array_values($query->get(['id', 'code', 'name', 'type', 'address', 'is_active'])
             ->map(fn (object $s) => [
-                'id' => (string) Id::fromBytes($s->id),
+                'id' => (string) $s->id,
                 'code' => (string) $s->code,
                 'name' => (string) $s->name,
                 'type' => (string) $s->type,
@@ -83,7 +83,7 @@ final class Sites
      */
     public function idsAssignedTo(string $userId): array
     {
-        return array_values(DB::table('user_site_roles')->where('user_id', Id::toBytes($userId))
-            ->pluck('site_id')->map(fn ($id) => (string) Id::fromBytes((string) $id))->all());
+        return array_values(DB::table('user_site_roles')->where('user_id', $userId)
+            ->pluck('site_id')->map(fn ($id) => (string) $id)->all());
     }
 }

@@ -40,12 +40,12 @@ final class ChangeUserStatus
             throw new BusinessRuleViolation('La désactivation des comptes se fait uniquement en ligne, sur le central.');
         }
         $this->authorizer->ensure($actorId, Permissions::USER_MANAGE);
-        if (! $active && Id::fromBytes($actorId) === Id::fromBytes($userId)) {
+        if (! $active && Id::same($actorId, $userId)) {
             throw new BusinessRuleViolation('Vous ne pouvez pas désactiver votre propre compte.');
         }
 
         Transaction::run(function () use ($actorId, $userId, $active) {
-            $user = DB::table('users')->where('id', Id::toBytes($userId))->whereNull('deleted_at')
+            $user = DB::table('users')->where('id', $userId)->whereNull('deleted_at')
                 ->lockForUpdate()->first(['is_active', 'version']);
             if ($user === null) {
                 throw new BusinessRuleViolation('Utilisateur inconnu.');
@@ -59,7 +59,7 @@ final class ChangeUserStatus
             if (! $active) {
                 $changes['remember_token'] = null;     // invalide les cookies « se souvenir de moi »
             }
-            DB::table('users')->where('id', Id::toBytes($userId))->update($changes);
+            DB::table('users')->where('id', $userId)->update($changes);
             if (! $active) {
                 $this->directors->ensureOneRemains();
             }

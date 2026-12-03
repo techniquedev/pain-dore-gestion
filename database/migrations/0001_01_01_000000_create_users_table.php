@@ -7,9 +7,9 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Remplace la migration users par défaut de Laravel : id UUIDv7 BINARY(16).
- * Les tables du framework (sessions) gardent user_id en CHAR(36) car Laravel
- * y écrit l'identifiant d'authentification sous forme de chaîne.
+ * Remplace la migration users par défaut de Laravel : id UUIDv7 en uuid natif.
+ * sessions.user_id est aussi en uuid : Laravel y écrit l'identifiant en texte,
+ * que PostgreSQL convertit.
  */
 return new class extends Migration
 {
@@ -23,7 +23,7 @@ return new class extends Migration
             $table->dateTime('email_verified_at', 6)->nullable();
             $table->string('password');                 // hash Argon2id, synchronisé vers les sites
             $table->boolean('is_active')->default(true);
-            $table->unsignedTinyInteger('failed_login_count')->default(0);
+            $table->smallInteger('failed_login_count')->default(0);
             $table->dateTime('locked_until', 6)->nullable();
             $table->rememberToken();
             $table->commonColumns(siteScoped: false, softDeletes: true);
@@ -37,7 +37,7 @@ return new class extends Migration
 
         Schema::create('sessions', function (Blueprint $table) {
             $table->string('id')->primary();
-            $table->char('user_id', 36)->nullable()->index();
+            $table->uuid('user_id')->nullable()->index();
             $table->string('ip_address', 45)->nullable();
             $table->text('user_agent')->nullable();
             $table->longText('payload');

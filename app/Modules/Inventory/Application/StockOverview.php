@@ -9,7 +9,6 @@ use App\Modules\Inventory\Domain\WarehouseType;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
 use App\Modules\Shared\Application\Contracts\ProductStockInfo;
 use App\Modules\Shared\Domain\Decimal;
-use App\Modules\Shared\Domain\Id;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -48,7 +47,7 @@ final class StockOverview
         $materials = $this->products->rawMaterials();
 
         $warehouses = $sites === [] ? collect() : DB::table('warehouses')
-            ->whereIn('site_id', array_map(fn (array $s) => Id::toBytes($s['id']), $sites))
+            ->whereIn('site_id', array_map(fn (array $s) => $s['id'], $sites))
             ->whereIn('type', [WarehouseType::CentralStore->value, WarehouseType::RawMaterials->value])
             ->where('is_active', true)->whereNull('deleted_at')->orderBy('code')
             ->get(['id', 'site_id', 'code', 'name', 'type']);
@@ -56,7 +55,7 @@ final class StockOverview
         $levels = [];
         if ($warehouses->isNotEmpty()) {
             foreach (DB::table('stock_levels')->whereIn('warehouse_id', $warehouses->pluck('id')->all())->get(['warehouse_id', 'product_id', 'quantity']) as $l) {
-                $levels[(string) Id::fromBytes($l->warehouse_id)][(string) Id::fromBytes($l->product_id)] = (string) $l->quantity;
+                $levels[(string) $l->warehouse_id][(string) $l->product_id] = (string) $l->quantity;
             }
         }
         $overrides = $this->overrides(array_keys($siteById));
@@ -67,7 +66,7 @@ final class StockOverview
         // Magasin central
         $central = [];
         foreach ($warehouses->where('type', WarehouseType::CentralStore->value) as $w) {
-            $wid = (string) Id::fromBytes($w->id);
+            $wid = (string) $w->id;
             $rows = [];
             foreach ($materials as $m) {
                 $stock = $levels[$wid][$m->id] ?? null;
@@ -81,16 +80,16 @@ final class StockOverview
             }
             $central[] = [
                 'id' => $wid, 'code' => (string) $w->code, 'name' => (string) $w->name,
-                'site_code' => $siteById[(string) Id::fromBytes($w->site_id)]['code'] ?? '', 'rows' => $rows,
+                'site_code' => $siteById[(string) $w->site_id]['code'] ?? '', 'rows' => $rows,
             ];
         }
 
         // Magasins de site : somme des emplacements raw_materials de chaque site.
         $siteStocks = [];
         foreach ($warehouses->where('type', WarehouseType::RawMaterials->value) as $w) {
-            $sid = (string) Id::fromBytes($w->site_id);
+            $sid = (string) $w->site_id;
             $siteStocks[$sid] ??= [];
-            foreach ($levels[(string) Id::fromBytes($w->id)] ?? [] as $productId => $qty) {
+            foreach ($levels[(string) $w->id] ?? [] as $productId => $qty) {
                 $siteStocks[$sid][$productId] = Decimal::add($siteStocks[$sid][$productId] ?? '0', $qty);
             }
         }
@@ -179,9 +178,9 @@ final class StockOverview
             return [];
         }
         $result = [];
-        foreach (DB::table('stock_minimums')->whereIn('site_id', array_map(fn (string $id) => Id::toBytes($id), $siteIds))
+        foreach (DB::table('stock_minimums')->whereIn('site_id', $siteIds)
             ->whereNotNull('quantity')->get(['site_id', 'product_id', 'quantity']) as $row) {
-            $result[(string) Id::fromBytes($row->site_id)][(string) Id::fromBytes($row->product_id)] = (string) $row->quantity;
+            $result[(string) $row->site_id][(string) $row->product_id] = (string) $row->quantity;
         }
 
         return $result;

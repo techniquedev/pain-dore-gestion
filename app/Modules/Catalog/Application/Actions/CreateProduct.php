@@ -70,11 +70,11 @@ final class CreateProduct
             ];
 
             DB::table('audit_logs')->insert([
-                'id' => Id::toBytes(Id::generate()),
+                'id' => Id::generate(),
                 'site_id' => null,
-                'user_id' => Id::toBytes($actorId),
+                'user_id' => $actorId,
                 'action' => 'catalog.product.created', 'entity' => 'products',
-                'entity_id' => Id::toBytes($product->id),
+                'entity_id' => $product->id,
                 'before' => null, 'after' => json_encode($payload), 'created_at' => now('UTC'),
             ]);
 

@@ -37,13 +37,13 @@ final class ChangeProductPrice
         }
 
         Transaction::run(function () use ($actorId, $productId, $type, $amount) {
-            $product = DB::table('products')->where('id', Id::toBytes($productId))->whereNull('deleted_at')
+            $product = DB::table('products')->where('id', $productId)->whereNull('deleted_at')
                 ->lockForUpdate()->first(['type']);
             if ($product === null || $product->type !== 'finished') {
                 throw new BusinessRuleViolation('Les prix de vente ne concernent que les produits finis.');
             }
 
-            $current = DB::table('product_prices')->where('product_id', Id::toBytes($productId))
+            $current = DB::table('product_prices')->where('product_id', $productId)
                 ->where('price_type', $type->value)->whereNull('site_id')->whereNull('valid_to')
                 ->lockForUpdate()->first(['id', 'amount', 'valid_from']);
             $before = $current === null ? null : (int) $current->amount;
@@ -63,9 +63,9 @@ final class ChangeProductPrice
             $priceId = Id::generate();
             if ($amount !== null) {
                 DB::table('product_prices')->insert([
-                    'id' => Id::toBytes($priceId), 'product_id' => Id::toBytes($productId), 'price_type' => $type->value,
+                    'id' => $priceId, 'product_id' => $productId, 'price_type' => $type->value,
                     'site_id' => null, 'amount' => $amount, 'valid_from' => $at, 'version' => 1,
-                    'created_at' => $at, 'updated_at' => $at, 'created_by' => Id::toBytes($actorId),
+                    'created_at' => $at, 'updated_at' => $at, 'created_by' => $actorId,
                 ]);
             }
 

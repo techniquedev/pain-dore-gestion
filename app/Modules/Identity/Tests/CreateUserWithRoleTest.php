@@ -8,7 +8,6 @@ use App\Modules\Identity\Application\Data\UserData;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Identity\Infrastructure\Auth\PermissionResolver;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
-use App\Modules\Shared\Domain\Id;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -78,5 +77,5 @@ it('AssignRole remplace le rôle d’un compte sur un site', function () {
     app(AssignRole::class)->handle($f['admin'], $f['cashier'], $f['site'], 'site_storekeeper');
 
     expect(app(PermissionResolver::class)->has($f['cashier'], Permissions::MOVEMENT_IN, $f['site']))->toBeTrue()
-        ->and(DB::table('user_site_roles')->where('user_id', Id::toBytes($f['cashier']))->count())->toBe(1);
+        ->and(DB::table('user_site_roles')->where('user_id', $f['cashier'])->count())->toBe(1);
 });

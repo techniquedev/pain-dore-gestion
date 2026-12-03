@@ -21,7 +21,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('warehouses', function (Blueprint $table) {
-            $table->string('type', 30)->default('central_store')->after('name');
+            $table->string('type', 30)->default('central_store');
         });
         DB::table('warehouses')->where('code', 'VIT')->update(['type' => 'sales_stock']);
 

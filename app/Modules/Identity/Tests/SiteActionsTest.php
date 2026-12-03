@@ -6,7 +6,6 @@ use App\Modules\Identity\Application\Actions\ChangeSiteStatus;
 use App\Modules\Identity\Application\Actions\SaveSite;
 use App\Modules\Identity\Application\Data\SiteData;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
-use App\Modules\Shared\Domain\Id;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +15,7 @@ uses(RefreshDatabase::class);
 
 function siteRow(string $id): object
 {
-    return DB::table('sites')->where('id', Id::toBytes($id))->first();
+    return DB::table('sites')->where('id', $id)->first();
 }
 
 it('crée un site typé puis le modifie, avec audit et outbox', function () {

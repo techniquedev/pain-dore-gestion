@@ -11,7 +11,6 @@ use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
-use App\Modules\Shared\Domain\Id;
 use App\Modules\Shared\Domain\Quantity;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -56,7 +55,7 @@ final class UpdateProduct
         }
 
         Transaction::run(function () use ($actorId, $productId, $data, $name, $minimum, $weight) {
-            $product = DB::table('products')->where('id', Id::toBytes($productId))->whereNull('deleted_at')
+            $product = DB::table('products')->where('id', $productId)->whereNull('deleted_at')
                 ->lockForUpdate()->first();
             if ($product === null) {
                 throw new BusinessRuleViolation('Produit inconnu.');
@@ -80,14 +79,14 @@ final class UpdateProduct
             }
 
             $version = $data->expectedVersion + 1;
-            $updated = DB::table('products')->where('id', Id::toBytes($productId))->where('version', $data->expectedVersion)
+            $updated = DB::table('products')->where('id', $productId)->where('version', $data->expectedVersion)
                 ->update($values + ['version' => $version, 'updated_at' => now('UTC')]);
             if ($updated !== 1) {
                 throw new BusinessRuleViolation(self::CONFLICT);
             }
 
-            $after = self::printable($values);
-            $before = self::printable(array_intersect_key((array) $product, $values));
+            $after = $values;
+            $before = array_intersect_key((array) $product, $values);
             $this->audit->record($actorId, 'catalog.product.updated', 'products', $productId, null, $before, $after);
             $this->outbox->record('catalog.product.updated', 'products', $productId, $version, $after, null);
         });
@@ -98,7 +97,7 @@ final class UpdateProduct
         if ($categoryId === null) {
             return null;
         }
-        $category = DB::table('product_categories')->where('id', Id::toBytes($categoryId))->whereNull('deleted_at')->first(['id', 'kind']);
+        $category = DB::table('product_categories')->where('id', $categoryId)->whereNull('deleted_at')->first(['id', 'kind']);
         if ($category === null) {
             throw new BusinessRuleViolation('Catégorie inconnue.');
         }
@@ -123,13 +122,13 @@ final class UpdateProduct
     }
 
     /** L'unité d'achat doit se convertir dans l'unité de stock (même unité de base). */
-    private function purchaseUnit(?string $unitId, string $stockUnitBin): ?string
+    private function purchaseUnit(?string $unitId, string $stockUnitId): ?string
     {
         if ($unitId === null) {
             return null;
         }
-        $unit = DB::table('units')->where('id', Id::toBytes($unitId))->whereNull('deleted_at')->first(['id', 'base_code']);
-        $stock = DB::table('units')->where('id', $stockUnitBin)->first(['base_code']);
+        $unit = DB::table('units')->where('id', $unitId)->whereNull('deleted_at')->first(['id', 'base_code']);
+        $stock = DB::table('units')->where('id', $stockUnitId)->first(['base_code']);
         if ($unit === null || $stock === null) {
             throw new BusinessRuleViolation('Unité d’achat inconnue.');
         }
@@ -138,22 +137,5 @@ final class UpdateProduct
         }
 
         return $unit->id;
-    }
-
-    /**
-     * Valeurs lisibles pour l'audit et l'outbox (ids binaires en texte).
-     *
-     * @param  array<string, mixed>  $values
-     * @return array<string, mixed>
-     */
-    private static function printable(array $values): array
-    {
-        foreach (['category_id', 'purchase_unit_id'] as $key) {
-            if (isset($values[$key]) && is_string($values[$key])) {
-                $values[$key] = Id::fromBytes($values[$key]);
-            }
-        }
-
-        return $values;
     }
 }

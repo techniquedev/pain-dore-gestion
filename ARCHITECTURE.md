@@ -1,6 +1,8 @@
 # Le Pain Doré : socle technique v1
 
 > Document de référence complet : docs/architecture-technique-v1.pdf ; ce fichier en est le résumé technique tenu à jour.
+>
+> **Un seul moteur : PostgreSQL**, en local, en CI et en ligne. Cette décision (03/12/2026, voir docs/decisions.md) remplace le principe 5 du PDF, qui citait MariaDB.
 
 Ce dossier contient le code du socle, conforme au document « Architecture technique v1 ».
 Il ne contient pas Laravel lui-même : `setup.sh` crée le projet Laravel 12 (kit officiel React :
@@ -8,12 +10,12 @@ Inertia + React + TypeScript + Tailwind), installe les paquets, puis applique ce
 
 ## Installation (10 minutes)
 
-Prérequis : PHP 8.4+ (extensions `bcmath`, `pdo_mysql`, `intl`), Composer 2, Node 22, Git, MariaDB 10.6+. Sous Windows, utiliser Git Bash.
+Prérequis : PHP 8.4+ (extensions `bcmath`, `pdo_pgsql`, `intl`), Composer 2, Node 22, Git, PostgreSQL 16+. Sous Windows, utiliser Git Bash.
 
 ```bash
 bash setup.sh ../pain-dore-app
 cd ../pain-dore-app
-# créer les bases pain_dore et pain_dore_test, renseigner DB_* dans .env
+# créer les bases pain_dore et pain_dore_test (PostgreSQL), renseigner DB_* dans .env (DB_CONNECTION=pgsql)
 php artisan migrate
 php artisan db:seed --class="App\Modules\Identity\Database\Seeders\IdentitySeeder"
 vendor/bin/pest
@@ -24,13 +26,13 @@ vendor/bin/phpstan analyse && vendor/bin/pint --test
 
 | Partie | Contenu |
 |---|---|
-| **Shared** | `Id` (UUIDv7, BINARY(16)), `Money` (F CFA entiers), `Quantity` (millièmes, jamais de float), `Decimal` (calculs exacts avec l'extension PHP `bcmath`, déclarée `ext-bcmath` dans `composer.json`), `Transaction` (3 tentatives en cas d'interblocage), cast `BinaryUuid`, `UuidBuilder` (conversion automatique texte ↔ binaire dans les requêtes Eloquent), `SiteScope` (filtre `site_id` implicite), macros de migration `uuidPrimary()`, `uuidRef()` et `commonColumns()`, contrats `Outbox` et `ProductLookup` |
+| **Shared** | `Id` (UUIDv7, type natif `uuid` de PostgreSQL, manipulé en texte sans conversion), `Money` (F CFA entiers), `Quantity` (millièmes, jamais de float), `Decimal` (calculs exacts avec l'extension PHP `bcmath`, déclarée `ext-bcmath` dans `composer.json`), `Transaction` (3 tentatives en cas d'interblocage ou d'échec de sérialisation, SQLSTATE 40P01 / 40001), trait `UsesUuid` (clé UUIDv7 générée par l'application), `SiteScope` (filtre `site_id` implicite), macros de migration `uuidPrimary()`, `uuidRef()` et `commonColumns()`, contrats `Outbox` et `ProductLookup` |
 | **Identity** | Tables `sites`, `users`, `roles`, `permissions`, `role_permission`, `user_site_roles`, `audit_logs` ; catalogue des permissions et matrice des 5 rôles (`Permissions.php`, à valider le 03/12) ; `Gate::before` (chaque permission est une *ability* : `$this->authorize('inventory.movement.in')`) ; `Authorizer` pour revérifier dans les Actions ; Action `AssignRole` (central uniquement) ; seeder idempotent |
 | **Catalog** | Tables `units`, `product_categories`, `products`, `product_prices`, `recipes`, `recipe_lines` avec contraintes CHECK ; Action `CreateProduct` (produit + prix + audit + outbox dans une transaction) ; `DatabaseProductLookup` |
 | **Inventory** | Tables `warehouses`, `stock_movements` (journal en ajout seul), `stock_levels` (CHECK : jamais négatif sauf autorisation), `stock_counts`, `stock_count_lines`, `stock_transfers` ; Action `RecordStockMovement` (verrou `FOR UPDATE` ordonné, invariants, alerte de seuil) ; commande `inventory:verify` planifiée chaque nuit à 02:30 sur les sites |
 | **Sync** | Tables `sync_outbox`, `sync_inbox`, `sync_changes` (journal `server_seq` du central), `sync_cursors`, `sync_conflicts` ; `DatabaseOutbox` (refuse d'écrire hors transaction) |
 | **Tests** | Tests d'architecture (dépendances entre modules, `DB::` cantonné, domaine sans Laravel) ; `RecordStockMovement` : cas nominal, refus de droit, invariant, atomicité, seuil ; **concurrence** : 25 sorties simultanées dans 25 processus pour un stock de 20 (20 réussissent, 5 sont refusées, niveau final 0) |
-| **Qualité** | PHPStan niveau 8 (Larastan), Pint (strict_types), GitHub Actions avec un service MariaDB (style, analyse, migrations aller-retour, tests, build front) |
+| **Qualité** | PHPStan niveau 8 (Larastan), Pint (strict_types), GitHub Actions avec un service PostgreSQL 16 (style, analyse, migrations aller-retour, tests, build front) |
 
 ## Comment écrire une nouvelle fonctionnalité
 
@@ -48,7 +50,8 @@ vendor/bin/phpstan analyse && vendor/bin/pint --test
 ## Choix pris en écrivant le socle (écarts avec le document ou précisions)
 
 - **`ProductLookup` dans Shared** : Inventory a besoin des infos produit (seuil, négatif autorisé). Le document interdit de lire les tables d'un autre module et ne fait dépendre Inventory que d'Identity et de Shared. Le contrat vit donc dans Shared et Catalog l'implémente. Même principe pour `Outbox`, implémenté par Sync.
-- **Tables du framework** (`sessions.user_id`, `personal_access_tokens.tokenable_id`) en CHAR(36) et non BINARY(16), car Laravel et Sanctum y écrivent l'identifiant en texte. Les tables métier restent en BINARY(16).
+- **Identifiants en `uuid` natif partout**, tables du framework comprises (`sessions.user_id`, `personal_access_tokens.tokenable_id`) : Laravel et Sanctum y écrivent l'identifiant en texte, que PostgreSQL convertit. Les colonnes à liste fermée (type, statut) sont des `varchar` avec une contrainte CHECK nommée `chk_…`, et non des `enum`.
+- **Verrous `FOR UPDATE`** : PostgreSQL les refuse avec un agrégat (`max`, `count`) : on verrouille les lignes puis on calcule en PHP.
 - **Lignes `stock_levels` créées à zéro avant la transaction** : dans la transaction, on ne verrouille ainsi que des lignes existantes. Cela évite les interblocages sur verrou d'intervalle quand plusieurs caisses vendent un produit neuf au même moment.
 - **Table `sync_changes` ajoutée** : c'est le journal `server_seq` du central, décrit dans la section synchro du document mais absent de la liste des tables.
 - **Pas de table de lignes de transfert** : les lignes d'un transfert sont les mouvements `transfer_out` du site A (`reference_id` = transfert), recopiés en `transfer_in` à la réception chez B.
@@ -84,5 +87,5 @@ Ce qui est en place :
 
 - Intervalle minimal du cron (`schedule:run` chaque minute).
 - Accès SSH.
-- Version de MariaDB (10.6+).
+- PostgreSQL 16 disponible chez l'hébergeur.
 - PHP 8.4 disponible dans N0C, avec l'extension `bcmath`.
