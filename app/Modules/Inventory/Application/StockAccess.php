@@ -7,6 +7,7 @@ namespace App\Modules\Inventory\Application;
 use App\Modules\Identity\Application\Authorizer;
 use App\Modules\Identity\Application\Sites;
 use App\Modules\Identity\Domain\Permissions;
+use App\Modules\Identity\Domain\SiteType;
 use App\Modules\Inventory\Domain\MovementType;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
 use App\Modules\Shared\Domain\Id;
@@ -45,17 +46,49 @@ final class StockAccess
     public function filterSites(string $userId): array
     {
         $sites = array_values(array_filter($this->sites->all($this->visibleSiteIds($userId)), fn (array $s) => $s['is_active']));
-        if ($sites === []) {
-            return [];
-        }
-        $withStores = DB::table('warehouses')->whereIn('site_id', array_map(fn (array $s) => Id::toBytes($s['id']), $sites))
-            ->whereIn('type', ['central_store', 'raw_materials'])->whereNull('deleted_at')
-            ->pluck('site_id')->map(fn ($id) => (string) Id::fromBytes((string) $id))->unique()->all();
+        $withStores = $this->sitesWithStores($sites);
 
         return array_values(array_map(
             fn (array $s) => ['id' => $s['id'], 'code' => $s['code'], 'name' => $s['name']],
             array_filter($sites, fn (array $s) => in_array($s['id'], $withStores, true)),
         ));
+    }
+
+    /**
+     * Sites du tableau de bord DG : tous les sites actifs et visibles de type
+     * Production ou Boutique, même sans magasin matières (has_stock = false).
+     *
+     * @return list<array{id: string, code: string, name: string, has_stock: bool}>
+     */
+    public function dashboardSites(string $userId): array
+    {
+        $sites = array_values(array_filter(
+            $this->sites->all($this->visibleSiteIds($userId)),
+            fn (array $s) => $s['is_active'] && in_array($s['type'], [SiteType::Production->value, SiteType::Shop->value], true),
+        ));
+        $withStores = $this->sitesWithStores($sites);
+
+        return array_map(
+            fn (array $s) => ['id' => $s['id'], 'code' => $s['code'], 'name' => $s['name'], 'has_stock' => in_array($s['id'], $withStores, true)],
+            $sites,
+        );
+    }
+
+    /**
+     * Identifiants des sites ayant un magasin matières (central ou de site).
+     *
+     * @param  list<array{id: string}>  $sites
+     * @return list<string>
+     */
+    private function sitesWithStores(array $sites): array
+    {
+        if ($sites === []) {
+            return [];
+        }
+
+        return array_values(DB::table('warehouses')->whereIn('site_id', array_map(fn (array $s) => Id::toBytes($s['id']), $sites))
+            ->whereIn('type', ['central_store', 'raw_materials'])->whereNull('deleted_at')
+            ->pluck('site_id')->map(fn ($id) => (string) Id::fromBytes((string) $id))->unique()->all());
     }
 
     /**

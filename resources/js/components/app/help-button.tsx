@@ -5,8 +5,10 @@ import { CircleHelp } from 'lucide-react';
 import { useState } from 'react';
 
 /**
- * Bouton rond « ? » fixé en bas à droite, au-dessus du contenu. Sur mobile il
- * remonte (bottom-20) pour ne pas masquer les boutons du bas de l'écran.
+ * Bouton rond « ? » fixé dans l'angle bas droit. Le contenu des pages garde un
+ * espace en bas (pb-32 / lg:pb-24 dans AppLayout) : en fin de page, la dernière
+ * ligne, la dernière colonne des tableaux et les liens restent au-dessus du
+ * bouton. Sur mobile il remonte (bottom-20) pour ne pas masquer les boutons du bas.
  * Il ouvre le panneau latéral « Aide sur cet écran » (textes : shared/help.ts).
  */
 export function HelpButton() {
@@ -23,7 +25,7 @@ export function HelpButton() {
                     onClick={() => setOpen(true)}
                     aria-label="Aide sur cet écran"
                     title="Aide sur cet écran"
-                    className="bg-pd-accent hover:bg-pd-accent-strong focus-visible:ring-pd-accent fixed right-4 bottom-20 z-[60] flex size-12 items-center justify-center rounded-full text-white shadow-lg transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none lg:right-6 lg:bottom-6 print:hidden"
+                    className="bg-pd-accent hover:bg-pd-accent-strong focus-visible:ring-pd-accent fixed right-3 bottom-20 z-[60] flex size-11 items-center justify-center rounded-full text-white shadow-lg transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none lg:right-3 lg:bottom-3 print:hidden"
                 >
                     <CircleHelp className="size-6" aria-hidden />
                 </button>

@@ -87,6 +87,12 @@ final class MovementHistory
                     'type' => (string) $r->type,
                     'type_label' => $type?->label() ?? (string) $r->type,
                     'quantity' => Decimal::trim((string) $r->quantity),
+                    // Équivalent en unité d'achat (« -2 » sacs pour -100 kg), null sans unité d'achat.
+                    'quantity_purchase' => $product?->purchaseFactor === null || $product->purchaseUnitShort === null
+                        ? null
+                        : Decimal::trim(Decimal::round(Decimal::div((string) $r->quantity, $product->purchaseFactor), 2)),
+                    'purchase_unit_short' => $product?->purchaseUnitShort,
+                    'purchase_unit_plural' => $product?->purchaseUnitPlural,
                     'balance_after' => Decimal::trim((string) $r->balance_after),
                     'reason' => $r->reason === null ? null : (string) $r->reason,
                     'author' => $r->created_by === null ? null : ($authors[(string) Id::fromBytes((string) $r->created_by)] ?? null),

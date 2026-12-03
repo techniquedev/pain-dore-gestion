@@ -131,7 +131,7 @@ export default function AppLayout({ title, children }: { title?: string; childre
                     </div>
                     <OfflineBanner />
 
-                    <main className="mx-auto w-full max-w-[1280px] min-w-0 flex-1 px-3 pt-5 pb-24 sm:px-4 sm:pt-6 lg:px-8 lg:pb-12">
+                    <main className="mx-auto w-full max-w-[1280px] min-w-0 flex-1 px-3 pt-5 pb-32 sm:px-4 sm:pt-6 lg:px-8 lg:pb-24">
                         {flash.success && (
                             <div
                                 role="status"

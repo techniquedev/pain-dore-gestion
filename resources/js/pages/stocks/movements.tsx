@@ -7,7 +7,7 @@ import { Badge, type BadgeVariant } from '@/shared/badge';
 import { type Column, DataTable } from '@/shared/data-table';
 import { EmptyState } from '@/shared/empty-state';
 import { NativeSelect } from '@/shared/form';
-import { formatDateTime, formatUnits } from '@/shared/format';
+import { formatDateTime, formatMovementQuantity, formatUnits, type MovementQuantity } from '@/shared/format';
 import { OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { type Tone } from '@/shared/tone';
@@ -16,7 +16,7 @@ import { router } from '@inertiajs/react';
 import { ArrowLeftRight, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 
-interface Row {
+interface Row extends MovementQuantity {
     id: string;
     occurred_at: string;
     site_code: string;
@@ -76,10 +76,7 @@ const columns: Column<Row>[] = [
         header: 'Quantité',
         align: 'right',
         cell: (r) => (
-            <span className="whitespace-nowrap tabular-nums">
-                {r.quantity.startsWith('-') ? '' : '+'}
-                {formatUnits(r.quantity, r.unit_short, r.unit_plural)}
-            </span>
+            <span className="whitespace-nowrap tabular-nums">{formatMovementQuantity(r, true)}</span>
         ),
     },
     {

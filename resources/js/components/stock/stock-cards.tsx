@@ -12,8 +12,11 @@ export function quantityLabel(m: StockAlert, which: 'stock' | 'minimum'): string
     return formatUnits(which === 'stock' ? m.stock : m.minimum, m.stock_unit_short, m.stock_unit_plural);
 }
 
-/** Les deux cartes de l'écran Magasin & stocks (aussi sur l'accueil des magasiniers). */
-export function StockCards({ overview }: { overview: Pick<StockOverviewData, 'value' | 'below' | 'below_count'> }) {
+/**
+ * Les deux cartes de l'écran Magasin & stocks (aussi sur l'accueil des magasiniers).
+ * « scope » précise le périmètre compté par « Références sous le minimum » (ex. « tous sites »).
+ */
+export function StockCards({ overview, scope }: { overview: Pick<StockOverviewData, 'value' | 'below' | 'below_count'>; scope?: string }) {
     const first = overview.below.slice(0, 4);
 
     return (
@@ -24,7 +27,7 @@ export function StockCards({ overview }: { overview: Pick<StockOverviewData, 'va
                 sub="Valorisée au coût de référence (prix moyen pondéré à partir des achats, S6)"
             />
             <KpiCard
-                label="Références sous le minimum"
+                label={scope ? `Références sous le minimum — ${scope}` : 'Références sous le minimum'}
                 value={overview.below_count}
                 sub={
                     first.length === 0 ? (

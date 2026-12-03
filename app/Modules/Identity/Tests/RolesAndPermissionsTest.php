@@ -120,3 +120,21 @@ it('calcule les écrans accessibles de chaque rôle depuis ses permissions', fun
         ->and($screens['purchasing'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements'])
         ->and($screens['cashier'])->toBe([]);
 });
+
+it('rend Magasin & stocks et Mouvements au Responsable Achats d’une base seedée avant le lot 2', function () {
+    (new IdentitySeeder)->run();
+    // État d'une base seedée avant 81ce39c : purchasing n'a que la consultation du catalogue.
+    $roleId = DB::table('roles')->where('code', 'purchasing')->value('id');
+    DB::table('role_permission')->where('role_id', $roleId)->delete();
+    DB::table('role_permission')->insert([
+        'role_id' => $roleId,
+        'permission_id' => DB::table('permissions')->where('name', Permissions::PRODUCT_VIEW)->value('id'),
+    ]);
+    expect(collect(app(Accounts::class)->roles())->firstWhere('code', 'purchasing')['screens'])->toBe([]);
+
+    (require base_path('app/Modules/Identity/Database/migrations/2026_12_03_100000_sync_default_role_permissions.php'))->up();
+
+    expect(rolePermissions('purchasing'))->toEqualCanonicalizing([Permissions::PRODUCT_VIEW, Permissions::STOCK_VIEW, Permissions::STOCK_VIEW_ALL_SITES])
+        ->and(collect(app(Accounts::class)->roles())->firstWhere('code', 'purchasing')['screens'])
+        ->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements']);
+});

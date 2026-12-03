@@ -6,7 +6,7 @@ import { belowMinimumCard, compact, lockedAccountsCard } from '@/shared/attentio
 import { Badge, type BadgeVariant } from '@/shared/badge';
 import { Card } from '@/shared/card';
 import { type Column, DataTable } from '@/shared/data-table';
-import { formatDateTime, formatFcfa, formatUnits, greeting } from '@/shared/format';
+import { formatDateTime, formatFcfa, formatMovementQuantity, formatUnits, greeting, type MovementQuantity } from '@/shared/format';
 import { KpiCard } from '@/shared/kpi-card';
 import { PageHeader } from '@/shared/page-header';
 import { SegmentedControl } from '@/shared/segmented-control';
@@ -20,11 +20,13 @@ interface SiteRow {
     id: string;
     code: string;
     name: string;
-    below_count: number;
-    value: number;
+    has_stock: boolean;
+    /** null : site sans magasin matières. */
+    below_count: number | null;
+    value: number | null;
 }
 
-interface MovementRow {
+interface MovementRow extends MovementQuantity {
     id: string;
     occurred_at: string;
     site_code: string;
@@ -56,9 +58,11 @@ const siteColumns: Column<SiteRow>[] = [
     {
         key: 'site',
         header: 'Site',
+        className: 'min-w-60',
+        // Nom du site sur 2 lignes au plus ; le code ne se coupe pas.
         cell: (s) => (
-            <span className="font-medium">
-                {siteLabel(s.code)} · {s.name}
+            <span className="line-clamp-2 font-medium" title={`${siteLabel(s.code)} · ${s.name}`}>
+                <span className="whitespace-nowrap">{siteLabel(s.code)}</span> · {s.name}
             </span>
         ),
     },
@@ -66,9 +70,16 @@ const siteColumns: Column<SiteRow>[] = [
         key: 'below',
         header: 'Matières sous le minimum',
         align: 'right',
-        cell: (s) => (s.below_count > 0 ? <Badge variant="warning">{s.below_count}</Badge> : <span className="tabular-nums">0</span>),
+        cell: (s) =>
+            s.below_count === null ? dash : s.below_count > 0 ? <Badge variant="warning">{s.below_count}</Badge> : <span className="tabular-nums">0</span>,
     },
-    { key: 'value', header: 'Valeur stock magasin', align: 'right', cell: (s) => <span className="tabular-nums">{formatFcfa(s.value)}</span> },
+    {
+        key: 'value',
+        header: 'Valeur stock magasin',
+        align: 'right',
+        cell: (s) =>
+            s.value === null ? <span className="text-pd-muted whitespace-nowrap">Aucun stock</span> : <span className="tabular-nums">{formatFcfa(s.value)}</span>,
+    },
     { key: 'orders', header: 'Bons en attente / écarts', align: 'right', cell: () => dash },
     { key: 'bdl', header: 'BDL en transit / avec écart', align: 'right', cell: () => dash },
     { key: 'out', header: 'Références en rupture', align: 'right', cell: () => dash },
@@ -77,14 +88,14 @@ const siteColumns: Column<SiteRow>[] = [
 
 const movementColumns: Column<MovementRow>[] = [
     { key: 'date', header: 'Date', cell: (m) => <span className="whitespace-nowrap tabular-nums">{formatDateTime(m.occurred_at)}</span> },
-    { key: 'where', header: 'Emplacement', cell: (m) => `${siteLabel(m.site_code)} · ${m.warehouse}` },
+    { key: 'where', header: 'Emplacement', cell: (m) => <span className="whitespace-nowrap">{`${siteLabel(m.site_code)} · ${m.warehouse}`}</span> },
     { key: 'product', header: 'Matière', cell: (m) => m.product },
     { key: 'type', header: 'Type', cell: (m) => <Badge variant={typeVariant[m.type] ?? 'info'}>{m.type_label}</Badge> },
     {
         key: 'qty',
         header: 'Quantité',
         align: 'right',
-        cell: (m) => <span className="whitespace-nowrap tabular-nums">{formatUnits(m.quantity, m.unit_short, m.unit_plural)}</span>,
+        cell: (m) => <span className="whitespace-nowrap tabular-nums">{formatMovementQuantity(m)}</span>,
     },
     {
         key: 'balance',

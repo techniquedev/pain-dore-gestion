@@ -62,16 +62,23 @@ export function isScreenActive(currentUrl: string, screenUrl: string): boolean {
     return current === screenUrl || current.startsWith(`${screenUrl}/`);
 }
 
+/** URL de l'écran actif d'une liste : la correspondance la plus longue (« /stocks/movements » l'emporte sur « /stocks »). */
+export function activeScreenUrl(screens: { url: string }[], currentUrl: string): string | null {
+    return screens.filter((s) => isScreenActive(currentUrl, s.url)).reduce<string | null>((best, s) => (best && best.length >= s.url.length ? best : s.url), null);
+}
+
 export function activeGroupKey(groups: NavGroup[], currentUrl: string): NavGroup['key'] | null {
     return groups.find((g) => g.screens.some((s) => isScreenActive(currentUrl, s.url)))?.key ?? null;
 }
 
 /** Liste des écrans d'un groupe (panneau de sous-menu et tiroir mobile). */
 export function ScreenList({ group, currentUrl, onNavigate }: { group: NavGroup; currentUrl: string; onNavigate?: () => void }) {
+    const activeUrl = activeScreenUrl(group.screens, currentUrl);
+
     return (
         <ul className="grid gap-0.5">
             {group.screens.map((screen) => {
-                const active = isScreenActive(currentUrl, screen.url);
+                const active = screen.url === activeUrl;
                 const Icon = SCREEN_ICONS[screen.key] ?? GROUP_ICONS[group.key];
 
                 return (

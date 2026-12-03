@@ -52,7 +52,7 @@ export interface RecipeDetail {
 }
 
 const lineColumns: Column<Line>[] = [
-    { key: 'sku', header: 'Code', cell: (l) => <span className="font-medium">{l.sku}</span> },
+    { key: 'sku', header: 'Code', cell: (l) => <span className="font-medium whitespace-nowrap">{l.sku}</span> },
     { key: 'name', header: 'Matière', cell: (l) => l.name },
     {
         key: 'qty',
@@ -83,7 +83,7 @@ const lineColumns: Column<Line>[] = [
 ];
 
 const productColumns: Column<ProductRow>[] = [
-    { key: 'sku', header: 'Code', cell: (p) => <span className="font-medium">{p.sku}</span> },
+    { key: 'sku', header: 'Code', cell: (p) => <span className="font-medium whitespace-nowrap">{p.sku}</span> },
     {
         key: 'name',
         header: 'Produit',

@@ -59,6 +59,33 @@ export function unitWord(quantity: string, singular: string, plural: string): st
     return BigInt(whole || '0') >= 2n ? plural : singular;
 }
 
+/** Quantité d'un mouvement, en unité d'achat suivie de l'unité de stock si elle existe. */
+export interface MovementQuantity {
+    quantity: string;
+    unit_short: string;
+    unit_plural: string;
+    quantity_purchase: string | null;
+    purchase_unit_short: string | null;
+    purchase_unit_plural: string | null;
+}
+
+/**
+ * « −2 sacs (100 kg) », ou « −100 kg » sans unité d'achat. Signe moins typographique ;
+ * « + » devant une entrée quand withPlus est vrai.
+ */
+export function formatMovementQuantity(m: MovementQuantity, withPlus = false): string {
+    const negative = m.quantity.trim().startsWith('-');
+    const abs = (q: string) => q.trim().replace(/^-/, '');
+    const stock = formatUnits(abs(m.quantity), m.unit_short, m.unit_plural);
+    const text =
+        m.quantity_purchase !== null && m.purchase_unit_short && m.purchase_unit_plural
+            ? `${formatUnits(abs(m.quantity_purchase), m.purchase_unit_short, m.purchase_unit_plural)} (${stock})`
+            : stock;
+    const isZero = /^0*(\.0*)?$/.test(abs(m.quantity));
+
+    return `${negative && !isZero ? '−' : withPlus && !isZero ? '+' : ''}${text}`;
+}
+
 /** formatUnits('19.52', 'sac', 'sacs') → « 19,52 sacs ». */
 export function formatUnits(quantity: string, singular: string, plural: string): string {
     return formatQuantity(quantity, unitWord(quantity, singular, plural));

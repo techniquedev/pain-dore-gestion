@@ -6,12 +6,13 @@ import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
 import { Badge } from '@/shared/badge';
 import { Card } from '@/shared/card';
+import { EmptyState } from '@/shared/empty-state';
 import { Field, NativeSelect } from '@/shared/form';
 import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { type Option, type SharedData } from '@/types';
 import { router, useForm, usePage } from '@inertiajs/react';
-import { MapPin, Plus } from 'lucide-react';
+import { MapPin, Plus, Warehouse } from 'lucide-react';
 import { type FormEventHandler, useState } from 'react';
 
 type Location = LocationRow;
@@ -65,7 +66,7 @@ export default function SitesIndex({
 
             {errors.action && <p className="bg-pd-danger-soft text-pd-danger mb-4 rounded-[10px] px-4 py-2.5 text-sm font-medium">{errors.action}</p>}
 
-            <div className="grid gap-4 xl:grid-cols-2">
+            <div className="grid items-start gap-4 xl:grid-cols-2">
                 {sites.map((site) => (
                     <Card
                         key={site.id}
@@ -90,12 +91,27 @@ export default function SitesIndex({
                         )}
 
                         {site.locations.length === 0 ? (
-                            <p className="text-pd-muted text-sm">Aucun emplacement.</p>
+                            <EmptyState
+                                icon={Warehouse}
+                                className="border-pd-line rounded-[10px] border border-dashed"
+                                action={
+                                    can.manage &&
+                                    site.is_active && (
+                                        <OnlineOnly>
+                                            <Button size="sm" variant="outline" onClick={() => setLocation({ site, location: null })}>
+                                                <Plus className="size-4" /> Emplacement
+                                            </Button>
+                                        </OnlineOnly>
+                                    )
+                                }
+                            >
+                                Aucun emplacement.
+                            </EmptyState>
                         ) : (
                             <ul className="divide-pd-line border-pd-line divide-y rounded-[10px] border">
                                 {site.locations.map((l) => (
                                     <li key={l.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-                                        <span className="text-pd-ink w-20 shrink-0 font-semibold">{l.code}</span>
+                                        <span className="text-pd-ink min-w-20 shrink-0 font-semibold whitespace-nowrap">{l.code}</span>
                                         <span className="text-pd-ink flex-1">
                                             {l.name}
                                             {l.type_label !== l.name && <span className="text-pd-muted block text-xs">{l.type_label}</span>}
@@ -124,7 +140,7 @@ export default function SitesIndex({
                                         Modifier le site
                                     </Button>
                                 </OnlineOnly>
-                                {site.is_active && (
+                                {site.is_active && site.locations.length > 0 && (
                                     <OnlineOnly>
                                         <Button size="sm" variant="outline" onClick={() => setLocation({ site, location: null })}>
                                             <Plus className="size-4" /> Emplacement

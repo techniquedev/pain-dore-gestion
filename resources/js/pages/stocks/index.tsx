@@ -74,7 +74,7 @@ function purchase(m: MaterialIdentity, cell: StockCell, which: 'stock' | 'minimu
 }
 
 const centralColumns: Column<CentralRow>[] = [
-    { key: 'sku', header: 'Code', cell: (r) => <span className="font-medium">{r.sku}</span> },
+    { key: 'sku', header: 'Code', cell: (r) => <span className="font-medium whitespace-nowrap">{r.sku}</span> },
     { key: 'name', header: 'Matière', cell: (r) => r.name },
     { key: 'unit', header: 'Unité d’achat', cell: (r) => r.purchase_unit_label ?? r.stock_unit_plural },
     {
@@ -173,7 +173,7 @@ export default function StocksIndex({ overview, sites, selectedSite, consolidate
             {sites.length > 1 && (
                 <SegmentedControl
                     label="Sites"
-                    className="mb-5"
+                    className="mb-2"
                     options={[
                         { value: 'all', label: consolidated ? `Vue consolidée (${sites.length} sites)` : 'Tous mes sites' },
                         ...sites.map((s) => ({ value: s.id, label: siteLabel(s.code) })),
@@ -184,8 +184,20 @@ export default function StocksIndex({ overview, sites, selectedSite, consolidate
                     }
                 />
             )}
+            {sites.length > 1 && (
+                <p className="text-pd-muted mb-5 text-[13px]">Seuls les sites disposant d’un magasin de matières premières sont listés.</p>
+            )}
 
-            <StockCards overview={overview} />
+            <StockCards
+                overview={overview}
+                scope={
+                    selectedSite
+                        ? siteLabel(sites.find((s) => s.id === selectedSite)?.code ?? '')
+                        : consolidated
+                          ? 'tous sites'
+                          : 'tous mes sites'
+                }
+            />
 
             {overview.central.map((c) => (
                 <section key={c.id} className="mt-8">

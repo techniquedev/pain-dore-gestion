@@ -71,7 +71,8 @@ final class HomeController extends Controller
             default => [$date, $date, $date->format('d/m/Y')],
         };
 
-        $sites = $access->filterSites($userId);
+        // Tous les sites actifs Production et Boutique, même sans magasin matières.
+        $sites = $access->dashboardSites($userId);
         $selected = isset($filters['site']) && in_array($filters['site'], array_column($sites, 'id'), true) ? (string) $filters['site'] : null;
         $visible = $access->visibleSiteIds($userId);
         $stock = $overview->build($selected !== null ? [$selected] : $visible);
@@ -81,13 +82,13 @@ final class HomeController extends Controller
             if ($selected !== null && $site['id'] !== $selected) {
                 continue;
             }
-            $one = $overview->build([$site['id']]);
-            $siteRows[] = $site + ['below_count' => $one['below_count'], 'value' => $one['value']];
+            $one = $site['has_stock'] ? $overview->build([$site['id']]) : null;
+            $siteRows[] = $site + ['below_count' => $one['below_count'] ?? null, 'value' => $one['value'] ?? null];
         }
 
         return Inertia::render('overview', [
             'period' => ['mode' => $mode, 'date' => $date->format('Y-m-d'), 'label' => $label],
-            'sites' => $sites,
+            'sites' => array_map(fn (array $s) => ['id' => $s['id'], 'code' => $s['code'], 'name' => $s['name']], $sites),
             'selectedSite' => $selected,
             'stock' => ['value' => $stock['value'], 'below_count' => $stock['below_count'], 'below' => array_map(
                 fn (array $b) => ['name' => (string) $b['name'], 'location' => (string) $b['location']], $stock['below'],

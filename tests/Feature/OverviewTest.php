@@ -45,3 +45,31 @@ it('affiche le stock réel, les sites et les derniers mouvements de la période'
         ->has('siteRows', 1)
         ->has('movements', 0));       // aucun mouvement en octobre 2026
 });
+
+it('liste tous les sites actifs Production et Boutique, même sans magasin matières', function () {
+    $this->seed(DemoSeeder::class);
+    $now = now('UTC');
+    DB::table('sites')->insert([
+        ['id' => Id::toBytes(Id::generate()), 'code' => 'SITE4', 'name' => 'Boutique C', 'type' => 'shop', 'is_active' => true, 'version' => 1, 'created_at' => $now, 'updated_at' => $now],
+        ['id' => Id::toBytes(Id::generate()), 'code' => 'SITE5', 'name' => 'Boutique fermée', 'type' => 'shop', 'is_active' => false, 'version' => 1, 'created_at' => $now, 'updated_at' => $now],
+    ]);
+
+    $this->actingAs(overviewUser('directeur@paindore.demo'))->get('/overview')->assertInertia(fn (Assert $page) => $page
+        ->has('sites', 4)
+        ->where('sites.3.code', 'SITE4')
+        ->has('siteRows', 4)
+        ->where('siteRows.3.has_stock', false)
+        ->where('siteRows.3.value', null)
+        ->where('siteRows.3.below_count', null));
+
+    // Magasin & stocks garde les seuls sites ayant un magasin matières.
+    $this->get('/stocks')->assertInertia(fn (Assert $page) => $page->has('sites', 3));
+});
+
+it('donne la quantité des mouvements en unité d’achat quand la matière en a une', function () {
+    $this->seed(DemoSeeder::class);
+
+    $this->actingAs(overviewUser('directeur@paindore.demo'))->get('/overview')->assertInertia(fn (Assert $page) => $page
+        ->where('movements', fn ($rows) => collect($rows)->contains(fn ($m) => $m['purchase_unit_short'] !== null && $m['quantity_purchase'] !== null)
+            && collect($rows)->every(fn ($m) => array_key_exists('quantity_purchase', $m))));
+});
