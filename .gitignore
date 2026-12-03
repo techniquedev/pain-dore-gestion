@@ -30,3 +30,4 @@ yarn-error.log
 /public/workbox-*.js
 /public/workbox-*.js.map
 /public/manifest.webmanifest
+resources/images/fournil.jpg
