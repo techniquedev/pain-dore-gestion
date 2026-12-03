@@ -1,0 +1,25 @@
+#!/bin/sh
+# Démarrage du conteneur (Render) : exécuté par l'entrypoint de serversideup/php avant Nginx et PHP-FPM.
+set -e
+cd /var/www/html
+
+# Adresse publique fournie par Render si APP_URL n'est pas renseignée.
+if [ -z "${APP_URL:-}" ] && [ -n "${RENDER_EXTERNAL_URL:-}" ]; then
+    export APP_URL="$RENDER_EXTERNAL_URL"
+fi
+
+php artisan migrate --force --no-interaction
+
+# Données de démonstration seulement si la base est vide (aucun utilisateur).
+USERS=$(php artisan tinker --execute='echo "PD_USERS=".DB::table("users")->count();' 2>/dev/null | grep -o 'PD_USERS=[0-9]*' | cut -d= -f2)
+if [ "${USERS:-}" = "0" ]; then
+    echo "[pain-dore] Base vide : chargement du DemoSeeder"
+    php artisan db:seed --class='Database\Seeders\DemoSeeder' --force --no-interaction
+else
+    echo "[pain-dore] Base déjà remplie (${USERS:-?} utilisateurs) : pas de données de démo"
+fi
+
+php artisan storage:link --force >/dev/null 2>&1 || true
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache

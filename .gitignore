@@ -31,3 +31,9 @@ yarn-error.log
 /public/workbox-*.js.map
 /public/manifest.webmanifest
 resources/images/fournil.jpg
+# Déploiement N0C : clé de déploiement, Composer local, mot de passe pg_dump
+/.deploy/
+/composer.phar
+/.pgpass
+# Note locale non commitée
+/docs/commande-ssh.txt
