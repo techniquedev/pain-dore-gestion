@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Catalog\Infrastructure;
 
+use App\Modules\Catalog\Application\CatalogQueries;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
 use App\Modules\Shared\Application\Contracts\ProductStockInfo;
 use App\Modules\Shared\Domain\Decimal;
@@ -12,6 +13,8 @@ use Illuminate\Support\Facades\DB;
 
 final class DatabaseProductLookup implements ProductLookup
 {
+    public function __construct(private readonly CatalogQueries $catalog) {}
+
     public function stockInfo(string $productId): ?ProductStockInfo
     {
         return $this->stockInfos([$productId])[$productId] ?? null;
@@ -31,6 +34,30 @@ final class DatabaseProductLookup implements ProductLookup
         return array_values($this->load($this->query()->where('p.type', 'raw')->where('p.is_active', true)));
     }
 
+    public function finishedProducts(): array
+    {
+        return array_values($this->load($this->query()->where('p.type', 'finished')->where('p.is_active', true)));
+    }
+
+    public function unitCosts(array $productIds): array
+    {
+        $infos = $this->stockInfos($productIds);
+        $recipes = [];
+        if (array_filter($infos, fn (ProductStockInfo $i) => $i->type === 'finished') !== []) {
+            $recipes = array_column($this->catalog->finishedProducts(), 'cost', 'id');
+        }
+        $costs = [];
+        foreach ($infos as $id => $info) {
+            if ($info->type === 'finished' && isset($recipes[$id])) {
+                $costs[$id] = Decimal::normalize((string) $recipes[$id]);
+            } elseif ($info->type === 'raw' && $info->referenceCost !== null) {
+                $costs[$id] = Decimal::div($info->referenceCost, $info->purchaseFactor ?? '1');
+            }
+        }
+
+        return $costs;
+    }
+
     private function query(): Builder
     {
         return DB::table('products as p')
@@ -45,7 +72,7 @@ final class DatabaseProductLookup implements ProductLookup
     private function load(Builder $query): array
     {
         $rows = $query->get([
-            'p.id', 'p.sku', 'p.name', 'p.type', 'p.is_active', 'p.allow_negative_stock', 'p.alert_threshold',
+            'p.id', 'p.sku', 'p.name', 'p.type', 'p.is_active', 'p.allow_negative_stock', 'p.alert_threshold', 'p.is_perishable',
             'u.code as unit_code', 'u.short_label as unit_short', 'u.short_plural as unit_plural', 'u.factor_to_base as unit_factor',
             'pu.label as purchase_label', 'pu.short_label as purchase_short', 'pu.short_plural as purchase_plural', 'pu.factor_to_base as purchase_factor',
             'c.amount as reference_cost',
@@ -71,6 +98,7 @@ final class DatabaseProductLookup implements ProductLookup
                 purchaseFactor: $row->purchase_factor === null ? null
                     : Decimal::trim(Decimal::div((string) $row->purchase_factor, (string) $row->unit_factor)),
                 referenceCost: $row->reference_cost === null ? null : (int) $row->reference_cost,
+                isPerishable: (bool) $row->is_perishable,
             );
         }
 

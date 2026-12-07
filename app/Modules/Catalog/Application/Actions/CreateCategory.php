@@ -7,6 +7,7 @@ namespace App\Modules\Catalog\Application\Actions;
 use App\Modules\Identity\Application\AuditTrail;
 use App\Modules\Identity\Application\Authorizer;
 use App\Modules\Identity\Domain\Permissions;
+use App\Modules\Shared\Application\CodeGenerator;
 use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
@@ -20,6 +21,7 @@ final class CreateCategory
         private readonly Authorizer $authorizer,
         private readonly Outbox $outbox,
         private readonly AuditTrail $audit,
+        private readonly CodeGenerator $codes,
     ) {}
 
     public function handle(string $actorId, string $name, string $kind = 'finished'): string
@@ -40,14 +42,14 @@ final class CreateCategory
                 throw new BusinessRuleViolation("La catégorie « {$name} » existe déjà.");
             }
             $id = Id::generate();
+            $values = ['code' => $this->codes->category(), 'name' => $name, 'kind' => $kind];
             $now = now('UTC');
             DB::table('product_categories')->insert([
-                'id' => $id, 'name' => $name, 'kind' => $kind, 'version' => 1,
-                'created_at' => $now, 'updated_at' => $now, 'created_by' => $actorId,
-            ]);
+                'id' => $id, 'version' => 1, 'created_at' => $now, 'updated_at' => $now, 'created_by' => $actorId,
+            ] + $values);
 
-            $this->audit->record($actorId, 'catalog.category.created', 'product_categories', $id, null, null, ['name' => $name, 'kind' => $kind]);
-            $this->outbox->record('catalog.category.created', 'product_categories', $id, 1, ['name' => $name, 'kind' => $kind], null);
+            $this->audit->record($actorId, 'catalog.category.created', 'product_categories', $id, null, null, $values);
+            $this->outbox->record('catalog.category.created', 'product_categories', $id, 1, $values, null);
 
             return $id;
         });

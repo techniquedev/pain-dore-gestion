@@ -1,3 +1,4 @@
+import { ProductDialog, type ProductType } from '@/components/admin/product-form';
 import { SCREEN_ICONS } from '@/components/app/navigation';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -14,7 +15,7 @@ import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { SegmentedControl } from '@/shared/segmented-control';
 import { type Tone } from '@/shared/tone';
-import { type CatalogAbilities, type Category, type FinishedProduct, type RawMaterial, type RecipeSummary } from '@/types/catalog';
+import { type CatalogAbilities, type Category, type FinishedProduct, type RawMaterial, type RecipeSummary, type Unit } from '@/types/catalog';
 import { Link, router, useForm } from '@inertiajs/react';
 import { Package, Plus, Wheat } from 'lucide-react';
 import { type FormEventHandler, useState } from 'react';
@@ -24,6 +25,7 @@ interface Props {
     products: FinishedProduct[];
     materials: RawMaterial[];
     categories: Category[];
+    units: Unit[];
     recipes: RecipeSummary[];
     can: CatalogAbilities;
 }
@@ -46,9 +48,12 @@ function byActive<T extends { is_active: boolean }>(rows: T[], filter: ActiveFil
     return filter === 'all' ? rows : rows.filter((r) => r.is_active === (filter === 'active'));
 }
 
-const money = (amount: number | null) => (amount === null ? <span className="text-pd-muted">—</span> : formatFcfa(amount));
+const money = (amount: number | null | undefined) => (amount == null ? <span className="text-pd-muted">—</span> : formatFcfa(amount));
 
-const productColumns: Column<FinishedProduct>[] = [
+/** Colonnes en FCFA : direction seulement (le serveur n'envoie pas ces champs aux autres). */
+const MONEY_COLUMNS = ['retail', 'wholesale', 'cost'];
+
+const productColumns = (canOpenRecipe: boolean): Column<FinishedProduct>[] => [
     { key: 'sku', header: 'Code', cell: (p) => <span className="font-medium whitespace-nowrap">{p.sku}</span> },
     {
         key: 'name',
@@ -78,7 +83,9 @@ const productColumns: Column<FinishedProduct>[] = [
         key: 'recipe',
         header: 'Recette',
         cell: (p) =>
-            p.recipe_code ? (
+            p.recipe_code && !canOpenRecipe ? (
+                p.recipe_label
+            ) : p.recipe_code ? (
                 <Link href={route('admin.recipes.show', p.recipe_code)} className="text-pd-accent hover:text-pd-accent-strong font-semibold">
                     {p.recipe_label}
                 </Link>
@@ -140,7 +147,7 @@ const materialColumns: Column<RawMaterial>[] = [
         cell: (m) => (
             <span className="whitespace-nowrap tabular-nums">
                 {money(m.reference_cost)}
-                {m.reference_cost !== null && m.purchase_unit_short && (
+                {m.reference_cost != null && m.purchase_unit_short && (
                     <span className="text-pd-muted block text-xs">par {m.purchase_unit_short}</span>
                 )}
             </span>
@@ -148,7 +155,9 @@ const materialColumns: Column<RawMaterial>[] = [
     },
 ];
 
-export default function ProductsIndex({ tab, products, materials, categories, recipes, can }: Props) {
+export default function ProductsIndex({ tab, products, materials, categories, units, recipes, can }: Props) {
+    const [creating, setCreating] = useState<ProductType | null>(null);
+    const visible = <T,>(columns: Column<T>[]) => (can.view_values ? columns : columns.filter((c) => !MONEY_COLUMNS.includes(c.key)));
     const [categoryOpen, setCategoryOpen] = useState(false);
     const [activeFilter, setActiveFilter] = useState<ActiveFilter>('all');
     const filtered = (all: number) => (all === 0 ? null : 'Aucun élément dans cet état.');
@@ -157,8 +166,12 @@ export default function ProductsIndex({ tab, products, materials, categories, re
         <AppLayout title="Produits & tarifs">
             <PageHeader
                 icon={SCREEN_ICONS.products}
-                title="Produits, recettes et tarifs"
-                subtitle="Grilles détail / gros — historique daté, prix gérés par la Direction uniquement"
+                title={can.view_values ? 'Produits, recettes et tarifs' : 'Produits'}
+                subtitle={
+                    can.view_values
+                        ? 'Grilles détail / gros — historique daté, prix gérés par la Direction uniquement'
+                        : 'Produits finis et matières premières'
+                }
                 actions={
                     <>
                         {can.category && (
@@ -170,10 +183,24 @@ export default function ProductsIndex({ tab, products, materials, categories, re
                         )}
                         {can.recipe && (
                             <OnlineOnly>
-                                <Button asChild>
+                                <Button variant="outline" asChild>
                                     <Link href={route('admin.recipes.create')}>
                                         <Plus className="size-4" /> Fiche technique
                                     </Link>
+                                </Button>
+                            </OnlineOnly>
+                        )}
+                        {can.create && (
+                            <OnlineOnly>
+                                <Button onClick={() => setCreating('finished')}>
+                                    <Plus className="size-4" /> Produit fini
+                                </Button>
+                            </OnlineOnly>
+                        )}
+                        {can.create && (
+                            <OnlineOnly>
+                                <Button onClick={() => setCreating('raw')}>
+                                    <Plus className="size-4" /> Matière première
                                 </Button>
                             </OnlineOnly>
                         )}
@@ -202,7 +229,7 @@ export default function ProductsIndex({ tab, products, materials, categories, re
             />
             {tab === 'finished' ? (
                 <DataTable
-                    columns={productColumns}
+                    columns={visible(productColumns(can.view_recipe))}
                     rows={byActive(products, activeFilter)}
                     rowKey={(p) => p.id}
                     rowTone={activeTone}
@@ -210,7 +237,7 @@ export default function ProductsIndex({ tab, products, materials, categories, re
                 />
             ) : (
                 <DataTable
-                    columns={materialColumns}
+                    columns={visible(materialColumns)}
                     rows={byActive(materials, activeFilter)}
                     rowKey={(m) => m.id}
                     rowTone={activeTone}
@@ -218,20 +245,30 @@ export default function ProductsIndex({ tab, products, materials, categories, re
                 />
             )}
 
-            {tab === 'finished' && (
+            {tab === 'finished' && can.view_values && (
                 <p className="text-pd-muted mt-3 text-xs">
                     Coût de revient théorique : matières de la fiche technique × coût de référence, divisé par les pièces attendues ({recipes.length}{' '}
                     fiches techniques, {categories.filter((c) => c.kind === 'finished').length} catégories).
                 </p>
             )}
 
-            {categoryOpen && <CategoryDialog onClose={() => setCategoryOpen(false)} />}
+            {creating && (
+                <ProductDialog
+                    type={creating}
+                    units={units}
+                    categories={categories}
+                    recipes={recipes}
+                    canPrice={can.price}
+                    onClose={() => setCreating(null)}
+                />
+            )}
+            {categoryOpen && <CategoryDialog kind={tab} onClose={() => setCategoryOpen(false)} />}
         </AppLayout>
     );
 }
 
-function CategoryDialog({ onClose }: { onClose: () => void }) {
-    const { data, setData, post, processing, errors } = useForm({ name: '' });
+function CategoryDialog({ kind, onClose }: { kind: ProductType; onClose: () => void }) {
+    const { data, setData, post, processing, errors } = useForm({ name: '', kind });
     const formErrors = errors as Partial<Record<'name' | 'action', string>>;
 
     const submit: FormEventHandler = (e) => {
@@ -244,8 +281,8 @@ function CategoryDialog({ onClose }: { onClose: () => void }) {
             <DialogContent>
                 <form onSubmit={submit} className="grid gap-5">
                     <DialogHeader>
-                        <DialogTitle>Nouvelle catégorie de produits</DialogTitle>
-                        <DialogDescription>Disponible immédiatement pour classer les produits finis.</DialogDescription>
+                        <DialogTitle>{kind === 'finished' ? 'Nouvelle catégorie de produits finis' : 'Nouvelle catégorie de matières'}</DialogTitle>
+                        <DialogDescription>Disponible immédiatement. Le code est attribué automatiquement.</DialogDescription>
                     </DialogHeader>
                     <OnlineFieldset>
                         {formErrors.action && <p className="text-pd-danger text-sm font-medium">{formErrors.action}</p>}

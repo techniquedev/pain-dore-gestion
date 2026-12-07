@@ -9,6 +9,7 @@ use App\Modules\Catalog\Domain\RecipeCost;
 use App\Modules\Identity\Application\AuditTrail;
 use App\Modules\Identity\Application\Authorizer;
 use App\Modules\Identity\Domain\Permissions;
+use App\Modules\Shared\Application\CodeGenerator;
 use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
@@ -19,8 +20,8 @@ use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
- * Crée une fiche technique, ou une nouvelle version d'une fiche existante (même
- * code, révision + 1). Les versions précédentes ne sont jamais modifiées : elles
+ * Crée une fiche technique (code REC-0001 automatique), ou une nouvelle version
+ * d'une fiche existante (même code, révision + 1). Les versions précédentes ne sont jamais modifiées : elles
  * restent consultables et les lots déjà produits gardent la leur (US-13 critère 4).
  *
  * - standard : matières par unité de production et pièces attendues ;
@@ -31,12 +32,11 @@ use InvalidArgumentException;
  */
 final class CreateRecipeVersion
 {
-    public const CODE_PATTERN = '/^[A-Z0-9-]{2,20}$/';
-
     public function __construct(
         private readonly Authorizer $authorizer,
         private readonly Outbox $outbox,
         private readonly AuditTrail $audit,
+        private readonly CodeGenerator $codes,
     ) {}
 
     /** @return array{id: string, code: string, revision: int} */
@@ -44,10 +44,6 @@ final class CreateRecipeVersion
     {
         $this->authorizer->ensure($actorId, Permissions::RECIPE_MANAGE);
 
-        $code = mb_strtoupper(trim($data->code));
-        if (preg_match(self::CODE_PATTERN, $code) !== 1) {
-            throw new BusinessRuleViolation('Code de fiche invalide : 2 à 20 caractères parmi A-Z, 0-9 et « - » (ex. R-BOUL-01).');
-        }
         $name = trim($data->name);
         $batchLabel = trim($data->batchLabel);
         if ($name === '' || mb_strlen($name) > 255) {
@@ -59,8 +55,12 @@ final class CreateRecipeVersion
         [$yield, $dough] = $this->yield($data);
         $lines = $this->lines($data->lines);
 
-        return Transaction::run(function () use ($actorId, $data, $code, $name, $batchLabel, $yield, $dough, $lines) {
+        return Transaction::run(function () use ($actorId, $data, $name, $batchLabel, $yield, $dough, $lines) {
+            $code = $data->code === null ? $this->codes->recipe() : mb_strtoupper(trim($data->code));
             $revision = (int) DB::table('recipes')->where('code', $code)->lockForUpdate()->pluck('revision')->max() + 1;   // PostgreSQL : pas de FOR UPDATE avec un agrégat
+            if ($data->code !== null && $revision === 1) {
+                throw new BusinessRuleViolation("Fiche technique inconnue : {$code}");
+            }
             $pieceUnit = DB::table('units')->where('code', 'pc')->value('id')
                 ?? throw new BusinessRuleViolation('Unité « pc » (pièce) absente du référentiel.');
 

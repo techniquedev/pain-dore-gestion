@@ -1,3 +1,4 @@
+import { ProductSheetFields, sheetPayload } from '@/components/admin/product-form';
 import { SCREEN_ICONS } from '@/components/app/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -5,7 +6,7 @@ import AppLayout from '@/layouts/app-layout';
 import { Badge } from '@/shared/badge';
 import { Card } from '@/shared/card';
 import { type Column, DataTable } from '@/shared/data-table';
-import { Field, NativeSelect } from '@/shared/form';
+import { Field } from '@/shared/form';
 import { formatDateTime, formatFcfa, formatUnits } from '@/shared/format';
 import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
@@ -24,7 +25,7 @@ interface HistoryRow {
     author: string | null;
 }
 
-type Product = ((FinishedProduct & { type: 'finished' }) | (RawMaterial & { type: 'raw' })) & { history: HistoryRow[] };
+type Product = ((FinishedProduct & { type: 'finished' }) | (RawMaterial & { type: 'raw' })) & { price_history?: HistoryRow[] };
 
 interface Props {
     product: Product;
@@ -72,21 +73,27 @@ export default function ProductShow({ product, categories, units, recipes, can }
             {errors.action && <p className="bg-pd-danger-soft text-pd-danger mb-4 rounded-[10px] px-4 py-2.5 text-sm font-medium">{errors.action}</p>}
 
             <div className="grid gap-5 xl:grid-cols-[1fr_1fr]">
-                <ProductForm product={product} categories={categories} units={units} recipes={recipes} canEdit={can.update} />
-                <div className="grid content-start gap-5">
-                    {isFinished ? <PriceCard product={product} canEdit={can.price} /> : <CostCard product={product} canEdit={can.price} />}
-                </div>
+                <ProductForm key={product.version} product={product} categories={categories} units={units} recipes={recipes} canEdit={can.update} />
+                {can.view_values && (
+                    <div className="grid content-start gap-5">
+                        {isFinished ? <PriceCard product={product} canEdit={can.price} /> : <CostCard product={product} canEdit={can.price} />}
+                    </div>
+                )}
             </div>
 
-            <h2 className="text-pd-ink mt-8 mb-3 text-base font-semibold">
-                {isFinished ? 'Historique des prix' : 'Historique des coûts de référence'}
-            </h2>
-            <DataTable
-                columns={historyColumns}
-                rows={product.history.map((h, i) => ({ ...h, key: `${i}` }))}
-                rowKey={(h) => h.key}
-                empty="Aucun historique."
-            />
+            {product.price_history && (
+                <>
+                    <h2 className="text-pd-ink mt-8 mb-3 text-base font-semibold">
+                        {isFinished ? 'Historique des prix' : 'Historique des coûts de référence'}
+                    </h2>
+                    <DataTable
+                        columns={historyColumns}
+                        rows={product.price_history.map((h, i) => ({ ...h, key: `${i}` }))}
+                        rowKey={(h) => h.key}
+                        empty="Aucun historique."
+                    />
+                </>
+            )}
         </AppLayout>
     );
 }
@@ -104,97 +111,52 @@ function ProductForm({
     recipes: RecipeSummary[];
     canEdit: boolean;
 }) {
-    const finished = product.type === 'finished';
-    const { data, setData, put, processing, errors } = useForm({
+    const { data, setData, post, processing, errors, transform } = useForm({
+        _method: 'put',
         version: product.version,
         name: product.name,
+        description: product.description ?? '',
         category_id: product.category_id ?? '',
-        format: finished ? (product.format ?? '') : '',
-        unit_weight_grams: finished ? (product.unit_weight_grams ?? '') : '',
-        recipe_code: finished ? (product.recipe_code ?? '') : '',
-        purchase_unit_id: finished ? '' : (product.purchase_unit_id ?? ''),
-        minimum: finished ? '0' : product.minimum,
+        purchase_unit_id: product.purchase_unit_id ?? '',
+        packaging_name: '',
+        packaging_quantity: '',
+        minimum: product.minimum,
+        is_perishable: product.is_perishable,
+        photo: null as File | null,
+        format: product.type === 'finished' ? (product.format ?? '') : '',
+        unit_weight_grams: product.type === 'finished' ? (product.unit_weight_grams ?? '') : '',
+        recipe_code: product.type === 'finished' ? (product.recipe_code ?? '') : '',
         is_active: product.is_active,
     });
-    const formErrors = errors as Partial<Record<keyof typeof data, string>>;
-    const stockBase = finished ? null : units.find((u) => u.code === product.stock_unit)?.base_code;
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-        put(route('admin.products.update', product.id), { preserveScroll: true });
+        transform((d) => ({ ...sheetPayload(d), is_active: d.is_active ? 1 : 0 }) as unknown as typeof d);
+        // Un fichier ne passe qu'en POST ; _method=put désigne la modification.
+        post(route('admin.products.update', product.id), { preserveScroll: true, forceFormData: true });
     };
 
     return (
         <Card title="Fiche produit">
+            {product.has_photo && (
+                <img
+                    src={route('admin.products.photo', { product: product.id, v: product.version })}
+                    alt={product.name}
+                    className="border-pd-line mb-5 max-h-48 rounded-[10px] border object-contain"
+                />
+            )}
             <form onSubmit={submit} className="grid gap-5">
                 <OnlineFieldset disabled={!canEdit}>
-                    <Field id="name" label="Nom" error={formErrors.name}>
-                        <Input id="name" value={data.name} onChange={(e) => setData('name', e.target.value)} required />
-                    </Field>
-                    <Field id="category" label="Catégorie" error={formErrors.category_id}>
-                        <NativeSelect id="category" value={data.category_id} onChange={(e) => setData('category_id', e.target.value)}>
-                            <option value="">—</option>
-                            {categories.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                    {c.name}
-                                </option>
-                            ))}
-                        </NativeSelect>
-                    </Field>
-                    {finished ? (
-                        <>
-                            <div className="grid gap-5 sm:grid-cols-2">
-                                <Field id="format" label="Format" hint="150 g, pot 125 ml, cornet 100 ml, pièce, 1 L" error={formErrors.format}>
-                                    <Input id="format" value={data.format} onChange={(e) => setData('format', e.target.value)} maxLength={30} />
-                                </Field>
-                                <Field id="weight" label="Grammage (g)" hint="Pour les recettes EPS." error={formErrors.unit_weight_grams}>
-                                    <Input
-                                        id="weight"
-                                        inputMode="decimal"
-                                        value={data.unit_weight_grams}
-                                        onChange={(e) => setData('unit_weight_grams', e.target.value)}
-                                    />
-                                </Field>
-                            </div>
-                            <Field id="recipe" label="Fiche technique" error={formErrors.recipe_code}>
-                                <NativeSelect id="recipe" value={data.recipe_code} onChange={(e) => setData('recipe_code', e.target.value)}>
-                                    <option value="">Aucune</option>
-                                    {recipes.map((r) => (
-                                        <option key={r.code} value={r.code}>
-                                            {r.code} · {r.name}
-                                        </option>
-                                    ))}
-                                </NativeSelect>
-                            </Field>
-                        </>
-                    ) : (
-                        <div className="grid gap-5 sm:grid-cols-2">
-                            <Field id="purchase-unit" label="Unité d’achat" error={formErrors.purchase_unit_id}>
-                                <NativeSelect
-                                    id="purchase-unit"
-                                    value={data.purchase_unit_id}
-                                    onChange={(e) => setData('purchase_unit_id', e.target.value)}
-                                >
-                                    <option value="">Aucune (unité de stock)</option>
-                                    {units
-                                        .filter((u) => u.base_code === stockBase)
-                                        .map((u) => (
-                                            <option key={u.id} value={u.id}>
-                                                {u.label}
-                                            </option>
-                                        ))}
-                                </NativeSelect>
-                            </Field>
-                            <Field
-                                id="minimum"
-                                label={`Stock minimum (${product.stock_unit})`}
-                                hint="Valeur globale ; surchargeable par site."
-                                error={formErrors.minimum}
-                            >
-                                <Input id="minimum" inputMode="decimal" value={data.minimum} onChange={(e) => setData('minimum', e.target.value)} />
-                            </Field>
-                        </div>
-                    )}
+                    <ProductSheetFields
+                        type={product.type}
+                        data={data}
+                        set={(key, value) => setData((d) => ({ ...d, [key]: value }))}
+                        errors={errors as Record<string, string | undefined>}
+                        stockUnit={units.find((u) => u.code === product.stock_unit)}
+                        units={units}
+                        categories={categories}
+                        recipes={recipes}
+                    />
                     <label className="flex items-center gap-2.5 text-sm">
                         <input
                             type="checkbox"
@@ -235,18 +197,16 @@ function PriceCard({ product, canEdit }: { product: FinishedProduct; canEdit: bo
             <dl className="grid grid-cols-2 gap-4">
                 <div>
                     <dt className="text-pd-muted text-[13px] font-medium">Prix détail</dt>
-                    <dd className="text-2xl font-bold tabular-nums">{product.retail_price === null ? '—' : formatFcfa(product.retail_price)}</dd>
+                    <dd className="text-2xl font-bold tabular-nums">{product.retail_price == null ? '—' : formatFcfa(product.retail_price)}</dd>
                 </div>
                 <div>
                     <dt className="text-pd-muted text-[13px] font-medium">Prix gros</dt>
-                    <dd className="text-2xl font-bold tabular-nums">
-                        {product.wholesale_price === null ? '—' : formatFcfa(product.wholesale_price)}
-                    </dd>
+                    <dd className="text-2xl font-bold tabular-nums">{product.wholesale_price == null ? '—' : formatFcfa(product.wholesale_price)}</dd>
                 </div>
                 <div className="col-span-2">
                     <dt className="text-pd-muted text-[13px] font-medium">Coût de revient théorique</dt>
                     <dd className="text-[15px] font-semibold tabular-nums">
-                        {product.cost === null ? 'Non calculé (pas de fiche technique)' : formatFcfa(product.cost)}
+                        {product.cost == null ? 'Non calculé (pas de fiche technique)' : formatFcfa(product.cost)}
                     </dd>
                 </div>
             </dl>
@@ -301,7 +261,7 @@ function CostCard({ product, canEdit }: { product: RawMaterial; canEdit: boolean
 
     return (
         <Card title="Coût de référence">
-            <p className="text-2xl font-bold tabular-nums">{product.reference_cost === null ? '—' : formatFcfa(product.reference_cost)}</p>
+            <p className="text-2xl font-bold tabular-nums">{product.reference_cost == null ? '—' : formatFcfa(product.reference_cost)}</p>
             <p className="text-pd-muted text-[13px]">
                 par {per}
                 {product.purchase_factor && ` (${formatUnits(product.purchase_factor, product.stock_unit_short, product.stock_unit_plural)})`}. Sert

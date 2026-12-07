@@ -15,7 +15,6 @@ import { type RecipeDetail } from './show';
 
 type LineForm = { ingredient_id: string; quantity: string; unit_id: string };
 type RecipeForm = {
-    code: string;
     name: string;
     kind: 'standard' | 'eps';
     batch_label: string;
@@ -34,7 +33,6 @@ interface Props {
 /** Nouvelle fiche, ou nouvelle version (la version en cours n'est jamais modifiée). */
 export default function RecipeFormPage({ recipe, materials, units }: Props) {
     const { data, setData, post, processing, errors } = useForm<RecipeForm>({
-        code: recipe?.code ?? '',
         name: recipe?.name ?? '',
         kind: recipe?.kind ?? 'standard',
         batch_label: recipe?.batch_label ?? '',
@@ -83,17 +81,13 @@ export default function RecipeFormPage({ recipe, materials, units }: Props) {
                 <OnlineFieldset>
                     <Card title="Fiche">
                         <div className="grid gap-5 sm:grid-cols-2">
-                            <Field id="code" label="Code" hint="ex. R-BOUL-02" error={formErrors.code}>
-                                <Input
-                                    id="code"
-                                    value={data.code}
-                                    onChange={(e) => setData('code', e.target.value.toUpperCase())}
-                                    readOnly={recipe !== null}
-                                    maxLength={20}
-                                    required
-                                />
-                            </Field>
-                            <Field id="name" label="Nom" error={formErrors.name}>
+                            <Field
+                                id="name"
+                                label="Nom"
+                                hint={recipe ? undefined : 'Le code est attribué automatiquement.'}
+                                error={formErrors.name}
+                                className="sm:col-span-2"
+                            >
                                 <Input id="name" value={data.name} onChange={(e) => setData('name', e.target.value)} required />
                             </Field>
                             <div className="grid gap-1.5 sm:col-span-2">

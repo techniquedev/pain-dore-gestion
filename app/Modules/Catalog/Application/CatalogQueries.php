@@ -8,7 +8,9 @@ use App\Modules\Catalog\Domain\RecipeCost;
 use App\Modules\Shared\Domain\Decimal;
 use App\Modules\Shared\Domain\Id;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use stdClass;
 
 /**
  * Lectures du catalogue pour les écrans (aucune écriture). Le coût de revient
@@ -32,13 +34,13 @@ final class CatalogQueries
             ])->all());
     }
 
-    /** @return list<array{id: string, name: string, kind: string}> */
+    /** @return list<array{id: string, code: string, name: string, kind: string}> */
     public function categories(?string $kind = null): array
     {
         return array_values(DB::table('product_categories')->whereNull('deleted_at')
             ->when($kind !== null, fn ($q) => $q->where('kind', $kind))
-            ->orderBy('name')->get(['id', 'name', 'kind'])
-            ->map(fn (object $c) => ['id' => (string) $c->id, 'name' => (string) $c->name, 'kind' => (string) $c->kind])->all());
+            ->orderBy('name')->get(['id', 'code', 'name', 'kind'])
+            ->map(fn (object $c) => ['id' => (string) $c->id, 'code' => (string) $c->code, 'name' => (string) $c->name, 'kind' => (string) $c->kind])->all());
     }
 
     /**
@@ -49,20 +51,13 @@ final class CatalogQueries
     public function finishedProducts(): array
     {
         $prices = $this->currentPrices();
-        $rows = DB::table('products as p')->leftJoin('product_categories as c', 'c.id', '=', 'p.category_id')
-            ->where('p.type', 'finished')->whereNull('p.deleted_at')->orderBy('p.sku')
-            ->get(['p.id', 'p.sku', 'p.name', 'p.format', 'p.unit_weight_grams', 'p.recipe_code', 'p.is_active', 'p.version', 'p.category_id', 'c.name as category']);
 
-        return array_values($rows->map(function (object $p) use ($prices) {
+        return array_values($this->productRows('finished')->map(function (object $p) use ($prices) {
             $id = (string) $p->id;
             $recipe = $p->recipe_code === null ? null : $this->currentRecipe((string) $p->recipe_code);
 
             return [
-                'id' => $id,
-                'sku' => (string) $p->sku,
-                'name' => (string) $p->name,
-                'category_id' => $p->category_id === null ? null : (string) $p->category_id,
-                'category' => $p->category === null ? null : (string) $p->category,
+                ...$this->sheet($p),
                 'format' => $p->format === null ? null : (string) $p->format,
                 'unit_weight_grams' => $p->unit_weight_grams === null ? null : Decimal::trim((string) $p->unit_weight_grams),
                 'retail_price' => $prices[$id]['retail'] ?? null,
@@ -70,8 +65,6 @@ final class CatalogQueries
                 'recipe_code' => $p->recipe_code === null ? null : (string) $p->recipe_code,
                 'recipe_label' => $recipe === null ? null : $recipe['code'].($recipe['kind'] === 'eps' ? ' (EPS)' : '').' · '.$recipe['name'],
                 'cost' => $recipe === null ? null : $this->costPerPiece($recipe, $p->unit_weight_grams === null ? null : (string) $p->unit_weight_grams),
-                'is_active' => (bool) $p->is_active,
-                'version' => (int) $p->version,
             ];
         })->all());
     }
@@ -84,42 +77,62 @@ final class CatalogQueries
     public function rawMaterials(): array
     {
         $costs = DB::table('product_costs')->whereNull('valid_to')->pluck('amount', 'product_id');
-        $rows = DB::table('products as p')
+
+        return array_values($this->productRows('raw')->map(fn (object $p) => $this->sheet($p) + [
+            'reference_cost' => isset($costs[$p->id]) ? (int) $costs[$p->id] : null,
+        ])->all());
+    }
+
+    /** Chemin de la photo d'un produit sur le disque privé, ou null. */
+    public function photoPath(string $productId): ?string
+    {
+        $path = DB::table('products')->where('id', $productId)->whereNull('deleted_at')->value('photo_path');
+
+        return $path === null ? null : (string) $path;
+    }
+
+    /** @return Collection<int, stdClass> */
+    private function productRows(string $type): Collection
+    {
+        return DB::table('products as p')
             ->join('units as su', 'su.id', '=', 'p.stock_unit_id')
             ->leftJoin('units as pu', 'pu.id', '=', 'p.purchase_unit_id')
             ->leftJoin('product_categories as c', 'c.id', '=', 'p.category_id')
-            ->where('p.type', 'raw')->whereNull('p.deleted_at')->orderBy('p.sku')
-            ->get(['p.id', 'p.sku', 'p.name', 'p.alert_threshold', 'p.is_active', 'p.version', 'p.category_id', 'p.purchase_unit_id',
-                'c.name as category', 'su.code as stock_unit', 'su.label as stock_unit_label', 'su.factor_to_base as stock_factor',
+            ->where('p.type', $type)->whereNull('p.deleted_at')->orderBy('p.sku')
+            ->get(['p.*', 'c.name as category', 'su.code as stock_unit', 'su.label as stock_unit_label', 'su.factor_to_base as stock_factor',
                 'su.short_label as stock_short', 'su.short_plural as stock_plural',
                 'pu.label as purchase_unit_label', 'pu.factor_to_base as purchase_factor',
                 'pu.short_label as purchase_short', 'pu.short_plural as purchase_plural']);
+    }
 
-        return array_values($rows->map(function (object $p) use ($costs) {
-            $factor = $p->purchase_factor === null ? null : Decimal::trim(Decimal::div((string) $p->purchase_factor, (string) $p->stock_factor));
+    /** @return array<string, mixed> champs communs aux produits finis et aux matières, sans aucun montant */
+    private function sheet(stdClass $p): array
+    {
+        $factor = $p->purchase_factor === null ? null : Decimal::trim(Decimal::div((string) $p->purchase_factor, (string) $p->stock_factor));
 
-            return [
-                'id' => (string) $p->id,
-                'sku' => (string) $p->sku,
-                'name' => (string) $p->name,
-                'category_id' => $p->category_id === null ? null : (string) $p->category_id,
-                'category' => $p->category === null ? null : (string) $p->category,
-                'stock_unit' => (string) $p->stock_unit,
-                'stock_unit_label' => (string) $p->stock_unit_label,
-                'purchase_unit_id' => $p->purchase_unit_id === null ? null : (string) $p->purchase_unit_id,
-                'purchase_unit_label' => $p->purchase_unit_label === null ? null : (string) $p->purchase_unit_label,
-                'purchase_factor' => $factor,
-                'minimum' => Decimal::trim((string) $p->alert_threshold),
-                'minimum_purchase' => $factor === null ? null : Decimal::trim(Decimal::round(Decimal::div((string) $p->alert_threshold, $factor), 2)),
-                'stock_unit_short' => (string) ($p->stock_short ?? $p->stock_unit),
-                'stock_unit_plural' => (string) ($p->stock_plural ?? $p->stock_unit),
-                'purchase_unit_short' => $p->purchase_short === null ? null : (string) $p->purchase_short,
-                'purchase_unit_plural' => $p->purchase_plural === null ? null : (string) $p->purchase_plural,
-                'reference_cost' => isset($costs[$p->id]) ? (int) $costs[$p->id] : null,
-                'is_active' => (bool) $p->is_active,
-                'version' => (int) $p->version,
-            ];
-        })->all());
+        return [
+            'id' => (string) $p->id,
+            'sku' => (string) $p->sku,
+            'name' => (string) $p->name,
+            'description' => $p->description === null ? null : (string) $p->description,
+            'category_id' => $p->category_id === null ? null : (string) $p->category_id,
+            'category' => $p->category === null ? null : (string) $p->category,
+            'stock_unit' => (string) $p->stock_unit,
+            'stock_unit_label' => (string) $p->stock_unit_label,
+            'purchase_unit_id' => $p->purchase_unit_id === null ? null : (string) $p->purchase_unit_id,
+            'purchase_unit_label' => $p->purchase_unit_label === null ? null : (string) $p->purchase_unit_label,
+            'purchase_factor' => $factor,
+            'minimum' => Decimal::trim((string) $p->alert_threshold),
+            'minimum_purchase' => $factor === null ? null : Decimal::trim(Decimal::round(Decimal::div((string) $p->alert_threshold, $factor), 2)),
+            'stock_unit_short' => (string) ($p->stock_short ?? $p->stock_unit),
+            'stock_unit_plural' => (string) ($p->stock_plural ?? $p->stock_unit),
+            'purchase_unit_short' => $p->purchase_short === null ? null : (string) $p->purchase_short,
+            'purchase_unit_plural' => $p->purchase_plural === null ? null : (string) $p->purchase_plural,
+            'is_perishable' => (bool) $p->is_perishable,
+            'has_photo' => $p->photo_path !== null,
+            'is_active' => (bool) $p->is_active,
+            'version' => (int) $p->version,
+        ];
     }
 
     /**
@@ -148,7 +161,7 @@ final class CatalogQueries
 
         return $product + [
             'type' => (string) $type,
-            'history' => array_values($history->map(fn (object $h) => [
+            'price_history' => array_values($history->map(fn (object $h) => [
                 'price_type' => (string) ($h->price_type ?? 'reference_cost'),
                 'amount' => (int) $h->amount,
                 'valid_from' => self::iso($h->valid_from),

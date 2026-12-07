@@ -5,82 +5,71 @@ declare(strict_types=1);
 namespace App\Modules\Catalog\Application\Actions;
 
 use App\Modules\Catalog\Application\Data\ProductData;
-use App\Modules\Catalog\Infrastructure\Models\Product;
-use App\Modules\Catalog\Infrastructure\Models\ProductPrice;
+use App\Modules\Catalog\Application\ProductRules;
+use App\Modules\Catalog\Domain\PriceType;
+use App\Modules\Identity\Application\AuditTrail;
 use App\Modules\Identity\Application\Authorizer;
 use App\Modules\Identity\Domain\Permissions;
+use App\Modules\Shared\Application\CodeGenerator;
 use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
 use App\Modules\Shared\Domain\Id;
-use App\Modules\Shared\Domain\Quantity;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Crée un produit (fini ou matière première) et, s'il est fourni, son prix
- * enseigne. Une transaction : produit + prix + audit + outbox, ou rien.
+ * Crée un produit fini ou une matière première, avec ses prix ou son coût s'ils
+ * sont fournis (direction seulement). Une transaction : produit + prix + audit +
+ * outbox, ou rien. Le code est automatique ; le stock commence à 0 (aucun mouvement).
  */
 final class CreateProduct
 {
     public function __construct(
         private readonly Authorizer $authorizer,
         private readonly Outbox $outbox,
+        private readonly AuditTrail $audit,
+        private readonly CodeGenerator $codes,
+        private readonly ProductRules $rules,
+        private readonly ChangeProductPrice $prices,
+        private readonly ChangeReferenceCost $costs,
     ) {}
 
-    public function handle(string $actorId, ProductData $data): Product
+    /** @return array{id: string, sku: string} */
+    public function handle(string $actorId, ProductData $data): array
     {
         $this->authorizer->ensure($actorId, Permissions::PRODUCT_CREATE);
-
+        if ($data->hasPrices()) {
+            $this->authorizer->ensure($actorId, Permissions::PRICE_UPDATE);
+        }
         if (! in_array($data->type, ['finished', 'raw'], true)) {
             throw new BusinessRuleViolation('Type de produit invalide.');
         }
-        $threshold = Quantity::of($data->alertThreshold, 'base');
-        if ($threshold->isNegative()) {
-            throw new BusinessRuleViolation("Le seuil d'alerte ne peut pas être négatif.");
-        }
-        $data->price?->assertNotNegative();
 
-        return Transaction::run(function () use ($actorId, $data, $threshold) {
-            $product = Product::create([
-                'sku' => $data->sku,
-                'name' => $data->name,
-                'type' => $data->type,
-                'category_id' => $data->categoryId,
-                'stock_unit_id' => $data->stockUnitId,
-                'alert_threshold' => $threshold->toDecimal(),
-                'allow_negative_stock' => $data->allowNegativeStock,
-                'created_by' => $actorId,
+        return Transaction::run(function () use ($actorId, $data) {
+            $sheet = $this->rules->values($actorId, $data->sheet, $data->type, $data->stockUnitId);
+            $id = Id::generate();
+            $sku = $this->codes->product($data->type);
+            $now = now('UTC');
+            $values = ['sku' => $sku, 'type' => $data->type, 'stock_unit_id' => $data->stockUnitId] + $sheet;
+            DB::table('products')->insert($values + [
+                'id' => $id, 'allow_negative_stock' => false, 'is_active' => true, 'version' => 1,
+                'created_at' => $now, 'updated_at' => $now, 'created_by' => $actorId,
             ]);
 
-            if ($data->price !== null) {
-                ProductPrice::create([
-                    'product_id' => $product->id,
-                    'site_id' => null,
-                    'amount' => $data->price->amount,
-                    'valid_from' => now('UTC'),
-                    'created_by' => $actorId,
-                ]);
+            $this->audit->record($actorId, 'catalog.product.created', 'products', $id, null, null, $values);
+            $this->outbox->record('catalog.product.created', 'products', $id, 1, $values, null);
+
+            if ($data->retailPrice !== null) {
+                $this->prices->handle($actorId, $id, PriceType::Retail, $data->retailPrice);
+            }
+            if ($data->wholesalePrice !== null) {
+                $this->prices->handle($actorId, $id, PriceType::Wholesale, $data->wholesalePrice);
+            }
+            if ($data->referenceCost !== null) {
+                $this->costs->handle($actorId, $id, $data->referenceCost);
             }
 
-            $payload = [
-                'sku' => $data->sku, 'name' => $data->name, 'type' => $data->type,
-                'category_id' => $data->categoryId, 'stock_unit_id' => $data->stockUnitId,
-                'alert_threshold' => $threshold->toDecimal(), 'allow_negative_stock' => $data->allowNegativeStock,
-                'price' => $data->price?->amount,
-            ];
-
-            DB::table('audit_logs')->insert([
-                'id' => Id::generate(),
-                'site_id' => null,
-                'user_id' => $actorId,
-                'action' => 'catalog.product.created', 'entity' => 'products',
-                'entity_id' => $product->id,
-                'before' => null, 'after' => json_encode($payload), 'created_at' => now('UTC'),
-            ]);
-
-            $this->outbox->record('catalog.product.created', 'products', $product->id, 1, $payload, null);
-
-            return $product;
+            return ['id' => $id, 'sku' => $sku];
         });
     }
 }

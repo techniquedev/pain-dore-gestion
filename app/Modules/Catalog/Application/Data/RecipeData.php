@@ -10,7 +10,7 @@ final class RecipeData
      * @param  list<array{ingredient_id: string, quantity: string, unit_id: string}>  $lines  quantités par unité de production
      */
     public function __construct(
-        public readonly string $code,
+        public readonly ?string $code,                   // fiche à réviser ; null : nouvelle fiche, code automatique
         public readonly string $name,
         public readonly string $kind,                    // standard | eps
         public readonly string $batchLabel,              // unité de production : « 1 sac de farine (50 kg) »
@@ -35,7 +35,7 @@ final class RecipeData
         }
 
         return new self(
-            code: (string) $input['code'],
+            code: $optional('code'),
             name: (string) $input['name'],
             kind: (string) $input['kind'],
             batchLabel: (string) $input['batch_label'],

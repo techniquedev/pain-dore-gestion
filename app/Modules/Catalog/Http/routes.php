@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware(['web', 'auth'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('products', [ProductController::class, 'index'])->name('products.index');
+    Route::post('products', [ProductController::class, 'store'])->name('products.store');
+    Route::get('products/{product}/photo', [ProductController::class, 'photo'])->whereUuid('product')->name('products.photo');
     Route::get('products/{product}', [ProductController::class, 'show'])->whereUuid('product')->name('products.show');
     Route::put('products/{product}', [ProductController::class, 'update'])->whereUuid('product')->name('products.update');
     Route::post('products/{product}/prices', [ProductController::class, 'price'])->whereUuid('product')->name('products.price');

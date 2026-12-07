@@ -20,9 +20,9 @@ interface Line {
     quantity: string;
     unit_id: string;
     unit: string;
-    reference_cost: number | null;
+    reference_cost?: number | null;
     purchase_unit_label: string | null;
-    line_cost: number | null;
+    line_cost?: number | null;
 }
 
 interface ProductRow {
@@ -31,7 +31,7 @@ interface ProductRow {
     name: string;
     format: string | null;
     expected_pieces: string | null;
-    cost: number | null;
+    cost?: number | null;
 }
 
 export interface RecipeDetail {
@@ -45,7 +45,7 @@ export interface RecipeDetail {
     expected_pieces: string | null;
     eps: string | null;
     instructions: string | null;
-    batch_cost: number | null;
+    batch_cost?: number | null;
     lines: Line[];
     products: ProductRow[];
     versions: { revision: number; created_at: string | null; author: string | null }[];
@@ -65,7 +65,7 @@ const lineColumns: Column<Line>[] = [
         header: 'Coût de référence',
         align: 'right',
         cell: (l) =>
-            l.reference_cost === null ? (
+            l.reference_cost == null ? (
                 <Badge variant="warning">À saisir</Badge>
             ) : (
                 <span className="tabular-nums">
@@ -78,7 +78,7 @@ const lineColumns: Column<Line>[] = [
         key: 'cost',
         header: 'Coût',
         align: 'right',
-        cell: (l) => <span className="tabular-nums">{l.line_cost === null ? '—' : formatFcfa(l.line_cost)}</span>,
+        cell: (l) => <span className="tabular-nums">{l.line_cost == null ? '—' : formatFcfa(l.line_cost)}</span>,
     },
 ];
 
@@ -104,11 +104,14 @@ const productColumns: Column<ProductRow>[] = [
         key: 'cost',
         header: <CostHeader />,
         align: 'right',
-        cell: (p) => <span className="tabular-nums">{p.cost === null ? '—' : formatFcfa(p.cost)}</span>,
+        cell: (p) => <span className="tabular-nums">{p.cost == null ? '—' : formatFcfa(p.cost)}</span>,
     },
 ];
 
-export default function RecipeShow({ recipe, can }: { recipe: RecipeDetail; can: { manage: boolean } }) {
+export default function RecipeShow({ recipe, can }: { recipe: RecipeDetail; can: { manage: boolean; view_values: boolean } }) {
+    // Coûts : direction seulement.
+    const visible = <T,>(columns: Column<T>[]) => (can.view_values ? columns : columns.filter((c) => c.key !== 'ref' && c.key !== 'cost'));
+
     return (
         <AppLayout title={`Fiche ${recipe.code}`}>
             <Link href={route('admin.products.index')} className="text-pd-muted hover:text-pd-ink mb-3 inline-flex items-center gap-1.5 text-sm">
@@ -165,21 +168,24 @@ export default function RecipeShow({ recipe, can }: { recipe: RecipeDetail; can:
                 ) : (
                     <KpiCard label="Pièces attendues" value={formatQuantity(recipe.expected_pieces ?? '0')} sub="par unité de production" />
                 )}
-                <KpiCard
-                    label="Coût matières"
-                    value={recipe.batch_cost === null ? '—' : formatFcfa(recipe.batch_cost)}
-                    sub="par unité de production"
-                />
+                {can.view_values && (
+                    <KpiCard
+                        label="Coût matières"
+                        value={recipe.batch_cost == null ? '—' : formatFcfa(recipe.batch_cost)}
+                        sub="par unité de production"
+                    />
+                )}
             </div>
 
             <h2 className="text-pd-ink mb-3 text-base font-semibold">Matières</h2>
-            <DataTable columns={lineColumns} rows={recipe.lines} rowKey={(l) => l.ingredient_id} />
+            <DataTable columns={visible(lineColumns)} rows={recipe.lines} rowKey={(l) => l.ingredient_id} />
 
             <h2 className="text-pd-ink mt-8 mb-3 text-base font-semibold">Produits fabriqués avec cette fiche</h2>
-            <DataTable columns={productColumns} rows={recipe.products} rowKey={(p) => p.id} empty="Aucun produit n’utilise cette fiche." />
+            <DataTable columns={visible(productColumns)} rows={recipe.products} rowKey={(p) => p.id} empty="Aucun produit n’utilise cette fiche." />
             {recipe.kind === 'eps' && (
                 <p className="text-pd-muted mt-2 text-xs">
-                    Pièces attendues = poids de pâte ÷ grammage du produit ; coût de revient = coût matières × grammage ÷ poids de pâte.
+                    Pièces attendues = poids de pâte ÷ grammage du produit
+                    {can.view_values && ' ; coût de revient = coût matières × grammage ÷ poids de pâte'}.
                 </p>
             )}
 

@@ -20,7 +20,7 @@ final class SaveRecipeRequest extends FormRequest
         $decimal = 'regex:/^\d+([.,]\d{1,3})?$/';
 
         return [
-            'code' => ['required', 'string', 'max:20'],
+            'code' => ['nullable', 'string', 'max:20'],   // fiche à réviser ; vide : nouvelle fiche
             'name' => ['required', 'string', 'max:255'],
             'kind' => ['required', 'in:standard,eps'],
             'batch_label' => ['required', 'string', 'max:100'],

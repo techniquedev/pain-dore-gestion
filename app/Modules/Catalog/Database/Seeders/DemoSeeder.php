@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Catalog\Database\Seeders;
 
+use App\Modules\Shared\Application\CodeGenerator;
 use App\Modules\Shared\Domain\Decimal;
 use App\Modules\Shared\Domain\Id;
 use Illuminate\Database\Query\Builder;
@@ -15,7 +16,7 @@ use LogicException;
  * Catalogue de démonstration (maquette-reference.md §4 et §5) : unités et
  * conditionnements, catégories, 12 matières premières (unité d'achat, minimum,
  * coût de référence = CMP de la maquette), 16 produits finis (prix détail et gros),
- * fiches techniques R-BOUL-01 (EPS), R-VIEN-01 (croissant), R-YAO-01 (yaourt vanille).
+ * fiches techniques REC-0001 (EPS), REC-0002 (croissant), REC-0003 (yaourt vanille).
  *
  * Idempotent : une donnée déjà présente (même code d'unité, nom de catégorie,
  * SKU, prix ou coût en cours, code de fiche) est conservée telle quelle.
@@ -44,7 +45,7 @@ final class DemoSeeder extends Seeder
         'PQT100' => ['Paquet de 100', 'pc', '100', 'paquet', 'paquets'],
     ];
 
-    /** nom => type */
+    /** nom => type ; codes CAT-0001… dans cet ordre */
     public const CATEGORIES = [
         'Boulangerie' => 'finished',
         'Viennoiserie' => 'finished',
@@ -56,54 +57,57 @@ final class DemoSeeder extends Seeder
 
     /** sku => [nom, unité de stock, unité d'achat, minimum (unité de stock), coût de référence FCFA / unité d'achat] */
     public const RAW_MATERIALS = [
-        'MP-01' => ['Farine de blé type 55', 'kg', 'SAC50', '500', 28500],
-        'MP-02' => ['Levure boulangère', 'kg', 'CRT-LEV', '20', 9000],
-        'MP-03' => ['Sel alimentaire', 'kg', 'SAC25', '50', 8000],
-        'MP-04' => ['Sucre en poudre', 'kg', 'SAC50', '150', 32000],
-        'MP-05' => ['Lait en poudre', 'kg', 'CRT25KG', '50', 72000],
-        'MP-06' => ['Œufs frais', 'pc', 'PLT30', '300', 3600],
-        'MP-07' => ['Margarine / beurre', 'kg', 'CRT10KG', '30', 18000],
-        'MP-08' => ['Glace (eau glacée)', 'kg', 'BLOC20', '100', 1000],
-        'MP-09' => ['Arôme vanille / cacao', 'L', 'L-KG', '2', 6500],
-        'MP-10' => ['Pots yaourt 125 ml + opercules', 'pc', 'CRT1000', '1000', 25000],
-        'MP-11' => ['Cônes et pots glace', 'pc', 'CRT500', '500', 17500],
-        'MP-12' => ['Sachets papier pain', 'pc', 'PQT100', '1000', 2000],
+        'MP-0001' => ['Farine de blé type 55', 'kg', 'SAC50', '500', 28500],
+        'MP-0002' => ['Levure boulangère', 'kg', 'CRT-LEV', '20', 9000],
+        'MP-0003' => ['Sel alimentaire', 'kg', 'SAC25', '50', 8000],
+        'MP-0004' => ['Sucre en poudre', 'kg', 'SAC50', '150', 32000],
+        'MP-0005' => ['Lait en poudre', 'kg', 'CRT25KG', '50', 72000],
+        'MP-0006' => ['Œufs frais', 'pc', 'PLT30', '300', 3600],
+        'MP-0007' => ['Margarine / beurre', 'kg', 'CRT10KG', '30', 18000],
+        'MP-0008' => ['Glace (eau glacée)', 'kg', 'BLOC20', '100', 1000],
+        'MP-0009' => ['Arôme vanille / cacao', 'L', 'L-KG', '2', 6500],
+        'MP-0010' => ['Pots yaourt 125 ml + opercules', 'pc', 'CRT1000', '1000', 25000],
+        'MP-0011' => ['Cônes et pots glace', 'pc', 'CRT500', '500', 17500],
+        'MP-0012' => ['Sachets papier pain', 'pc', 'PQT100', '1000', 2000],
     ];
+
+    /** Lot et DLC demandés à la réception : levure, œufs, margarine. Les produits finis le sont tous. */
+    public const PERISHABLE_MATERIALS = ['MP-0002', 'MP-0006', 'MP-0007'];
 
     /** sku => [nom, catégorie, format, grammage, prix détail, prix gros, fiche technique] */
     public const FINISHED_PRODUCTS = [
-        'PF-01' => ['Pain standard', 'Boulangerie', '150 g', '150', 150, 130, 'R-BOUL-01'],
-        'PF-02' => ['Pain standard', 'Boulangerie', '100 g', '100', 100, 85, 'R-BOUL-01'],
-        'PF-03' => ['Pain standard', 'Boulangerie', '50 g', '50', 50, 45, 'R-BOUL-01'],
-        'PF-04' => ['Pain découpé', 'Boulangerie', '115 g', '115', 115, 100, 'R-BOUL-01'],
-        'PF-05' => ['Croissant', 'Viennoiserie', '70 g', '70', 350, 300, 'R-VIEN-01'],
-        'PF-06' => ['Pain au chocolat', 'Viennoiserie', '80 g', '80', 400, 350, null],
-        'PF-07' => ['Éclair vanille', 'Pâtisserie', 'pièce', null, 500, 420, null],
-        'PF-08' => ['Beignet sucré', 'Pâtisserie', 'pièce', null, 150, 120, null],
-        'PF-09' => ['Gâteau moyen 20 cm', 'Pâtisserie', 'pièce', null, 15000, null, null],
-        'PF-10' => ['Gâteau 2 étages', 'Pâtisserie', 'pièce', null, 25000, null, null],
-        'PF-11' => ['Yaourt vanille', 'Yaourt', 'pot 125 ml', null, 200, 170, 'R-YAO-01'],
-        'PF-12' => ['Yaourt nature', 'Yaourt', 'pot 125 ml', null, 175, 150, null],
-        'PF-13' => ['Yaourt grand format', 'Yaourt', 'pot 500 ml', null, 750, 650, null],
-        'PF-14' => ['Crème glacée cornet', 'Glace', 'cornet 100 ml', null, 300, 250, null],
-        'PF-15' => ['Crème glacée pot', 'Glace', 'pot 125 ml', null, 500, 430, null],
-        'PF-16' => ['Crème glacée bac familial', 'Glace', '1 L', null, 3000, 2600, null],
+        'PF-0001' => ['Pain standard', 'Boulangerie', '150 g', '150', 150, 130, 'REC-0001'],
+        'PF-0002' => ['Pain standard', 'Boulangerie', '100 g', '100', 100, 85, 'REC-0001'],
+        'PF-0003' => ['Pain standard', 'Boulangerie', '50 g', '50', 50, 45, 'REC-0001'],
+        'PF-0004' => ['Pain découpé', 'Boulangerie', '115 g', '115', 115, 100, 'REC-0001'],
+        'PF-0005' => ['Croissant', 'Viennoiserie', '70 g', '70', 350, 300, 'REC-0002'],
+        'PF-0006' => ['Pain au chocolat', 'Viennoiserie', '80 g', '80', 400, 350, null],
+        'PF-0007' => ['Éclair vanille', 'Pâtisserie', 'pièce', null, 500, 420, null],
+        'PF-0008' => ['Beignet sucré', 'Pâtisserie', 'pièce', null, 150, 120, null],
+        'PF-0009' => ['Gâteau moyen 20 cm', 'Pâtisserie', 'pièce', null, 15000, null, null],
+        'PF-0010' => ['Gâteau 2 étages', 'Pâtisserie', 'pièce', null, 25000, null, null],
+        'PF-0011' => ['Yaourt vanille', 'Yaourt', 'pot 125 ml', null, 200, 170, 'REC-0003'],
+        'PF-0012' => ['Yaourt nature', 'Yaourt', 'pot 125 ml', null, 175, 150, null],
+        'PF-0013' => ['Yaourt grand format', 'Yaourt', 'pot 500 ml', null, 750, 650, null],
+        'PF-0014' => ['Crème glacée cornet', 'Glace', 'cornet 100 ml', null, 300, 250, null],
+        'PF-0015' => ['Crème glacée pot', 'Glace', 'pot 125 ml', null, 500, 430, null],
+        'PF-0016' => ['Crème glacée bac familial', 'Glace', '1 L', null, 3000, 2600, null],
     ];
 
     /**
      * code => [nom, type, unité de production, pièces attendues | poids de pâte (g), [sku => [quantité, unité]]]
-     * R-BOUL-01 : 80 kg de pâte par sac de farine, soit 547,9 EPS de 146 g (RG-01 : au moins 400).
+     * REC-0001 : 80 kg de pâte par sac de farine, soit 547,9 EPS de 146 g (RG-01 : au moins 400).
      */
     public const RECIPES = [
-        'R-BOUL-01' => ['Pain standard (EPS)', 'eps', '1 sac de farine (50 kg)', '80000', [
-            'MP-01' => ['1', 'SAC50'], 'MP-02' => ['0.5', 'kg'], 'MP-03' => ['1', 'kg'], 'MP-04' => ['0.5', 'kg'], 'MP-08' => ['10', 'kg'],
+        'REC-0001' => ['Pain standard (EPS)', 'eps', '1 sac de farine (50 kg)', '80000', [
+            'MP-0001' => ['1', 'SAC50'], 'MP-0002' => ['0.5', 'kg'], 'MP-0003' => ['1', 'kg'], 'MP-0004' => ['0.5', 'kg'], 'MP-0008' => ['10', 'kg'],
         ]],
-        'R-VIEN-01' => ['Pâte feuilletée : croissant', 'standard', '1 fournée (10 kg de farine)', '150', [
-            'MP-01' => ['10', 'kg'], 'MP-07' => ['5', 'kg'], 'MP-04' => ['1', 'kg'], 'MP-06' => ['30', 'pc'],
-            'MP-02' => ['0.3', 'kg'], 'MP-03' => ['0.2', 'kg'], 'MP-05' => ['0.5', 'kg'],
+        'REC-0002' => ['Pâte feuilletée : croissant', 'standard', '1 fournée (10 kg de farine)', '150', [
+            'MP-0001' => ['10', 'kg'], 'MP-0007' => ['5', 'kg'], 'MP-0004' => ['1', 'kg'], 'MP-0006' => ['30', 'pc'],
+            'MP-0002' => ['0.3', 'kg'], 'MP-0003' => ['0.2', 'kg'], 'MP-0005' => ['0.5', 'kg'],
         ]],
-        'R-YAO-01' => ['Yaourt vanille', 'standard', '1 cuve (100 pots)', '100', [
-            'MP-05' => ['1.5', 'kg'], 'MP-04' => ['1', 'kg'], 'MP-09' => ['0.05', 'L'], 'MP-10' => ['100', 'pc'],
+        'REC-0003' => ['Yaourt vanille', 'standard', '1 cuve (100 pots)', '100', [
+            'MP-0005' => ['1.5', 'kg'], 'MP-0004' => ['1', 'kg'], 'MP-0009' => ['0.05', 'L'], 'MP-0010' => ['100', 'pc'],
         ]],
     ];
 
@@ -123,17 +127,22 @@ final class DemoSeeder extends Seeder
                 }
             }
 
-            foreach (self::CATEGORIES as $name => $kind) {
+            foreach (array_keys(self::CATEGORIES) as $i => $name) {
                 if ($this->existingId($this->categoryQuery($name)) === null) {
-                    DB::table('product_categories')->insert(['id' => Id::generate(), 'name' => $name, 'kind' => $kind] + $common);
+                    DB::table('product_categories')->insert(['id' => Id::generate(), 'code' => CodeGenerator::CATEGORY.sprintf('%04d', $i + 1),
+                        'name' => $name, 'kind' => self::CATEGORIES[$name]] + $common);
                 }
             }
+            CodeGenerator::reserve(CodeGenerator::CATEGORY, count(self::CATEGORIES));
+            CodeGenerator::reserve(CodeGenerator::RAW_MATERIAL, count(self::RAW_MATERIALS));
+            CodeGenerator::reserve(CodeGenerator::FINISHED_PRODUCT, count(self::FINISHED_PRODUCTS));
+            CodeGenerator::reserve(CodeGenerator::RECIPE, count(self::RECIPES));
 
             foreach (self::RAW_MATERIALS as $sku => [$name, $unit, $purchaseUnit, $minimum, $cost]) {
                 $id = $this->product($sku, [
                     'name' => $name, 'type' => 'raw', 'category_id' => $this->categoryId('Matières premières'),
                     'stock_unit_id' => $this->unitId($unit), 'purchase_unit_id' => $this->unitId($purchaseUnit),
-                    'alert_threshold' => $minimum,
+                    'alert_threshold' => $minimum, 'is_perishable' => in_array($sku, self::PERISHABLE_MATERIALS, true),
                 ], $common);
                 if (! DB::table('product_costs')->where('product_id', $id)->whereNull('valid_to')->exists()) {
                     DB::table('product_costs')->insert(['id' => Id::generate(), 'product_id' => $id, 'amount' => $cost, 'valid_from' => $now] + $common);
@@ -148,7 +157,7 @@ final class DemoSeeder extends Seeder
                 $id = $this->product($sku, [
                     'name' => $name, 'type' => 'finished', 'category_id' => $this->categoryId($category),
                     'stock_unit_id' => $this->unitId('pc'), 'format' => $format, 'unit_weight_grams' => $weight,
-                    'recipe_code' => $recipe, 'alert_threshold' => '0',
+                    'recipe_code' => $recipe, 'alert_threshold' => '0', 'is_perishable' => true,
                 ], $common);
                 foreach (['retail' => $retail, 'wholesale' => $wholesale] as $type => $amount) {
                     $exists = DB::table('product_prices')->where('product_id', $id)->where('price_type', $type)->whereNull('site_id')->exists();

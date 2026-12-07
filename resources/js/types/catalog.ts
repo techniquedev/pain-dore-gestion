@@ -1,24 +1,9 @@
-export interface FinishedProduct {
+/** Champs communs, sans montant. Les montants (« ? ») n'arrivent qu'à la direction : le serveur les retire pour les autres. */
+interface ProductSheet {
     id: string;
     sku: string;
     name: string;
-    category_id: string | null;
-    category: string | null;
-    format: string | null;
-    unit_weight_grams: string | null;
-    retail_price: number | null;
-    wholesale_price: number | null;
-    recipe_code: string | null;
-    recipe_label: string | null;
-    cost: number | null;
-    is_active: boolean;
-    version: number;
-}
-
-export interface RawMaterial {
-    id: string;
-    sku: string;
-    name: string;
+    description: string | null;
     category_id: string | null;
     category: string | null;
     stock_unit: string;
@@ -32,9 +17,24 @@ export interface RawMaterial {
     purchase_factor: string | null;
     minimum: string;
     minimum_purchase: string | null;
-    reference_cost: number | null;
+    is_perishable: boolean;
+    has_photo: boolean;
     is_active: boolean;
     version: number;
+}
+
+export interface FinishedProduct extends ProductSheet {
+    format: string | null;
+    unit_weight_grams: string | null;
+    recipe_code: string | null;
+    recipe_label: string | null;
+    retail_price?: number | null;
+    wholesale_price?: number | null;
+    cost?: number | null;
+}
+
+export interface RawMaterial extends ProductSheet {
+    reference_cost?: number | null;
 }
 
 export interface Unit {
@@ -49,6 +49,7 @@ export interface Unit {
 
 export interface Category {
     id: string;
+    code: string;
     name: string;
     kind: 'finished' | 'raw';
 }
@@ -61,8 +62,11 @@ export interface RecipeSummary {
 }
 
 export interface CatalogAbilities {
+    create: boolean;
     update: boolean;
     price: boolean;
     category: boolean;
     recipe: boolean;
+    view_values: boolean;
+    view_recipe: boolean;
 }
