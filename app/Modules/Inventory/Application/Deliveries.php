@@ -8,6 +8,7 @@ use App\Modules\Identity\Application\Accounts;
 use App\Modules\Identity\Application\Authorizer;
 use App\Modules\Identity\Application\Sites;
 use App\Modules\Identity\Domain\Permissions;
+use App\Modules\Inventory\Domain\DeliveryEventType;
 use App\Modules\Inventory\Domain\DeliveryStatus;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
 use App\Modules\Shared\Application\Contracts\ProductStockInfo;
@@ -22,8 +23,10 @@ use stdClass;
  * Lecture des bons de livraison. Aucun montant, et chaque quantité n'est présente
  * dans la réponse que si le lecteur y a droit (décisions du 07/12/2026) :
  * - demandé et envoyé : inventory.delivery.view_sent (magasinier central, direction) ;
- * - reçu, abîmés, lot, photo : la personne qui a réceptionné, et la direction ;
- * - écart : inventory.alert.manage (direction).
+ * - reçu, abîmés, lot, photo : après réception, les agents du site et la direction ;
+ * - écart : inventory.alert.manage (direction) ;
+ * - historique : sans view_sent, seulement création, envoi et réception (les demandes
+ *   de modification révéleraient les quantités envoyées).
  */
 final class Deliveries
 {
@@ -34,11 +37,25 @@ final class Deliveries
         private readonly ProductLookup $products,
     ) {}
 
-    /** @return list<array<string, mixed>> bons visibles, du plus récent au plus ancien */
-    public function list(string $userId): array
+    /** @return array<string, int> statut => nombre de bons, pour les statuts que l'utilisateur peut voir */
+    public function counts(string $userId): array
     {
-        $rows = $this->visible($userId)->orderByDesc('t.created_at')->orderByDesc('t.number')->limit(200)->get(self::COLUMNS);
-        $counts = DB::table('stock_transfer_lines')->whereIn('transfer_id', $rows->pluck('id')->all())
+        $statuses = $this->authorizer->allows($userId, Permissions::DELIVERY_CREATE) || $this->authorizer->allows($userId, Permissions::DELIVERY_SEND)
+            ? DeliveryStatus::cases() : [DeliveryStatus::Sent, DeliveryStatus::Received];
+        $counts = $this->visible($userId)->selectRaw('t.status, count(*) as total')->groupBy('t.status')->pluck('total', 'status');
+        $result = [];
+        foreach ($statuses as $status) {
+            $result[$status->value] = (int) ($counts[$status->value] ?? 0);
+        }
+
+        return $result;
+    }
+
+    /** @return list<array<string, mixed>> bons visibles dans ce statut, du plus récent au plus ancien */
+    public function list(string $userId, string $status): array
+    {
+        $rows = $this->visible($userId)->where('t.status', $status)->orderByDesc('t.created_at')->orderByDesc('t.number')->limit(200)->get(self::COLUMNS);
+        $counts = DB::table('stock_transfer_lines')->whereIn('transfer_id', $rows->pluck('id')->all())->where('requested_quantity', '>', 0)
             ->where(fn ($q) => $q->whereNull('sent_quantity')->orWhere('sent_quantity', '>', 0))
             ->selectRaw('transfer_id, count(*) as lines')->groupBy('transfer_id')->pluck('lines', 'transfer_id');
         $sites = $this->siteNames();
@@ -60,6 +77,12 @@ final class Deliveries
         return $todo === [] ? 0 : $this->visible($userId)->whereIn('t.status', $todo)->count();
     }
 
+    /** Demandes de modification en attente de la direction. */
+    public function changeRequests(string $userId): int
+    {
+        return $this->visible($userId)->where('t.status', DeliveryStatus::ChangeRequested->value)->count();
+    }
+
     /** @return array<string, mixed>|null null : bon inconnu ou hors de la portée de l'utilisateur */
     public function show(string $userId, string $deliveryId): ?array
     {
@@ -75,8 +98,13 @@ final class Deliveries
 
         $lines = $this->lines($t);
         $infos = $this->infos($lines);
+        $manage = $this->authorizer->allows($userId, Permissions::DELIVERY_CREATE, (string) $t->site_id);
+        $prepare = $t->status === DeliveryStatus::ToPrepare->value;
+        $send = $prepare && $this->authorizer->allows($userId, Permissions::DELIVERY_SEND, (string) $t->site_id);
 
         return $this->header($t, $this->siteNames()) + [
+            'version' => (int) $t->version,
+            'history' => $this->history($t, $viewSent),
             'created_by' => $names[(string) $t->created_by] ?? null,
             'sent_by' => $names[(string) $t->sent_by] ?? null,
             'received_by' => $names[(string) $t->received_by] ?? null,
@@ -102,9 +130,14 @@ final class Deliveries
                 return $row;
             })->all()),
             'can' => [
-                'send' => $t->status === DeliveryStatus::ToPrepare->value && $this->authorizer->allows($userId, Permissions::DELIVERY_SEND, (string) $t->site_id),
+                'send' => $send,
+                // La direction modifie le bon directement : pas de demande à soi-même.
+                'request_change' => $send && ! $manage,
+                'update' => $manage && $prepare,
+                'decide' => $manage && $t->status === DeliveryStatus::ChangeRequested->value,
+                'cancel' => $manage && ($prepare || $t->status === DeliveryStatus::Sent->value),
                 'receive' => $t->status === DeliveryStatus::Sent->value && $this->authorizer->allows($userId, Permissions::DELIVERY_RECEIVE, (string) $t->to_site_id),
-                'print' => $t->sent_at !== null,
+                'print' => in_array($t->status, self::PRINTABLE, true),
             ],
         ] + ($received && $viewReceived ? ['comment' => $t->comment] : []);
     }
@@ -117,7 +150,7 @@ final class Deliveries
      */
     public function printable(string $userId, string $deliveryId): ?array
     {
-        $t = $this->visible($userId)->where('t.id', $deliveryId)->whereNotNull('t.sent_at')->first(self::COLUMNS);
+        $t = $this->visible($userId)->where('t.id', $deliveryId)->whereIn('t.status', self::PRINTABLE)->first(self::COLUMNS);
         if ($t === null) {
             return null;
         }
@@ -143,13 +176,52 @@ final class Deliveries
         return $path === null ? null : (string) $path;
     }
 
+    /** Un bon annulé ne se remet plus à un livreur. */
+    private const PRINTABLE = ['sent', 'received'];
+
     private const COLUMNS = [
         't.*', 'f.code as from_code', 'f.name as from_name', 'd.code as to_code', 'd.name as to_name',
     ];
 
     private function canSeeReception(string $userId, stdClass $t): bool
     {
-        return $t->received_by === $userId || $this->authorizer->allows($userId, Permissions::DELIVERY_VIEW_RECEIVED);
+        return $t->status === DeliveryStatus::Received->value && ($this->authorizer->allows($userId, Permissions::DELIVERY_VIEW_RECEIVED)
+            || $this->authorizer->allows($userId, Permissions::DELIVERY_RECEIVE, (string) $t->to_site_id));
+    }
+
+    /** @return list<array<string, mixed>> du plus ancien au plus récent ; jamais de quantité reçue */
+    private function history(stdClass $t, bool $viewSent): array
+    {
+        $events = DB::table('stock_transfer_events')->where('transfer_id', $t->id)
+            ->when(! $viewSent, fn (Builder $q) => $q->whereIn('type', [
+                DeliveryEventType::Created->value, DeliveryEventType::Sent->value, DeliveryEventType::Received->value,
+            ]))->orderBy('created_at')->orderBy('id')->get();
+        $names = $this->accounts->names(array_values($events->pluck('created_by')->filter()->map(fn ($id) => (string) $id)->unique()->all()));
+        /** @var array<string, list<array{line_id: string, product_id: string, before: string|null, after: string}>> $changes */
+        $changes = [];
+        foreach ($events as $e) {
+            $changes[(string) $e->id] = $viewSent && $e->lines !== null ? json_decode((string) $e->lines, true, 512, JSON_THROW_ON_ERROR) : [];
+        }
+        $infos = $this->products->stockInfos(array_values(array_unique(array_column(array_merge(...array_values($changes)), 'product_id'))));
+
+        return array_values($events->map(fn (stdClass $e) => [
+            'id' => (string) $e->id,
+            'type' => (string) $e->type,
+            'label' => DeliveryEventType::from((string) $e->type)->label(),
+            'at' => self::iso($e->created_at),
+            'author' => $names[(string) $e->created_by] ?? null,
+        ] + ($viewSent ? [
+            'reason' => $e->reason,
+            'comment' => $e->comment,
+            'changes' => array_map(fn (array $c) => [
+                'line_id' => $c['line_id'],
+                'article' => isset($infos[$c['product_id']]) ? "{$infos[$c['product_id']]->sku} · {$infos[$c['product_id']]->name}" : 'Produit inconnu',
+                'stock_unit_short' => $infos[$c['product_id']]->stockUnitShort ?? '',
+                'stock_unit_plural' => $infos[$c['product_id']]->stockUnitPlural ?? '',
+                'before' => self::quantity($c['before']),
+                'after' => self::quantity($c['after']),
+            ], $changes[(string) $e->id]),
+        ] : []))->all());
     }
 
     /**
@@ -191,10 +263,10 @@ final class Deliveries
         ];
     }
 
-    /** @return Collection<int, stdClass> après l'envoi, un article non envoyé ne figure plus sur le bon */
+    /** @return Collection<int, stdClass> sans les articles retirés du bon ni, après l'envoi, ceux qui n'ont pas été envoyés */
     private function lines(stdClass $t): Collection
     {
-        return DB::table('stock_transfer_lines')->where('transfer_id', $t->id)
+        return DB::table('stock_transfer_lines')->where('transfer_id', $t->id)->where('requested_quantity', '>', 0)
             ->when($t->sent_at !== null, fn (Builder $q) => $q->where('sent_quantity', '>', 0))
             ->orderBy('position')->get();
     }
@@ -213,6 +285,7 @@ final class Deliveries
     {
         return [
             'id' => (string) $l->id,
+            'product_id' => (string) $l->product_id,
             'sku' => $info->sku ?? '',
             'name' => $info->name ?? 'Produit inconnu',
             'stock_unit_short' => $info->stockUnitShort ?? '',

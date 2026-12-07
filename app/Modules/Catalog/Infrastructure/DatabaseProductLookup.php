@@ -8,6 +8,7 @@ use App\Modules\Catalog\Application\CatalogQueries;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
 use App\Modules\Shared\Application\Contracts\ProductStockInfo;
 use App\Modules\Shared\Domain\Decimal;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -56,6 +57,37 @@ final class DatabaseProductLookup implements ProductLookup
         }
 
         return $costs;
+    }
+
+    public function rawMaterialIds(): array
+    {
+        return array_values(DB::table('products')->where('type', 'raw')->pluck('id')->map(fn ($id) => (string) $id)->all());
+    }
+
+    public function unitCostsAt(string $productId, array $instants): array
+    {
+        $info = $this->stockInfo($productId);
+        if ($info === null) {
+            return [];
+        }
+        $result = [];
+        foreach ($instants as $key => $instant) {
+            $at = CarbonImmutable::instance($instant)->utc()->format('Y-m-d H:i:s.u');
+            /** @var array<string, int> $costs */
+            $costs = DB::table('product_costs')->where('valid_from', '<', $at)
+                ->where(fn (Builder $q) => $q->whereNull('valid_to')->orWhere('valid_to', '>=', $at))
+                ->pluck('amount', 'product_id')->map(fn ($amount) => (int) $amount)->all();
+            if ($info->type === 'finished') {
+                $cost = $this->catalog->costWith($productId, $costs);
+                if ($cost !== null) {
+                    $result[$key] = Decimal::normalize((string) $cost);
+                }
+            } elseif (isset($costs[$productId])) {
+                $result[$key] = Decimal::div($costs[$productId], $info->purchaseFactor ?? '1');
+            }
+        }
+
+        return $result;
     }
 
     private function query(): Builder

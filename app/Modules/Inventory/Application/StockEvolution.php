@@ -4,18 +4,27 @@ declare(strict_types=1);
 
 namespace App\Modules\Inventory\Application;
 
+use App\Modules\Inventory\Domain\DeliveryStatus;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
 use App\Modules\Shared\Domain\Decimal;
 use Carbon\CarbonImmutable;
-use Closure;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Évolution mensuelle du stock d'un produit, calculée depuis le journal
  * stock_movements : stock début, entrées, sorties, stock fin. Mois de Porto-Novo.
- * Les valeurs en FCFA sont au coût actuel du produit ; le contrôleur les retire
- * pour qui n'est pas de la direction (MoneyGuard).
+ *
+ * Livraisons entre sites :
+ * - départ et arrivée tous deux dans le périmètre (vue consolidée) : neutralisées.
+ *   La marchandise en route reste comptée dans le stock ; à la réception, seul un
+ *   écart compte, en sortie (manque) ou en entrée (surplus) ;
+ * - sinon (vue d'un site) : « reçu du magasin central » et « envoyé aux boutiques »
+ *   (net des annulations), à part si demandé, sinon dans les entrées et sorties.
+ *
+ * Les valeurs en FCFA d'un mois sont au coût de référence en vigueur à la fin du
+ * mois ; le contrôleur les retire pour qui n'est pas de la direction (MoneyGuard).
  */
 final class StockEvolution
 {
@@ -25,38 +34,62 @@ final class StockEvolution
 
     /**
      * @param  list<string>|null  $siteIds  sites à inclure, null = tous
-     * @return list<array{month: string, opening: string, entries: string, exits: string, closing: string, values: array<string, int>|null}>
+     * @param  bool  $splitReceived  ajoute « received » au lieu de le compter dans les entrées
+     * @param  bool  $splitSent  ajoute « sent » au lieu de le compter dans les sorties
+     * @return list<array<string, mixed>> month, opening, entries, received?, exits, sent?, closing, values
      */
-    public function build(?array $siteIds, string $productId, ?string $warehouseId = null): array
+    public function build(?array $siteIds, string $productId, ?string $warehouseId = null, bool $splitReceived = false, bool $splitSent = false): array
     {
         $tz = (string) config('pain_dore.timezone_display', 'Africa/Porto-Novo');
         $current = CarbonImmutable::now($tz)->startOfMonth();
-        $first = DB::table('stock_movements')->where($this->scope($siteIds, $productId, $warehouseId))->min('occurred_at');
+        $first = DB::query()->fromSub($this->movements($siteIds, $productId, $warehouseId), 'x')->min('at');
         if ($first === null) {
             return [];
         }
         $firstMonth = CarbonImmutable::parse((string) $first, 'UTC')->setTimezone($tz)->startOfMonth();
         $start = $current->subMonths(self::MONTHS - 1)->max($firstMonth);
+        $startUtc = $start->utc()->format('Y-m-d H:i:s.u');
 
-        $stock = Decimal::normalize((string) (DB::table('stock_movements')->where($this->scope($siteIds, $productId, $warehouseId))
-            ->where('occurred_at', '<', $start->utc()->format('Y-m-d H:i:s.u'))->sum('quantity')));
-        $rows = DB::table('stock_movements')->where($this->scope($siteIds, $productId, $warehouseId))
-            ->where('occurred_at', '>=', $start->utc()->format('Y-m-d H:i:s.u'))
-            ->selectRaw("to_char(occurred_at AT TIME ZONE 'UTC' AT TIME ZONE ?, 'YYYY-MM') AS month,
-                COALESCE(SUM(quantity) FILTER (WHERE quantity > 0), 0) AS entries,
-                COALESCE(-SUM(quantity) FILTER (WHERE quantity < 0), 0) AS exits", [$tz])
-            ->groupByRaw('1')->get()->keyBy('month');
-        $cost = $this->products->unitCosts([$productId])[$productId] ?? null;
+        $stock = Decimal::normalize((string) DB::query()->fromSub($this->movements($siteIds, $productId, $warehouseId), 'x')
+            ->where('at', '<', $startUtc)->sum('quantity'));
+        // Une livraison neutralisée est sommée par bon : il n'en reste que l'écart.
+        $grouped = DB::query()->fromSub($this->movements($siteIds, $productId, $warehouseId), 'x')->where('at', '>=', $startUtc)
+            ->selectRaw("to_char(at AT TIME ZONE 'UTC' AT TIME ZONE ?, 'YYYY-MM') AS month, kind,
+                COALESCE(SUM(quantity) FILTER (WHERE quantity > 0), 0) AS plus, COALESCE(-SUM(quantity) FILTER (WHERE quantity < 0), 0) AS minus", [$tz])
+            ->groupByRaw('1, kind, internal_id')->get();
+
+        $totals = [];
+        foreach ($grouped as $row) {
+            $month = (string) $row->month;
+            $totals[$month] ??= ['entries' => '0', 'received' => '0', 'exits' => '0', 'sent' => '0'];
+            $net = Decimal::sub((string) $row->plus, (string) $row->minus);
+            $negated = Decimal::sub((string) $row->minus, (string) $row->plus);
+            $added = match ((string) $row->kind) {
+                'internal' => Decimal::compare($net, '0') < 0 ? ['exits' => $negated] : ['entries' => $net],
+                'received' => [$splitReceived ? 'received' : 'entries' => $net],
+                'sent' => [$splitSent ? 'sent' : 'exits' => $negated],
+                default => ['entries' => (string) $row->plus, 'exits' => (string) $row->minus],
+            };
+            foreach ($added as $key => $quantity) {
+                $totals[$month][$key] = Decimal::add($totals[$month][$key], $quantity);
+            }
+        }
+
+        $ends = [];
+        for ($month = $start; $month->lessThanOrEqualTo($current); $month = $month->addMonth()) {
+            $ends[$month->format('Y-m')] = $month->addMonth();
+        }
+        $costs = $this->products->unitCostsAt($productId, $ends);
 
         $result = [];
-        for ($month = $start; $month->lessThanOrEqualTo($current); $month = $month->addMonth()) {
-            $row = $rows->get($month->format('Y-m'));
+        foreach (array_keys($ends) as $month) {
+            $t = $totals[$month] ?? ['entries' => '0', 'received' => '0', 'exits' => '0', 'sent' => '0'];
             $opening = $stock;
-            $entries = (string) ($row->entries ?? '0');
-            $exits = (string) ($row->exits ?? '0');
-            $stock = Decimal::sub(Decimal::add($opening, $entries), $exits);
-            $quantities = ['opening' => $opening, 'entries' => $entries, 'exits' => $exits, 'closing' => $stock];
-            $result[] = ['month' => $month->format('Y-m')]
+            $stock = Decimal::sub(Decimal::add(Decimal::add($opening, $t['entries']), $t['received']), Decimal::add($t['exits'], $t['sent']));
+            $quantities = ['opening' => $opening, 'entries' => $t['entries']] + ($splitReceived ? ['received' => $t['received']] : [])
+                + ['exits' => $t['exits']] + ($splitSent ? ['sent' => $t['sent']] : []) + ['closing' => $stock];
+            $cost = $costs[$month] ?? null;
+            $result[] = ['month' => $month]
                 + array_map(fn (string $q) => Decimal::trim(Decimal::round($q, 3)), $quantities)
                 + ['values' => $cost === null ? null : array_map(fn (string $q) => Decimal::toInt(Decimal::mul($q, $cost)), $quantities)];
         }
@@ -65,19 +98,36 @@ final class StockEvolution
     }
 
     /**
+     * Mouvements du périmètre : quantity, at, kind (other, internal, received, sent) et
+     * internal_id (bon neutralisé). Un bon neutralisé compte à sa réception ; en route
+     * ou annulé, il ne compte pas.
+     *
      * @param  list<string>|null  $siteIds
-     * @return Closure(Builder): void
      */
-    private function scope(?array $siteIds, string $productId, ?string $warehouseId): Closure
+    private function movements(?array $siteIds, string $productId, ?string $warehouseId): Builder
     {
-        return function (Builder $q) use ($siteIds, $productId, $warehouseId) {
-            $q->where('product_id', $productId);
-            if ($siteIds !== null) {
-                $q->whereIn('site_id', $siteIds);
-            }
-            if ($warehouseId !== null) {
-                $q->where('warehouse_id', $warehouseId);
-            }
+        [$internal, $bindings] = match (true) {
+            $warehouseId !== null => ['FALSE', []],
+            $siteIds === null => ['t.id IS NOT NULL', []],
+            $siteIds === [] => ['FALSE', []],
+            default => [
+                sprintf('(t.id IS NOT NULL AND t.site_id IN (%1$s) AND t.to_site_id IN (%1$s))', implode(', ', array_fill(0, count($siteIds), '?'))),
+                [...$siteIds, ...$siteIds],
+            ],
         };
+
+        return DB::table('stock_movements as m')
+            // Une perte à réception (type out) reste une vraie sortie.
+            ->leftJoin('stock_transfers as t', fn (JoinClause $j) => $j->on('t.id', '=', 'm.reference_id')
+                ->where('m.reference_type', 'transfer')->whereIn('m.type', ['transfer_out', 'transfer_in']))
+            ->where('m.product_id', $productId)
+            ->when($siteIds !== null, fn (Builder $q) => $q->whereIn('m.site_id', $siteIds ?? []))
+            ->when($warehouseId !== null, fn (Builder $q) => $q->where('m.warehouse_id', $warehouseId))
+            ->whereRaw("(NOT COALESCE({$internal}, FALSE) OR t.status = ?)", [...$bindings, DeliveryStatus::Received->value])
+            ->select('m.quantity')
+            ->selectRaw("CASE WHEN {$internal} THEN t.received_at ELSE m.occurred_at END AS at", $bindings)
+            ->selectRaw("CASE WHEN {$internal} THEN 'internal' WHEN t.id IS NULL THEN 'other'
+                WHEN m.warehouse_id = t.from_warehouse_id THEN 'sent' ELSE 'received' END AS kind", $bindings)
+            ->selectRaw("CASE WHEN {$internal} THEN t.id END AS internal_id", $bindings);
     }
 }

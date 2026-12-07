@@ -6,36 +6,58 @@ namespace App\Modules\Inventory\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Identity\Domain\Permissions;
+use App\Modules\Inventory\Application\Actions\CancelDelivery;
 use App\Modules\Inventory\Application\Actions\CreateDelivery;
+use App\Modules\Inventory\Application\Actions\DecideDeliveryChange;
 use App\Modules\Inventory\Application\Actions\ReceiveDelivery;
+use App\Modules\Inventory\Application\Actions\RequestDeliveryChange;
 use App\Modules\Inventory\Application\Actions\SendDelivery;
+use App\Modules\Inventory\Application\Actions\UpdateDelivery;
 use App\Modules\Inventory\Application\Data\DeliveryLine;
 use App\Modules\Inventory\Application\Data\ReceptionData;
 use App\Modules\Inventory\Application\Data\ReceptionLine;
 use App\Modules\Inventory\Application\Deliveries;
 use App\Modules\Inventory\Application\StockAccess;
+use App\Modules\Inventory\Domain\ChangeReason;
 use App\Modules\Inventory\Http\Requests\ReceiveDeliveryRequest;
 use App\Modules\Shared\Infrastructure\PhotoStore;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-/** Stocks › Bons de livraison : création, envoi, réception à l'aveugle, impression. */
+/** Stocks › Bons de livraison : création, modification, envoi, annulation, réception à l'aveugle, impression. */
 final class DeliveryController extends Controller
 {
     private const VIEW = [Permissions::DELIVERY_CREATE, Permissions::DELIVERY_SEND, Permissions::DELIVERY_RECEIVE];
+
+    private const LINE_RULES = [
+        'lines' => ['required', 'array', 'min:1', 'max:100'],
+        'lines.*.product_id' => ['required', 'uuid'],
+        'lines.*.quantity' => ['required', 'regex:/^\d+([.,]\d{1,3})?$/'],
+        'lines.*.unit' => ['required', 'in:stock,purchase'],
+    ];
+
+    private const LINE_NAMES = [
+        'lines' => 'articles', 'lines.*.product_id' => 'article', 'lines.*.quantity' => 'quantité demandée', 'lines.*.unit' => 'unité',
+    ];
 
     public function index(Request $request, Deliveries $deliveries, StockAccess $access): Response
     {
         abort_unless(Gate::any(self::VIEW), 403);
         $userId = $this->currentUser($request)->id;
+        $counts = $deliveries->counts($userId);
+        $status = $request->query('status');
+        $status = is_string($status) && isset($counts[$status]) ? $status : (string) array_key_first($counts);
 
         return Inertia::render('stocks/deliveries/index', [
-            'deliveries' => $deliveries->list($userId),
+            'status' => $status,
+            'counts' => $counts,
+            'deliveries' => $deliveries->list($userId, $status),
             'form' => Gate::allows(Permissions::DELIVERY_CREATE) ? $access->deliveryForm($userId) : null,
         ]);
     }
@@ -45,28 +67,27 @@ final class DeliveryController extends Controller
         $this->authorize(Permissions::DELIVERY_CREATE);
         $data = $request->validate([
             'to_site_id' => ['required', 'uuid'], 'from_warehouse_id' => ['required', 'uuid'], 'to_warehouse_id' => ['required', 'uuid'],
-            'lines' => ['required', 'array', 'min:1', 'max:100'],
-            'lines.*.product_id' => ['required', 'uuid'],
-            'lines.*.quantity' => ['required', 'regex:/^\d+([.,]\d{1,3})?$/'],
-            'lines.*.unit' => ['required', 'in:stock,purchase'],
-        ], [], [
+        ] + self::LINE_RULES, [], [
             'to_site_id' => 'site destinataire', 'from_warehouse_id' => 'emplacement de départ', 'to_warehouse_id' => 'emplacement d’arrivée',
-            'lines' => 'articles', 'lines.*.product_id' => 'article', 'lines.*.quantity' => 'quantité demandée', 'lines.*.unit' => 'unité',
-        ]);
+        ] + self::LINE_NAMES);
         $created = $action->handle(
             $this->currentUser($request)->id, (string) $data['to_site_id'], (string) $data['from_warehouse_id'], (string) $data['to_warehouse_id'],
-            array_map(fn (array $l) => new DeliveryLine((string) $l['product_id'], (string) $l['quantity'], (string) $l['unit']), array_values((array) $data['lines'])),
+            $this->lines($data),
         );
 
         return to_route('stocks.deliveries.show', $created['id'])->with('success', "Bon {$created['number']} créé, à préparer.");
     }
 
-    public function show(Request $request, string $delivery, Deliveries $deliveries): Response
+    public function show(Request $request, string $delivery, Deliveries $deliveries, StockAccess $access): Response
     {
         abort_unless(Gate::any(self::VIEW), 403);
+        $userId = $this->currentUser($request)->id;
+        $detail = $deliveries->show($userId, $delivery) ?? abort(404);
 
         return Inertia::render('stocks/deliveries/show', [
-            'delivery' => $deliveries->show($this->currentUser($request)->id, $delivery) ?? abort(404),
+            'delivery' => $detail,
+            'products' => $detail['can']['update'] ? $access->productOptions($userId) : [],
+            'changeReasons' => array_map(fn (ChangeReason $r) => ['value' => $r->value, 'label' => $r->label()], ChangeReason::cases()),
         ]);
     }
 
@@ -87,19 +108,63 @@ final class DeliveryController extends Controller
     public function send(Request $request, string $delivery, SendDelivery $action): RedirectResponse
     {
         $this->authorize(Permissions::DELIVERY_SEND);
+        $action->handle($this->currentUser($request)->id, $delivery, $this->version($request));
+
+        return back()->with('success', 'Envoi validé : le bon est en cours de livraison.');
+    }
+
+    public function update(Request $request, string $delivery, UpdateDelivery $action): RedirectResponse
+    {
+        $this->authorize(Permissions::DELIVERY_CREATE);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:500']] + self::LINE_RULES, [], ['reason' => 'motif'] + self::LINE_NAMES);
+        $action->handle($this->currentUser($request)->id, $delivery, $this->lines($data), (string) $data['reason'], $this->version($request));
+
+        return back()->with('success', 'Bon modifié.');
+    }
+
+    public function requestChange(Request $request, string $delivery, RequestDeliveryChange $action): RedirectResponse
+    {
+        $this->authorize(Permissions::DELIVERY_SEND);
         $data = $request->validate([
-            'lines' => ['required', 'array'],
+            'reason' => ['required', Rule::enum(ChangeReason::class)], 'comment' => ['nullable', 'string', 'max:2000'],
+            'lines' => ['required', 'array', 'max:100'],
             'lines.*.id' => ['required', 'uuid'],
             'lines.*.quantity' => ['required', 'regex:/^\d+([.,]\d{1,3})?$/'],
             'lines.*.unit' => ['required', 'in:stock,purchase'],
-        ], [], ['lines.*.quantity' => 'quantité envoyée', 'lines.*.unit' => 'unité']);
-        $sent = [];
+        ], [], ['reason' => 'motif', 'comment' => 'commentaire', 'lines.*.quantity' => 'quantité proposée', 'lines.*.unit' => 'unité']);
+        $proposed = [];
         foreach ((array) $data['lines'] as $line) {
-            $sent[(string) $line['id']] = ['quantity' => (string) $line['quantity'], 'unit' => (string) $line['unit']];
+            $proposed[(string) $line['id']] = ['quantity' => (string) $line['quantity'], 'unit' => (string) $line['unit']];
         }
-        $action->handle($this->currentUser($request)->id, $delivery, $sent);
+        $action->handle($this->currentUser($request)->id, $delivery, $proposed, ChangeReason::from((string) $data['reason']), $data['comment'] ?? null, $this->version($request));
 
-        return back()->with('success', 'Envoi validé : le bon est en cours de livraison.');
+        return back()->with('success', 'Demande envoyée à la direction : l’envoi est bloqué jusqu’à sa décision.');
+    }
+
+    public function acceptChange(Request $request, string $delivery, DecideDeliveryChange $action): RedirectResponse
+    {
+        $this->authorize(Permissions::DELIVERY_CREATE);
+        $action->accept($this->currentUser($request)->id, $delivery, $this->version($request));
+
+        return back()->with('success', 'Modification acceptée : le bon est de nouveau à préparer.');
+    }
+
+    public function refuseChange(Request $request, string $delivery, DecideDeliveryChange $action): RedirectResponse
+    {
+        $this->authorize(Permissions::DELIVERY_CREATE);
+        $data = $request->validate(['comment' => ['required', 'string', 'max:2000']], [], ['comment' => 'commentaire']);
+        $action->refuse($this->currentUser($request)->id, $delivery, (string) $data['comment'], $this->version($request));
+
+        return back()->with('success', 'Modification refusée : le bon est annulé.');
+    }
+
+    public function cancel(Request $request, string $delivery, CancelDelivery $action): RedirectResponse
+    {
+        $this->authorize(Permissions::DELIVERY_CREATE);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:500']], [], ['reason' => 'motif']);
+        $action->handle($this->currentUser($request)->id, $delivery, (string) $data['reason'], $this->version($request));
+
+        return back()->with('success', 'Bon annulé.');
     }
 
     public function receive(ReceiveDeliveryRequest $request, string $delivery, ReceiveDelivery $action, PhotoStore $photos): RedirectResponse
@@ -125,5 +190,20 @@ final class DeliveryController extends Controller
 
         // Même message avec ou sans écart : la réception est aveugle.
         return back()->with('success', 'Réception enregistrée.');
+    }
+
+    /** Version du bon affichée à l'utilisateur : on n'agit pas sur un bon modifié entre-temps. */
+    private function version(Request $request): int
+    {
+        return (int) $request->validate(['version' => ['required', 'integer']])['version'];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return list<DeliveryLine>
+     */
+    private function lines(array $data): array
+    {
+        return array_map(fn (array $l) => new DeliveryLine((string) $l['product_id'], (string) $l['quantity'], (string) $l['unit']), array_values((array) $data['lines']));
     }
 }

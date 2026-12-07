@@ -44,7 +44,7 @@ it('applique la matrice B.3 de la semaine 2', function () {
     ];
 
     expect(rolePermissions('director'))->toHaveCount(count(Permissions::all()))
-        ->and(rolePermissions('sales_agent'))->toEqualCanonicalizing([Permissions::PRODUCT_VIEW, Permissions::STOCK_VIEW, Permissions::DELIVERY_RECEIVE])
+        ->and(rolePermissions('sales_agent'))->toEqualCanonicalizing([Permissions::PRODUCT_VIEW, Permissions::STOCK_VIEW, Permissions::STOCK_VIEW_FINISHED, Permissions::DELIVERY_RECEIVE])
         ->and(rolePermissions('central_storekeeper'))->toContain(Permissions::MOVEMENT_IN, Permissions::MOVEMENT_OUT, Permissions::COUNT_MANAGE)
         ->and(array_values(array_diff(rolePermissions('central_storekeeper'), rolePermissions('site_storekeeper'))))->toEqualCanonicalizing([
             Permissions::PRODUCT_CREATE, Permissions::PRODUCT_UPDATE, Permissions::DELIVERY_SEND, Permissions::DELIVERY_VIEW_SENT,

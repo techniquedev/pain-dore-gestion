@@ -37,3 +37,37 @@ Chaque décision est datée. Une décision plus récente l'emporte sur le docume
 **Alertes** : une par bon au plus. Écart : gravité élevée ; abîmés seuls : gravité moyenne. Une alerte close ne se rouvre pas.
 
 **Évolution mensuelle** : calculée depuis `stock_movements`, mois de Porto-Novo, 12 derniers mois. Les montants utilisent le coût actuel du produit.
+
+## 07/12/2026 : réponses aux points à décider
+
+Ces décisions complètent la section précédente et l'emportent sur elle.
+
+**Visibilité**
+
+- Achats : niveaux, mouvements et évolution des matières premières seulement. Ni produits finis, ni bons de livraison, ni mouvements liés à un bon (permission `inventory.level.view_finished`, que les achats n'ont pas).
+- Un bon « En cours de livraison » n'est visible que de la direction, du magasinier central et de l'agent commercial du site destinataire, qui voit les articles sans quantités. Ses lignes sont absentes du journal des mouvements pour les autres rôles.
+- Le gérant garde la vue du stock de son site. **Risque accepté** : en comparant avant et après une réception, il peut déduire la quantité reçue.
+- Agents d'un même site : après réception, tous voient les quantités reçues et l'auteur de la réception, jamais l'envoyé ni l'écart. Avant réception, aucune quantité. Leur historique se limite à la création, l'envoi et la réception, car une demande de modification révélerait les quantités envoyées.
+
+**Cycle de vie d'un bon**
+
+| Statut | Action | Qui | Résultat |
+|---|---|---|---|
+| À préparer | Modifier les articles et quantités (motif) | direction | À préparer |
+| À préparer | Annuler (motif) | direction | Annulé |
+| À préparer | Demander une modification (quantités, motif, commentaire) | magasinier central | Modification demandée |
+| À préparer | Envoyer exactement les quantités du bon | magasinier central, direction | En cours de livraison |
+| Modification demandée | Accepter : les quantités proposées remplacent celles du bon | direction | À préparer |
+| Modification demandée | Refuser (commentaire) | direction | Annulé |
+| En cours de livraison | Annuler (motif) : contre-mouvements vers le magasin central | direction | Annulé |
+| En cours de livraison | Réceptionner à l'aveugle | agent commercial du site | Réceptionné |
+
+- Réceptionné et Annulé sont définitifs. Une erreur sur un bon réceptionné se corrige par un ajustement de stock de la direction, avec motif.
+- Rien n'est supprimé : un article retiré garde sa ligne à 0, et `stock_transfer_events` garde chaque étape (avant et après, motif, commentaire, auteur, date).
+- Précisions de mise en œuvre : la modification d'un bon porte sur ses articles et quantités ; pour changer de site, annuler et recréer. Une demande qui met tout à 0 ne peut qu'être refusée. Une action sur un bon modifié depuis son affichage est refusée. Un bon annulé disparaît de la liste de l'agent.
+
+**Évolution**
+
+- Valeurs, direction seulement : chaque mois au coût de référence en vigueur à la fin du mois (`product_costs`). Produit fini : recette actuelle, aux coûts des matières de cette date. Un mois sans coût connu n'a pas de montant.
+- Vue consolidée : les transferts entre sites sont neutralisés. La marchandise en route reste dans le stock, qui peut donc dépasser la somme des niveaux des sites ; à la réception, seul l'écart compte, en sortie ou en entrée.
+- Vue d'un site : colonnes « Reçu du magasin central » et « Envoyé aux boutiques » (net des annulations). La seconde est réservée à qui voit les quantités envoyées, et les achats n'ont aucune des deux ; pour eux, ces quantités restent dans les entrées et sorties.

@@ -10,12 +10,12 @@ use App\Modules\Identity\Application\Sites;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Identity\Domain\SiteType;
 use App\Modules\Inventory\Application\Data\DeliveryLine;
+use App\Modules\Inventory\Application\DeliveryJournal;
 use App\Modules\Inventory\Application\DeliveryRules;
-use App\Modules\Inventory\Application\StockUnits;
+use App\Modules\Inventory\Domain\DeliveryEventType;
 use App\Modules\Inventory\Domain\DeliveryStatus;
 use App\Modules\Shared\Application\CodeGenerator;
 use App\Modules\Shared\Application\Contracts\Outbox;
-use App\Modules\Shared\Application\Contracts\ProductLookup;
 use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
 use App\Modules\Shared\Domain\Id;
@@ -32,10 +32,10 @@ final class CreateDelivery
         private readonly Authorizer $authorizer,
         private readonly Outbox $outbox,
         private readonly AuditTrail $audit,
-        private readonly ProductLookup $products,
         private readonly Sites $sites,
         private readonly CodeGenerator $codes,
         private readonly DeliveryRules $rules,
+        private readonly DeliveryJournal $journal,
     ) {}
 
     /**
@@ -64,7 +64,7 @@ final class CreateDelivery
             throw new BusinessRuleViolation('Le site destinataire doit être différent du site de départ.');
         }
 
-        $requested = $this->requested($lines);
+        $requested = $this->rules->requested($lines);
 
         return Transaction::run(function () use ($actorId, $fromSite, $toSite, $from, $to, $requested) {
             $id = Id::generate();
@@ -84,40 +84,14 @@ final class CreateDelivery
                 $lines[] = $line;
             }
 
+            $this->journal->event($actorId, $id, DeliveryEventType::Created, array_map(
+                fn (array $l) => ['line_id' => $l['id'], 'product_id' => $l['product_id'], 'before' => null, 'after' => $l['requested_quantity']], $lines,
+            ));
             $this->audit->record($actorId, 'inventory.delivery.created', 'stock_transfers', $id, $fromSite['id'], null, $values + ['lines' => $lines]);
             $this->outbox->record('inventory.delivery.created', 'stock_transfers', $id, 1, $values + ['lines' => $lines], $fromSite['id']);
 
             return ['id' => $id, 'number' => $number];
         });
-    }
-
-    /**
-     * @param  list<DeliveryLine>  $lines
-     * @return array<string, string> produit => quantité demandée, en unité de stock
-     */
-    private function requested(array $lines): array
-    {
-        if ($lines === []) {
-            throw new BusinessRuleViolation('Ajouter au moins un article.');
-        }
-        $infos = $this->products->stockInfos(array_map(fn (DeliveryLine $l) => $l->productId, $lines));
-        $result = [];
-        foreach ($lines as $line) {
-            $info = $infos[$line->productId] ?? null;
-            if ($info === null || ! $info->isActive) {
-                throw new BusinessRuleViolation('Produit introuvable ou inactif.');
-            }
-            if (isset($result[$line->productId])) {
-                throw new BusinessRuleViolation("{$info->name} figure deux fois sur le bon.");
-            }
-            $quantity = StockUnits::toStock($line->quantity, $line->unit, $info);
-            if (! $quantity->isPositive()) {
-                throw new BusinessRuleViolation("La quantité demandée de {$info->name} doit être positive.");
-            }
-            $result[$line->productId] = $quantity->toDecimal();
-        }
-
-        return $result;
     }
 
     private function warehouse(string $id, string $label): stdClass

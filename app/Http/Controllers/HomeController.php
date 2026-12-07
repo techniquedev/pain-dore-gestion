@@ -61,7 +61,7 @@ final class HomeController extends Controller
      * semaine 2 : stock des matières et mouvements ; les autres arrivent par lot.
      * Le stock est une photo « à ce jour » ; la période filtre les mouvements.
      */
-    public function overview(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts, Alerts $alerts, MoneyGuard $money): Response
+    public function overview(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts, Alerts $alerts, Deliveries $deliveries, MoneyGuard $money): Response
     {
         $this->authorize(Permissions::ALL_SITES);
         $filters = $request->validate([
@@ -103,6 +103,7 @@ final class HomeController extends Controller
             'siteRows' => $siteRows,
             'alerts' => Gate::allows(Permissions::ALERT_MANAGE)
                 ? ['open_count' => $alerts->openCount($selected), 'latest' => $alerts->list(true, $selected, 5)] : null,
+            'deliveryChanges' => Gate::allows(Permissions::DELIVERY_CREATE) ? $deliveries->changeRequests($userId) : null,
             'movements' => $history->search($userId, $visible, ['site' => $selected, 'from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')], 1, 10)['rows'],
             'attention' => $this->attention($request, $access, $history, $accounts),
         ]));

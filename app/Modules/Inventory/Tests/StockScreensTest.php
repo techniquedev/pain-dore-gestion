@@ -166,8 +166,11 @@ it('ouvre les stocks de tous les sites au Responsable Achats, en lecture seule',
     $this->get('/stocks')->assertOk()->assertInertia(fn (Assert $page) => $page
         ->component('stocks/index')->where('overview.central.0.code', 'SITE-01-E01')->has('overview.sites', 3)
         ->where('movementForm', null)->where('can.minimum', false));
+    // Matières premières seulement, hors bons de livraison.
+    $raw = DB::table('stock_movements as m')->join('products as p', 'p.id', '=', 'm.product_id')->where('p.type', 'raw')->whereNull('m.reference_id')->count();
+    expect($raw)->toBe(33);
     $this->get('/stocks/movements')->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->component('stocks/movements')->where('history.total', 48)->where('movementForm', null));
+        ->component('stocks/movements')->where('history.total', $raw)->where('movementForm', null));
     $this->get('/home')->assertInertia(fn (Assert $page) => $page->has('stock.overview.below')->missing('stock.overview.value')->where('stock.movementForm', null));
 
     $this->post('/stocks/movements', [

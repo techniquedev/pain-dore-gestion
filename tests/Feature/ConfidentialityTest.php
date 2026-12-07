@@ -7,6 +7,7 @@ use App\Modules\Identity\Application\MoneyGuard;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Support\Fixtures;
 
 /*
 | Confidentialité (décisions du 07/12/2026), un test par règle : la réponse du
@@ -87,25 +88,83 @@ it('réserve les quantités envoyées au magasinier central et à la direction',
     foreach (['magasinier.central@paindore.demo', 'directeur@paindore.demo'] as $email) {
         expect(propsFor($email, "/stocks/deliveries/{$sent}")['delivery']['lines'][0])->toMatchArray(['requested' => '80', 'sent' => '80']);
     }
-    // Journal : les achats voient tous les sites, mais pas les quantités des bons.
-    $rows = collect(propsFor('achats@paindore.demo', '/stocks/movements?type=transfer_out')['history']['rows']);
-    expect($rows)->toHaveCount(6)
-        ->and($rows->whereNotNull('quantity')->all())->toBe([])
-        ->and($rows->whereNotNull('balance_after')->all())->toBe([]);
 });
 
-it('réserve les quantités reçues à l’agent qui les a saisies et à la direction', function () {
+it('limite les achats aux matières premières, sans bons de livraison', function () {
+    $this->seed(DemoSeeder::class);
+    $achats = 'achats@paindore.demo';
+    $bread = (string) DB::table('products')->where('sku', 'PF-0001')->value('id');
+
+    $stocks = propsFor($achats, '/stocks?tab=finished');
+    $evolution = propsFor($achats, "/stocks/evolution?type=finished&product={$bread}");
+    $movements = propsFor($achats, '/stocks/movements');
+    expect($stocks['tab'])->toBe('raw')
+        ->and($stocks['can']['view_finished'])->toBeFalse()
+        ->and(collect($stocks['overview']['site_rows'])->pluck('sku')->filter(fn ($sku) => ! str_starts_with($sku, 'MP-'))->all())->toBe([])
+        ->and($evolution['filters']['type'])->toBe('raw')
+        ->and(collect($evolution['products'])->pluck('type')->unique()->all())->toBe(['raw'])
+        ->and(collect($movements['products'])->pluck('type')->unique()->all())->toBe(['raw'])
+        ->and($movements['history']['total'])->toBeGreaterThan(0)
+        ->and(collect($movements['history']['rows'])->pluck('sku')->filter(fn ($sku) => ! str_starts_with($sku, 'MP-'))->all())->toBe([])
+        ->and(propsFor($achats, "/stocks/movements?product={$bread}")['history']['total'])->toBe(0)
+        ->and(propsFor($achats, '/stocks/movements?type=transfer_out')['history']['total'])->toBe(0);
+    $this->get('/stocks/deliveries')->assertForbidden();
+    $this->get('/stocks/deliveries/'.DB::table('stock_transfers')->where('status', 'sent')->value('id'))->assertForbidden();
+    // Pas de colonnes de livraison non plus en vue d'un site.
+    $site = (string) DB::table('sites')->where('code', 'SITE-01')->value('id');
+    expect(forbiddenKeys(propsFor($achats, "/stocks/evolution?site={$site}")['months'], ['received', 'sent']))->toBe([])
+        ->and(allKeys(propsFor('directeur@paindore.demo', "/stocks/evolution?site={$site}")['months']))->toContain('received', 'sent')
+        ->and(forbiddenKeys(propsFor('directeur@paindore.demo', '/stocks/evolution')['months'], ['received', 'sent']))->toBe([]);
+});
+
+it('réserve un bon en cours à la direction, au magasinier central et à l’agent destinataire', function () {
+    $this->seed(DemoSeeder::class);
+    $sent = DB::table('stock_transfers')->where('status', 'sent')->first();
+    // Gérant et magasinier du site de départ : le journal ne montre pas le bon en cours.
+    $site1 = (string) $sent->site_id;
+    foreach (['manager', 'site_storekeeper'] as $role) {
+        $email = (string) DB::table('users')->where('id', Fixtures::user($role, $site1))->value('email');
+        $reasons = collect(propsFor($email, '/stocks/movements?type=transfer_out')['history']['rows'])->pluck('reason');
+        expect($reasons->contains("Envoi {$sent->number}"))->toBeFalse($role)
+            ->and($reasons)->toHaveCount(3);       // l'autre bon, réceptionné, quantités masquées
+        $this->get("/stocks/deliveries/{$sent->id}")->assertForbidden();
+    }
+    expect(collect(propsFor('magasinier.central@paindore.demo', '/stocks/movements?type=transfer_out')['history']['rows'])->pluck('reason'))->toContain("Envoi {$sent->number}");
+
+    // Agent destinataire : les articles, aucune quantité, aucun détail dans l'historique.
+    $bon = propsFor('agent.site2@paindore.demo', "/stocks/deliveries/{$sent->id}")['delivery'];
+    expect($bon['lines'])->toHaveCount(3)
+        ->and(forbiddenKeys($bon, ['requested', 'sent', 'received', 'damaged', 'gap', 'changes', 'before', 'after', 'reason', 'comment']))->toBe([]);
+    $this->actingAs(User::query()->where('email', 'agent.site3@paindore.demo')->firstOrFail())->get("/stocks/deliveries/{$sent->id}")->assertNotFound();
+});
+
+it('réserve les quantités reçues aux agents du site et à la direction', function () {
     $this->seed(DemoSeeder::class);
     $received = DB::table('stock_transfers')->where('status', 'received')->value('id');
     $url = "/stocks/deliveries/{$received}";
 
-    expect(forbiddenKeys(propsFor('magasinier.central@paindore.demo', $url), ['received', 'damaged', 'damage_reason', 'comment']))->toBe([])
+    // L'historique a ses propres commentaires (demandes, refus), jamais celui de la réception.
+    $central = propsFor('magasinier.central@paindore.demo', $url)['delivery'];
+    expect(forbiddenKeys($central, ['received', 'damaged', 'damage_reason']))->toBe([])
+        ->and($central)->not->toHaveKey('comment')
+        ->and(collect($central['history'])->whereNotNull('comment')->all())->toBe([])
         ->and(propsFor('agent.site3@paindore.demo', $url)['delivery']['lines'][0]['received'])->toBe('55')
         ->and(propsFor('directeur@paindore.demo', $url)['delivery']['lines'][0])->toMatchArray(['received' => '55', 'gap' => '5']);
+
+    // Un collègue du même site voit le reçu et son auteur, jamais l'envoyé ni l'écart.
+    $site3 = (string) DB::table('sites')->where('code', 'SITE-03')->value('id');
+    $colleague = (string) DB::table('users')->where('id', Fixtures::user('sales_agent', $site3))->value('email');
+    $bon = propsFor($colleague, $url)['delivery'];
+    expect($bon['lines'][0]['received'])->toBe('55')
+        ->and($bon['received_by'])->toBe(DB::table('users')->where('email', 'agent.site3@paindore.demo')->value('name'))
+        ->and(forbiddenKeys($bon['lines'], ['requested', 'sent', 'gap']))->toBe([])
+        ->and(forbiddenKeys($bon['history'], ['changes', 'reason', 'comment']))->toBe([]);
 
     $visible = fn (string $email) => collect(propsFor($email, '/stocks/movements?type=transfer_in')['history']['rows'])->whereNotNull('quantity')->count();
     expect($visible('achats@paindore.demo'))->toBe(0)
         ->and($visible('agent.site3@paindore.demo'))->toBe(4)
+        ->and($visible($colleague))->toBe(4)
+        ->and($visible('agent.site2@paindore.demo'))->toBe(0)
         ->and($visible('directeur@paindore.demo'))->toBe(4);
 });
 

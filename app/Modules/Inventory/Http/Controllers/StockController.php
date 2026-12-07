@@ -34,7 +34,8 @@ final class StockController extends Controller
         $selected = is_string($selected) && in_array($selected, array_column($sites, 'id'), true) ? $selected : null;
         $visible = $access->visibleSiteIds($userId);
 
-        $tab = $request->query('tab') === 'finished' ? 'finished' : 'raw';
+        $seesFinished = $access->seesFinished($userId);
+        $tab = $seesFinished && $request->query('tab') === 'finished' ? 'finished' : 'raw';
         $scope = $selected !== null ? [$selected] : $visible;
 
         return Inertia::render('stocks/index', $money->filter($userId, [
@@ -44,7 +45,7 @@ final class StockController extends Controller
             'selectedSite' => $selected,
             'consolidated' => $visible === null,
             'movementForm' => $access->movementForm($userId),
-            'can' => ['minimum' => Gate::allows(Permissions::MINIMUM_MANAGE), 'view_values' => $money->allows($userId)],
+            'can' => ['minimum' => Gate::allows(Permissions::MINIMUM_MANAGE), 'view_values' => $money->allows($userId), 'view_finished' => $seesFinished],
         ]));
     }
 
@@ -64,7 +65,7 @@ final class StockController extends Controller
             'sites' => $access->filterSites($userId),
             'types' => array_map(fn (MovementType $t) => ['value' => $t->value, 'label' => $t->label()], MovementType::cases()),
             'warehouses' => $access->warehouses($userId),
-            'products' => $access->productOptions(),
+            'products' => $access->productOptions($userId),
             'movementForm' => $access->movementForm($userId),
         ]);
     }
@@ -78,13 +79,18 @@ final class StockController extends Controller
             'site' => ['nullable', 'uuid'], 'warehouse' => ['nullable', 'uuid'],
         ]);
         $userId = $this->currentUser($request)->id;
-        $type = (string) ($filters['type'] ?? 'raw');
-        $products = array_values(array_filter($access->productOptions(), fn (array $p) => $p['type'] === $type));
+        $seesFinished = $access->seesFinished($userId);
+        $type = $seesFinished ? (string) ($filters['type'] ?? 'raw') : 'raw';
+        $products = array_values(array_filter($access->productOptions($userId), fn (array $p) => $p['type'] === $type));
         $product = array_column($products, null, 'id')[$filters['product'] ?? ''] ?? $products[0] ?? null;
         $sites = $access->filterSites($userId);
         $site = in_array($filters['site'] ?? null, array_column($sites, 'id'), true) ? (string) $filters['site'] : null;
         $warehouses = array_values(array_filter($access->warehouses($userId), fn (array $w) => $site === null || $w['site_id'] === $site));
         $warehouse = in_array($filters['warehouse'] ?? null, array_column($warehouses, 'id'), true) ? (string) $filters['warehouse'] : null;
+
+        // Vue d'un site : livraisons à part, pour qui peut les voir ; sinon comprises dans les entrées et sorties.
+        $scope = $site !== null ? [$site] : $access->visibleSiteIds($userId);
+        $single = $warehouse !== null || ($scope !== null && count($scope) === 1);
 
         return Inertia::render('stocks/evolution', $money->filter($userId, [
             'filters' => ['type' => $type, 'product' => $product['id'] ?? null, 'site' => $site, 'warehouse' => $warehouse],
@@ -92,8 +98,8 @@ final class StockController extends Controller
             'sites' => $sites,
             'warehouses' => $warehouses,
             'months' => $product === null ? []
-                : $evolution->build($site !== null ? [$site] : $access->visibleSiteIds($userId), (string) $product['id'], $warehouse),
-            'can' => ['view_values' => $money->allows($userId)],
+                : $evolution->build($scope, (string) $product['id'], $warehouse, $single && $seesFinished, $single && Gate::allows(Permissions::DELIVERY_VIEW_SENT)),
+            'can' => ['view_values' => $money->allows($userId), 'view_finished' => $seesFinished],
         ]));
     }
 

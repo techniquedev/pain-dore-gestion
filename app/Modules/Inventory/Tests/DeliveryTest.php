@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 
 uses(RefreshDatabase::class);
@@ -58,13 +59,37 @@ function lineIds(string $delivery): array
     return DB::table('stock_transfer_lines')->where('transfer_id', $delivery)->orderBy('position')->pluck('id')->all();
 }
 
-function sendDelivery(array $d, string $id, string $flour = '100', string $yeast = '5'): void
+function deliveryVersion(string $id): int
+{
+    return (int) DB::table('stock_transfers')->where('id', $id)->value('version');
+}
+
+/** Action sur un bon, avec la version affichée. */
+function deliveryPost(string $id, string $step, array $data = []): TestResponse
+{
+    return test()->post("/stocks/deliveries/{$id}/{$step}", $data + ['version' => deliveryVersion($id)]);
+}
+
+function sendDelivery(array $d, string $id): void
+{
+    deliveryAs($d['storekeeper']);
+    deliveryPost($id, 'send')->assertSessionHasNoErrors();
+}
+
+/** Demande du magasinier : farine et levure proposées, en unité de stock. */
+function requestChange(array $d, string $id, string $flour = '60', string $yeast = '5'): TestResponse
 {
     [$l1, $l2] = lineIds($id);
     deliveryAs($d['storekeeper']);
-    test()->post("/stocks/deliveries/{$id}/send", ['lines' => [
+
+    return deliveryPost($id, 'change-request', ['reason' => 'insufficient_stock', 'comment' => 'Sacs mouillés', 'lines' => [
         ['id' => $l1, 'quantity' => $flour, 'unit' => 'stock'], ['id' => $l2, 'quantity' => $yeast, 'unit' => 'stock'],
-    ]])->assertSessionHasNoErrors();
+    ]]);
+}
+
+function deliveryStatus(string $id): string
+{
+    return (string) DB::table('stock_transfers')->where('id', $id)->value('status');
 }
 
 /** @return array<string, mixed> */
@@ -164,23 +189,162 @@ it('refuse une réception incomplète et n’écrit rien', function (array $chan
 it('n’accepte qu’un envoi et une réception par bon, et bloque un envoi sans stock', function () {
     $d = deliveryDemo();
     $id = newDelivery($d);
-    [$l1, $l2] = lineIds($id);
-    $lines = fn (string $q) => ['lines' => [['id' => $l1, 'quantity' => $q, 'unit' => 'stock'], ['id' => $l2, 'quantity' => '0', 'unit' => 'stock']]];
+    DB::table('stock_levels')->where('warehouse_id', $d['from'])->where('product_id', $d['flour'])->update(['quantity' => '99']);
 
     deliveryAs($d['storekeeper']);
-    $this->post("/stocks/deliveries/{$id}/send", $lines('99999'))->assertSessionHasErrors('action');
-    $this->post("/stocks/deliveries/{$id}/send", $lines('0'))->assertSessionHasErrors('action');
-    expect(DB::table('stock_transfer_lines')->where('id', $l1)->value('sent_quantity'))->toBeNull();
-    $this->post("/stocks/deliveries/{$id}/send", $lines('50'))->assertSessionHasNoErrors();
-    $this->post("/stocks/deliveries/{$id}/send", $lines('50'))->assertSessionHasErrors('action');
-    expect(stockAt($d['from'], $d['flour']))->toBe('1300.000');
+    deliveryPost($id, 'send')->assertSessionHasErrors('action');
+    expect(DB::table('stock_transfer_lines')->where('transfer_id', $id)->whereNotNull('sent_quantity')->exists())->toBeFalse();
+    DB::table('stock_levels')->where('warehouse_id', $d['from'])->where('product_id', $d['flour'])->update(['quantity' => '1350']);
+    // Toute quantité saisie est ignorée : l'envoi est exactement celui du bon.
+    deliveryPost($id, 'send', ['lines' => [['id' => lineIds($id)[0], 'quantity' => '1', 'unit' => 'stock']]])->assertSessionHasNoErrors();
+    deliveryPost($id, 'send')->assertSessionHasErrors('action');
+    expect(stockAt($d['from'], $d['flour']))->toBe('1250.000');
 
     deliveryAs($d['agent2']);
-    $data = reception($id, ['received' => '50']);
-    unset($data['lines'][1]);      // article non envoyé : absent du bon vu par l'agent
-    $this->post("/stocks/deliveries/{$id}/receive", $data)->assertSessionHasNoErrors();
-    $this->post("/stocks/deliveries/{$id}/receive", $data)->assertSessionHasErrors('action');
-    expect(stockAt($d['to'], $d['flour']))->toBe('462.500');
+    $this->post("/stocks/deliveries/{$id}/receive", reception($id))->assertSessionHasNoErrors();
+    $this->post("/stocks/deliveries/{$id}/receive", reception($id))->assertSessionHasErrors('action');
+    expect(stockAt($d['to'], $d['flour']))->toBe('512.500');
+});
+
+it('laisse la direction modifier un bon à préparer, avec motif et historique', function () {
+    $d = deliveryDemo();
+    $id = newDelivery($d);
+    $sugar = (string) DB::table('products')->where('sku', 'MP-0003')->value('id');
+    $update = fn (array $data) => $this->put("/stocks/deliveries/{$id}", $data + ['version' => deliveryVersion($id)]);
+    // Farine 100 -> 50, levure retirée, MP-0003 ajouté.
+    $lines = [['product_id' => $d['flour'], 'quantity' => '1', 'unit' => 'purchase'], ['product_id' => $sugar, 'quantity' => '3', 'unit' => 'stock']];
+
+    $update(['lines' => $lines, 'reason' => ''])->assertSessionHasErrors('reason');
+    $update(['lines' => [], 'reason' => 'x'])->assertSessionHasErrors('lines');
+    $update(['lines' => $lines, 'reason' => 'Erreur de saisie'])->assertSessionHasNoErrors();
+    $update(['lines' => $lines, 'reason' => 'Encore'])->assertSessionHasErrors('action');      // rien ne change
+
+    expect(deliveryStatus($id))->toBe('to_prepare')
+        ->and(DB::table('stock_transfer_lines')->where('transfer_id', $id)->orderBy('position')->pluck('requested_quantity')->all())->toBe(['50.000', '0.000', '3.000'])
+        ->and(DB::table('sync_outbox')->where('type', 'inventory.delivery.updated')->count())->toBe(1)
+        ->and(DB::table('audit_logs')->where('entity_id', $id)->where('action', 'inventory.delivery.updated')->count())->toBe(1);
+    $this->get("/stocks/deliveries/{$id}")->assertInertia(fn (Assert $page) => $page->has('delivery.lines', 2)->has('delivery.history', 2)
+        ->where('delivery.history.1.reason', 'Erreur de saisie')->where('delivery.history.1.changes.0.before', '100')
+        ->where('delivery.history.1.changes.0.after', '50')->where('delivery.history.1.changes.2.before', null));
+});
+
+it('bloque l’envoi pendant une demande, puis applique les quantités acceptées', function () {
+    $d = deliveryDemo();
+    $id = newDelivery($d);
+    requestChange($d, $id, '100')->assertSessionHasErrors('action');                         // rien de proposé
+    deliveryPost($id, 'change-request', ['lines' => [['id' => lineIds($id)[0], 'quantity' => '1', 'unit' => 'stock']]])->assertSessionHasErrors('reason');
+    deliveryPost($id, 'change-request', ['reason' => 'humeur', 'lines' => [['id' => lineIds($id)[0], 'quantity' => '1', 'unit' => 'stock']]])->assertSessionHasErrors('reason');
+    requestChange($d, $id, '60', '0')->assertSessionHasNoErrors();
+
+    expect(deliveryStatus($id))->toBe('change_requested')
+        ->and(DB::table('stock_transfer_lines')->where('id', lineIds($id)[0])->value('requested_quantity'))->toBe('100.000');   // le bon ne change pas encore
+    deliveryPost($id, 'send')->assertSessionHasErrors('action');
+    requestChange($d, $id, '50')->assertSessionHasErrors('action');
+    deliveryPost($id, 'change-request/accept')->assertForbidden();
+    deliveryPost($id, 'change-request/refuse', ['comment' => 'x'])->assertForbidden();
+
+    deliveryAs($d['director']);
+    $this->get('/overview')->assertInertia(fn (Assert $page) => $page->where('deliveryChanges', 1));
+    $this->get('/stocks/deliveries?status=change_requested')->assertInertia(fn (Assert $page) => $page->has('deliveries', 1)
+        ->where('counts', ['to_prepare' => 0, 'change_requested' => 1, 'sent' => 1, 'received' => 1, 'cancelled' => 0]));
+    $this->put("/stocks/deliveries/{$id}", ['version' => deliveryVersion($id), 'reason' => 'x', 'lines' => [['product_id' => $d['flour'], 'quantity' => '1', 'unit' => 'stock']]])
+        ->assertSessionHasErrors('action');
+    deliveryPost($id, 'cancel', ['reason' => 'x'])->assertSessionHasErrors('action');        // décider d'abord
+    deliveryPost($id, 'change-request/accept')->assertSessionHasNoErrors();
+    deliveryPost($id, 'change-request/accept')->assertSessionHasErrors('action');
+    expect(deliveryStatus($id))->toBe('to_prepare');
+
+    sendDelivery($d, $id);
+    expect(stockAt($d['from'], $d['flour']))->toBe('1290.000')
+        ->and(DB::table('stock_movements')->where('reference_id', $id)->count())->toBe(1)     // levure retirée
+        ->and(DB::table('stock_transfer_events')->where('transfer_id', $id)->orderBy('created_at')->orderBy('id')->pluck('type')->all())
+        ->toBe(['created', 'change_requested', 'change_accepted', 'sent'])
+        ->and(DB::table('sync_outbox')->whereIn('type', ['inventory.delivery.change_requested', 'inventory.delivery.change_accepted'])->count())->toBe(2);
+    $this->get("/stocks/deliveries/{$id}")->assertInertia(fn (Assert $page) => $page
+        ->where('delivery.history.1.reason', 'Stock insuffisant')->where('delivery.history.1.comment', 'Sacs mouillés')
+        ->where('delivery.history.1.author', 'Magasinier central (démo)')->where('delivery.history.1.changes.0.before', '100')
+        ->where('delivery.history.1.changes.0.after', '60'));
+});
+
+it('annule le bon quand la direction refuse la demande, avec commentaire', function () {
+    $d = deliveryDemo();
+    $id = newDelivery($d);
+    deliveryPost($id, 'change-request/refuse', ['comment' => 'x'])->assertSessionHasErrors('action');    // aucune demande
+    requestChange($d, $id, '0', '0')->assertSessionHasNoErrors();
+
+    deliveryAs($d['director']);
+    deliveryPost($id, 'change-request/accept')->assertSessionHasErrors('action');            // il ne resterait rien
+    expect(DB::table('stock_transfer_lines')->where('id', lineIds($id)[0])->value('requested_quantity'))->toBe('100.000');
+    deliveryPost($id, 'change-request/refuse', ['comment' => ''])->assertSessionHasErrors('comment');
+    deliveryPost($id, 'change-request/refuse', ['comment' => 'Refaire un bon demain.'])->assertSessionHasNoErrors();
+
+    expect(deliveryStatus($id))->toBe('cancelled')
+        ->and(DB::table('stock_transfer_events')->where('transfer_id', $id)->where('type', 'change_refused')->value('comment'))->toBe('Refaire un bon demain.')
+        ->and(DB::table('audit_logs')->where('entity_id', $id)->where('action', 'inventory.delivery.change_refused')->count())->toBe(1)
+        ->and(stockAt($d['from'], $d['flour']))->toBe('1350.000');
+    deliveryPost($id, 'cancel', ['reason' => 'x'])->assertSessionHasErrors('action');
+    deliveryAs($d['storekeeper']);
+    deliveryPost($id, 'send')->assertSessionHasErrors('action');
+    requestChange($d, $id)->assertSessionHasErrors('action');
+});
+
+it('annule un bon à préparer sans mouvement, un bon envoyé avec contre-mouvements', function () {
+    $d = deliveryDemo();
+    $first = newDelivery($d);
+    deliveryPost($first, 'cancel', ['reason' => ''])->assertSessionHasErrors('reason');
+    deliveryPost($first, 'cancel', ['reason' => 'Doublon'])->assertSessionHasNoErrors();
+    expect(deliveryStatus($first))->toBe('cancelled')
+        ->and(DB::table('stock_movements')->where('reference_id', $first)->exists())->toBeFalse();
+
+    $id = newDelivery($d);
+    sendDelivery($d, $id);
+    deliveryPost($id, 'cancel', ['reason' => 'x'])->assertForbidden();
+    deliveryAs($d['director']);
+    $this->put("/stocks/deliveries/{$id}", ['version' => deliveryVersion($id), 'reason' => 'x', 'lines' => [['product_id' => $d['flour'], 'quantity' => '1', 'unit' => 'stock']]])
+        ->assertSessionHasErrors('action');
+    deliveryPost($id, 'cancel', ['reason' => 'Camion en panne'])->assertSessionHasNoErrors();
+    deliveryPost($id, 'cancel', ['reason' => 'x'])->assertSessionHasErrors('action');
+
+    expect(deliveryStatus($id))->toBe('cancelled')
+        ->and(stockAt($d['from'], $d['flour']))->toBe('1350.000')
+        ->and(stockAt($d['to'], $d['flour']))->toBe('412.500')
+        ->and(DB::table('stock_movements')->where('reference_id', $id)->count())->toBe(4)     // rien n'est supprimé
+        ->and(DB::table('stock_transfer_events')->where('transfer_id', $id)->where('type', 'cancelled')->value('reason'))->toBe('Camion en panne')
+        ->and(DB::table('sync_outbox')->where('type', 'inventory.delivery.cancelled')->count())->toBe(2);
+    $this->get("/stocks/deliveries/{$id}/print")->assertNotFound();
+
+    deliveryAs($d['agent2']);
+    $this->post("/stocks/deliveries/{$id}/receive", reception($id))->assertSessionHasErrors('action');
+    $this->get("/stocks/deliveries/{$id}")->assertNotFound();
+});
+
+it('ne change plus un bon réceptionné', function () {
+    $d = deliveryDemo();
+    $id = $d['received'];
+    deliveryAs($d['director']);
+    $this->put("/stocks/deliveries/{$id}", ['version' => deliveryVersion($id), 'reason' => 'x', 'lines' => [['product_id' => $d['flour'], 'quantity' => '1', 'unit' => 'stock']]])
+        ->assertSessionHasErrors('action');
+    deliveryPost($id, 'cancel', ['reason' => 'x'])->assertSessionHasErrors('action');
+    deliveryPost($id, 'change-request/accept')->assertSessionHasErrors('action');
+    deliveryPost($id, 'change-request/refuse', ['comment' => 'x'])->assertSessionHasErrors('action');
+    deliveryPost($id, 'send')->assertSessionHasErrors('action');
+    $this->get("/stocks/deliveries/{$id}")->assertInertia(fn (Assert $page) => $page->where('delivery.can', [
+        'send' => false, 'request_change' => false, 'update' => false, 'decide' => false, 'cancel' => false, 'receive' => false, 'print' => true,
+    ]));
+    expect(deliveryStatus($id))->toBe('received');
+});
+
+it('refuse d’agir sur un bon modifié depuis son affichage', function () {
+    $d = deliveryDemo();
+    $id = newDelivery($d);
+    $seen = deliveryVersion($id);
+    $this->put("/stocks/deliveries/{$id}", ['version' => $seen, 'reason' => 'Plus', 'lines' => [['product_id' => $d['flour'], 'quantity' => '200', 'unit' => 'stock']]])
+        ->assertSessionHasNoErrors();
+
+    deliveryAs($d['storekeeper']);
+    $this->post("/stocks/deliveries/{$id}/send", ['version' => $seen])->assertSessionHasErrors('action');
+    $this->post("/stocks/deliveries/{$id}/send")->assertSessionHasErrors('version');
+    expect(deliveryStatus($id))->toBe('to_prepare');
 });
 
 it('refuse un départ hors du magasin central ou une arrivée hors du site destinataire', function () {
@@ -202,9 +366,14 @@ it('refuse chaque étape aux autres rôles et aux autres sites', function () {
         $this->post('/stocks/deliveries', [])->assertForbidden();
         $this->post("/stocks/deliveries/{$id}/send", [])->assertForbidden();
         $this->post("/stocks/deliveries/{$id}/receive", [])->assertForbidden();
+        $this->put("/stocks/deliveries/{$id}", [])->assertForbidden();
+        foreach (['change-request', 'change-request/accept', 'change-request/refuse', 'cancel'] as $step) {
+            $this->post("/stocks/deliveries/{$id}/{$step}", [])->assertForbidden();
+        }
     }
     deliveryAs($d['storekeeper']);
     $this->post('/stocks/deliveries', [])->assertForbidden();
+    $this->put("/stocks/deliveries/{$id}", [])->assertForbidden();      // le magasinier ne modifie jamais un bon
     $this->post("/stocks/deliveries/{$d['sent']}/receive", [])->assertForbidden();
 
     deliveryAs($d['agent2']);

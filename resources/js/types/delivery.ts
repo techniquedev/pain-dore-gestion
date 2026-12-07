@@ -1,4 +1,4 @@
-export type DeliveryStatus = 'to_prepare' | 'sent' | 'received' | 'cancelled';
+export type DeliveryStatus = 'to_prepare' | 'change_requested' | 'sent' | 'received' | 'cancelled';
 
 interface Place {
     site: string;
@@ -20,6 +20,7 @@ export interface DeliveryHeader {
 /** Les quantités (« ? ») n'arrivent que si l'utilisateur a le droit de les voir. */
 export interface DeliveryLine {
     id: string;
+    product_id: string;
     sku: string;
     name: string;
     stock_unit_short: string;
@@ -38,7 +39,32 @@ export interface DeliveryLine {
     gap?: string | null;
 }
 
+export interface DeliveryChange {
+    line_id: string;
+    article: string;
+    stock_unit_short: string;
+    stock_unit_plural: string;
+    /** null : article ajouté. */
+    before: string | null;
+    after: string;
+}
+
+/** Motif, commentaire et quantités : direction et magasinier central seulement. */
+export interface DeliveryEvent {
+    id: string;
+    type: 'created' | 'updated' | 'change_requested' | 'change_accepted' | 'change_refused' | 'sent' | 'received' | 'cancelled';
+    label: string;
+    at: string;
+    author: string | null;
+    reason?: string | null;
+    comment?: string | null;
+    changes?: DeliveryChange[];
+}
+
 export interface DeliveryDetail extends DeliveryHeader {
+    /** Renvoyée avec chaque action : le serveur refuse d'agir sur un bon modifié entre-temps. */
+    version: number;
+    history: DeliveryEvent[];
     created_by: string | null;
     sent_by: string | null;
     received_by: string | null;
@@ -46,7 +72,7 @@ export interface DeliveryDetail extends DeliveryHeader {
     vehicle_plate: string | null;
     comment?: string | null;
     lines: DeliveryLine[];
-    can: { send: boolean; receive: boolean; print: boolean };
+    can: Record<'send' | 'request_change' | 'update' | 'decide' | 'cancel' | 'receive' | 'print', boolean>;
 }
 
 export interface AlertRow {

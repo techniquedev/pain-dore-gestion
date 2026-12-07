@@ -10,9 +10,11 @@ use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Inventory\Application\Data\MovementLine;
 use App\Modules\Inventory\Application\Data\ReceptionData;
 use App\Modules\Inventory\Application\Data\ReceptionLine;
+use App\Modules\Inventory\Application\DeliveryJournal;
 use App\Modules\Inventory\Application\DeliveryRules;
 use App\Modules\Inventory\Application\StockUnits;
 use App\Modules\Inventory\Domain\AlertStatus;
+use App\Modules\Inventory\Domain\DeliveryEventType;
 use App\Modules\Inventory\Domain\DeliveryStatus;
 use App\Modules\Inventory\Domain\MovementType;
 use App\Modules\Shared\Application\CodeGenerator;
@@ -46,6 +48,7 @@ final class ReceiveDelivery
         private readonly ProductLookup $products,
         private readonly RecordStockMovement $movements,
         private readonly DeliveryRules $rules,
+        private readonly DeliveryJournal $journal,
         private readonly CodeGenerator $codes,
     ) {}
 
@@ -123,6 +126,7 @@ final class ReceiveDelivery
             DB::table('stock_transfers')->where('id', $deliveryId)->update($values + ['received_at' => $receivedAt, 'version' => $version, 'updated_at' => $now]);
 
             $after = $values + ['received_at' => $receivedAt->toIso8601ZuluString(), 'lines' => $recorded];
+            $this->journal->event($actorId, $deliveryId, DeliveryEventType::Received);
             $this->audit->record($actorId, 'inventory.delivery.received', 'stock_transfers', $deliveryId, $siteId, ['status' => $delivery->status], $after);
             $this->outbox->record('inventory.delivery.received', 'stock_transfers', $deliveryId, $version, $after, $siteId);
 

@@ -8,6 +8,7 @@ namespace App\Modules\Inventory\Domain;
 enum DeliveryStatus: string
 {
     case ToPrepare = 'to_prepare';
+    case ChangeRequested = 'change_requested';
     case Sent = 'sent';
     case Received = 'received';
     case Cancelled = 'cancelled';
@@ -16,6 +17,7 @@ enum DeliveryStatus: string
     {
         return match ($this) {
             self::ToPrepare => 'À préparer',
+            self::ChangeRequested => 'Modification demandée',
             self::Sent => 'En cours de livraison',
             self::Received => 'Réceptionné',
             self::Cancelled => 'Annulé',

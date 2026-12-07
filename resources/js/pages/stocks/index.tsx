@@ -27,7 +27,7 @@ interface Props {
     selectedSite: string | null;
     consolidated: boolean;
     movementForm: MovementForm | null;
-    can: { minimum: boolean; view_values: boolean };
+    can: { minimum: boolean; view_values: boolean; view_finished: boolean };
 }
 
 const stateBadge: Record<StockState, { label: string; variant: 'success' | 'warning' | 'danger' }> = {
@@ -178,16 +178,18 @@ export default function StocksIndex({ tab, overview, sites, selectedSite, consol
                 actions={newMovement}
             />
 
-            <SegmentedControl
-                label="Type de produits"
-                className="mb-4"
-                options={[
-                    { value: 'raw', label: 'Matières premières' },
-                    { value: 'finished', label: 'Produits finis' },
-                ]}
-                value={tab}
-                onChange={(value) => visit({ tab: value })}
-            />
+            {can.view_finished && (
+                <SegmentedControl
+                    label="Type de produits"
+                    className="mb-4"
+                    options={[
+                        { value: 'raw', label: 'Matières premières' },
+                        { value: 'finished', label: 'Produits finis' },
+                    ]}
+                    value={tab}
+                    onChange={(value) => visit({ tab: value })}
+                />
+            )}
 
             {sites.length > 1 && (
                 <SegmentedControl

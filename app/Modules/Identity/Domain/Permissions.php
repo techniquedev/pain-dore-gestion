@@ -64,6 +64,9 @@ final class Permissions
 
     public const STOCK_VIEW_ALL_SITES = 'inventory.level.view_all_sites';
 
+    /** Produits finis et mouvements des bons de livraison dans les écrans de stock ; sans elle, matières premières seulement. */
+    public const STOCK_VIEW_FINISHED = 'inventory.level.view_finished';
+
     public const MINIMUM_MANAGE = 'inventory.minimum.manage';
 
     // Bons de livraison : magasin central vers site
@@ -109,12 +112,13 @@ final class Permissions
             self::COUNT_MANAGE => 'Réaliser des inventaires',
             self::TRANSFER_MANAGE => 'Transférer entre sites',
             self::STOCK_VIEW_ALL_SITES => 'Voir le stock de tous les sites',
+            self::STOCK_VIEW_FINISHED => 'Voir les produits finis et les livraisons dans les stocks',
             self::MINIMUM_MANAGE => 'Modifier les stocks minimums',
-            self::DELIVERY_CREATE => 'Créer des bons de livraison',
+            self::DELIVERY_CREATE => 'Créer, modifier et annuler les bons de livraison, décider des modifications demandées',
             self::DELIVERY_SEND => 'Préparer et envoyer les bons de livraison',
             self::DELIVERY_RECEIVE => 'Réceptionner les livraisons de son site, à l’aveugle',
             self::DELIVERY_VIEW_SENT => 'Voir les quantités envoyées',
-            self::DELIVERY_VIEW_RECEIVED => 'Voir toutes les quantités reçues',
+            self::DELIVERY_VIEW_RECEIVED => 'Voir les quantités reçues de tous les sites',
             self::ALERT_MANAGE => 'Voir les écarts et traiter les alertes',
             self::CONFLICT_RESOLVE => 'Résoudre les conflits de synchronisation',
         ];
@@ -125,16 +129,16 @@ final class Permissions
     {
         $productsOnly = [self::PRODUCT_VIEW];
         $storekeeper = [
-            self::PRODUCT_VIEW, self::STOCK_VIEW, self::MOVEMENT_IN, self::MOVEMENT_OUT,
+            self::PRODUCT_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::MOVEMENT_IN, self::MOVEMENT_OUT,
             self::COUNT_MANAGE, self::TRANSFER_MANAGE,
         ];
 
         return [
             'director' => ['label' => 'Directeur Général', 'permissions' => array_keys(self::all())],
             'manager' => ['label' => 'Gérant', 'permissions' => [
-                self::USER_VIEW, self::SITE_VIEW, self::PRODUCT_VIEW, self::RECIPE_VIEW, self::STOCK_VIEW,
+                self::USER_VIEW, self::SITE_VIEW, self::PRODUCT_VIEW, self::RECIPE_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED,
             ]],
-            // Lecture seule des stocks de tous les sites (décision lot 2) : aucun mouvement.
+            // Lecture seule des matières premières de tous les sites : ni produits finis, ni bons de livraison.
             'purchasing' => ['label' => 'Responsable Service Achats', 'permissions' => [
                 self::PRODUCT_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_ALL_SITES,
             ]],
@@ -144,7 +148,7 @@ final class Permissions
             'site_storekeeper' => ['label' => 'Magasinier de site', 'permissions' => $storekeeper],
             // Un ou plusieurs par site : réception à l'aveugle, stock de son site en quantités seulement.
             'sales_agent' => ['label' => 'Agent commercial', 'permissions' => [
-                self::PRODUCT_VIEW, self::STOCK_VIEW, self::DELIVERY_RECEIVE,
+                self::PRODUCT_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::DELIVERY_RECEIVE,
             ]],
             'baker' => ['label' => 'Boulanger', 'permissions' => $productsOnly],
             'oven_operator' => ['label' => 'Enfourneur', 'permissions' => $productsOnly],

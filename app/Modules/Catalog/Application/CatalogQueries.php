@@ -259,6 +259,27 @@ final class CatalogQueries
     }
 
     /**
+     * Coût d'une pièce avec la recette actuelle et des coûts de référence donnés, ou null.
+     *
+     * @param  array<string, int>  $costs  matière => FCFA par unité d'achat
+     */
+    public function costWith(string $productId, array $costs): ?int
+    {
+        $product = DB::table('products')->where('id', $productId)->first(['recipe_code', 'unit_weight_grams']);
+        $recipe = $product === null || $product->recipe_code === null ? null : $this->currentRecipe((string) $product->recipe_code);
+        if ($product === null || $recipe === null) {
+            return null;
+        }
+        /** @var list<array{ingredient_id: string, cost_input: array<string, mixed>}> $lines */
+        $lines = $recipe['lines'];
+        $recipe['lines'] = array_map(
+            fn (array $l) => ['cost_input' => ['reference_cost' => $costs[$l['ingredient_id']] ?? null] + $l['cost_input']], $lines,
+        );
+
+        return $this->costPerPiece($recipe, $product->unit_weight_grams === null ? null : (string) $product->unit_weight_grams);
+    }
+
+    /**
      * Coût matières d'une unité de production, ou null.
      *
      * @param  array<string, mixed>  $recipe

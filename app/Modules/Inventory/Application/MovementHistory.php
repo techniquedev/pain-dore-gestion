@@ -8,18 +8,23 @@ use App\Modules\Identity\Application\Accounts;
 use App\Modules\Identity\Application\Authorizer;
 use App\Modules\Identity\Application\Sites;
 use App\Modules\Identity\Domain\Permissions;
+use App\Modules\Inventory\Domain\DeliveryStatus;
 use App\Modules\Inventory\Domain\MovementType;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
 use App\Modules\Shared\Domain\Decimal;
 use App\Modules\Shared\Domain\Id;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Journal des mouvements de stock, avec le solde après chaque mouvement.
  * Aucun montant. Les quantités d'un bon de livraison sont masquées (null) à qui n'a
- * pas le droit de les voir : envoi réservé à inventory.delivery.view_sent, réception
- * à son auteur et à inventory.delivery.view_received.
+ * pas le droit de les voir : envoi et annulation réservés à inventory.delivery.view_sent,
+ * réception aux agents du site et à inventory.delivery.view_received.
+ * Les lignes d'un bon en cours de livraison n'existent que pour view_sent ; sans
+ * inventory.level.view_finished (achats), ni bons ni produits finis.
  * Les dates des filtres sont des jours de Porto-Novo, converties en UTC.
  */
 final class MovementHistory
@@ -40,7 +45,16 @@ final class MovementHistory
      */
     public function search(string $viewerId, ?array $siteIds, array $filters, int $page = 1, int $perPage = self::PER_PAGE): array
     {
-        $query = DB::table('stock_movements as m')->join('warehouses as w', 'w.id', '=', 'm.warehouse_id');
+        $query = DB::table('stock_movements as m')->join('warehouses as w', 'w.id', '=', 'm.warehouse_id')
+            ->leftJoin('stock_transfers as t', fn (JoinClause $j) => $j->on('t.id', '=', 'm.reference_id')->where('m.reference_type', 'transfer'));
+        $viewSent = $this->authorizer->allows($viewerId, Permissions::DELIVERY_VIEW_SENT);
+        $viewReceived = $this->authorizer->allows($viewerId, Permissions::DELIVERY_VIEW_RECEIVED);
+        if (! $viewSent) {
+            $query->where(fn (Builder $q) => $q->whereNull('t.id')->orWhere('t.status', '<>', DeliveryStatus::Sent->value));
+        }
+        if (! $this->authorizer->allows($viewerId, Permissions::STOCK_VIEW_FINISHED)) {
+            $query->whereNull('t.id')->whereIn('m.product_id', $this->products->rawMaterialIds());
+        }
         if ($siteIds !== null) {
             $query->whereIn('m.site_id', $siteIds === [] ? [Id::generate()] : $siteIds);
         }
@@ -68,23 +82,25 @@ final class MovementHistory
         $lastPage = max(1, (int) ceil($total / $perPage));
         $page = min(max(1, $page), $lastPage);
         $rows = $query->orderByDesc('m.occurred_at')->orderByDesc('m.id')->forPage($page, $perPage)
-            ->get(['m.id', 'm.site_id', 'm.product_id', 'm.type', 'm.quantity', 'm.balance_after', 'm.reason', 'm.reference_type', 'm.occurred_at', 'm.created_by', 'w.code as warehouse_code', 'w.name as warehouse_name']);
+            ->get(['m.id', 'm.site_id', 'm.product_id', 'm.type', 'm.quantity', 'm.balance_after', 'm.reason', 'm.reference_type', 'm.occurred_at', 'm.created_by', 'm.warehouse_id', 't.from_warehouse_id', 'w.code as warehouse_code', 'w.name as warehouse_name']);
 
         $products = $this->products->stockInfos(array_values(array_unique($rows->map(fn ($r) => (string) $r->product_id)->all())));
         $authors = $this->accounts->names(array_values(array_unique($rows->pluck('created_by')->filter()->map(fn ($id) => (string) $id)->all())));
         $sites = array_column($this->sites->all(), 'code', 'id');
 
-        $viewSent = $this->authorizer->allows($viewerId, Permissions::DELIVERY_VIEW_SENT);
-        $viewReceived = $this->authorizer->allows($viewerId, Permissions::DELIVERY_VIEW_RECEIVED);
+        $receives = [];
+        foreach ($rows->pluck('site_id')->unique() as $siteId) {
+            $receives[(string) $siteId] = $viewReceived || $this->authorizer->allows($viewerId, Permissions::DELIVERY_RECEIVE, (string) $siteId);
+        }
 
         return [
-            'rows' => array_values($rows->map(function (object $r) use ($products, $authors, $sites, $viewerId, $viewSent, $viewReceived) {
+            'rows' => array_values($rows->map(function (object $r) use ($products, $authors, $sites, $viewSent, $receives) {
                 $productId = (string) $r->product_id;
                 $product = $products[$productId] ?? null;
                 $type = MovementType::tryFrom((string) $r->type);
-                $hidden = $r->reference_type === 'transfer' && ! ($type === MovementType::TransferOut
+                $hidden = $r->reference_type === 'transfer' && ! ($r->warehouse_id === $r->from_warehouse_id
                     ? $viewSent
-                    : $viewReceived || $r->created_by === $viewerId);
+                    : $receives[(string) $r->site_id]);
 
                 return [
                     'id' => (string) $r->id,

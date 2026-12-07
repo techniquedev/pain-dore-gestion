@@ -22,6 +22,11 @@ Route::middleware(['web', 'auth'])->group(function () {
     Route::get('stocks/deliveries/{delivery}', [DeliveryController::class, 'show'])->whereUuid('delivery')->name('stocks.deliveries.show');
     Route::get('stocks/deliveries/{delivery}/print', [DeliveryController::class, 'print'])->whereUuid('delivery')->name('stocks.deliveries.print');
     Route::post('stocks/deliveries/{delivery}/send', [DeliveryController::class, 'send'])->whereUuid('delivery')->name('stocks.deliveries.send');
+    Route::put('stocks/deliveries/{delivery}', [DeliveryController::class, 'update'])->whereUuid('delivery')->name('stocks.deliveries.update');
+    Route::post('stocks/deliveries/{delivery}/change-request', [DeliveryController::class, 'requestChange'])->whereUuid('delivery')->name('stocks.deliveries.change.request');
+    Route::post('stocks/deliveries/{delivery}/change-request/accept', [DeliveryController::class, 'acceptChange'])->whereUuid('delivery')->name('stocks.deliveries.change.accept');
+    Route::post('stocks/deliveries/{delivery}/change-request/refuse', [DeliveryController::class, 'refuseChange'])->whereUuid('delivery')->name('stocks.deliveries.change.refuse');
+    Route::post('stocks/deliveries/{delivery}/cancel', [DeliveryController::class, 'cancel'])->whereUuid('delivery')->name('stocks.deliveries.cancel');
     Route::post('stocks/deliveries/{delivery}/receive', [DeliveryController::class, 'receive'])->whereUuid('delivery')->name('stocks.deliveries.receive');
     Route::get('stocks/deliveries/{delivery}/lines/{line}/photo', [DeliveryController::class, 'photo'])->whereUuid(['delivery', 'line'])->name('stocks.deliveries.photo');
 

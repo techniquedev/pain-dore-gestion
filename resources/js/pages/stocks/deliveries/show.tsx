@@ -1,24 +1,29 @@
 import { SCREEN_ICONS } from '@/components/app/navigation';
+import { FormError } from '@/components/delivery/form-error';
+import { ChangeList, DeliveryHistory } from '@/components/delivery/history';
+import { CancelDialog, EditDialog } from '@/components/delivery/manage-dialogs';
+import { DeliveryStatusBadge } from '@/components/delivery/status-badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
-import { Badge, type BadgeVariant } from '@/shared/badge';
+import { Badge } from '@/shared/badge';
 import { Card } from '@/shared/card';
 import { type Column, DataTable } from '@/shared/data-table';
 import { Field, NativeSelect } from '@/shared/form';
 import { formatDateTime, formatUnits } from '@/shared/format';
 import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
-import { type DeliveryDetail, type DeliveryLine, type DeliveryStatus } from '@/types/delivery';
+import { type DeliveryDetail, type DeliveryLine } from '@/types/delivery';
+import { type ProductOption } from '@/types/stock';
 import { Link, useForm } from '@inertiajs/react';
 import { ArrowLeft, Printer } from 'lucide-react';
-import { type FormEventHandler } from 'react';
+import { type FormEventHandler, useState } from 'react';
 
-const statusVariant: Record<DeliveryStatus, BadgeVariant> = { to_prepare: 'warning', sent: 'info', received: 'success', cancelled: 'neutral' };
 const isoToFr = (date: string) => date.slice(0, 10).split('-').reverse().join('/');
 const isZero = (q: string) => Number(q) === 0;
 
 type Unit = 'stock' | 'purchase';
+type ReasonOption = { value: string; label: string };
 
 function UnitSelect({ line, value, onChange, label }: { line: DeliveryLine; value: Unit; onChange: (unit: Unit) => void; label: string }) {
     return (
@@ -27,14 +32,6 @@ function UnitSelect({ line, value, onChange, label }: { line: DeliveryLine; valu
             {line.purchase_unit_label && <option value="purchase">{line.purchase_unit_label}</option>}
         </NativeSelect>
     );
-}
-
-function FormError({ children }: { children?: string }) {
-    return children ? (
-        <p role="alert" className="bg-pd-danger-soft text-pd-danger rounded-[10px] px-4 py-2.5 text-sm font-medium">
-            {children}
-        </p>
-    ) : null;
 }
 
 /** Colonnes selon les champs reçus : le serveur n'envoie que les quantités permises au lecteur. */
@@ -109,7 +106,16 @@ function lineColumns(delivery: DeliveryDetail): Column<DeliveryLine>[] {
     return columns;
 }
 
-export default function DeliveryShow({ delivery }: { delivery: DeliveryDetail }) {
+interface Props {
+    delivery: DeliveryDetail;
+    /** Articles proposés à la direction pour modifier le bon. */
+    products: ProductOption[];
+    changeReasons: ReasonOption[];
+}
+
+export default function DeliveryShow({ delivery, products, changeReasons }: Props) {
+    const [dialog, setDialog] = useState<'edit' | 'cancel' | 'refuse' | null>(null);
+    const close = () => setDialog(null);
     const facts: [string, string | null | undefined][] = [
         ['Provenance', `${delivery.from.site} — ${delivery.from.warehouse}`],
         ['Destination', `${delivery.to.site} — ${delivery.to.warehouse}`],
@@ -131,15 +137,31 @@ export default function DeliveryShow({ delivery }: { delivery: DeliveryDetail })
             <PageHeader
                 icon={SCREEN_ICONS.deliveries}
                 title={`Bon de livraison ${delivery.number}`}
-                subtitle={<Badge variant={statusVariant[delivery.status]}>{delivery.status_label}</Badge>}
+                subtitle={<DeliveryStatusBadge status={delivery.status} label={delivery.status_label} />}
                 actions={
-                    delivery.can.print && (
-                        <Button variant="outline" asChild>
-                            <a href={route('stocks.deliveries.print', delivery.id)} target="_blank" rel="noreferrer">
-                                <Printer className="size-4" /> Bon du livreur
-                            </a>
-                        </Button>
-                    )
+                    <>
+                        {delivery.can.print && (
+                            <Button variant="outline" asChild>
+                                <a href={route('stocks.deliveries.print', delivery.id)} target="_blank" rel="noreferrer">
+                                    <Printer className="size-4" /> Bon du livreur
+                                </a>
+                            </Button>
+                        )}
+                        {delivery.can.update && (
+                            <OnlineOnly>
+                                <Button variant="outline" onClick={() => setDialog('edit')}>
+                                    Modifier
+                                </Button>
+                            </OnlineOnly>
+                        )}
+                        {delivery.can.cancel && (
+                            <OnlineOnly>
+                                <Button variant="outline" onClick={() => setDialog('cancel')}>
+                                    Annuler le bon
+                                </Button>
+                            </OnlineOnly>
+                        )}
+                    </>
                 }
             />
 
@@ -156,20 +178,61 @@ export default function DeliveryShow({ delivery }: { delivery: DeliveryDetail })
                 </dl>
             </Card>
 
+            {delivery.can.decide && <DecisionPanel delivery={delivery} onRefuse={() => setDialog('refuse')} />}
+
             {delivery.can.send ? (
-                <SendForm delivery={delivery} />
+                <SendPanel delivery={delivery} reasons={changeReasons} />
             ) : delivery.can.receive ? (
                 <ReceiveForm delivery={delivery} />
             ) : (
                 <DataTable columns={lineColumns(delivery)} rows={delivery.lines} rowKey={(l) => l.id} />
             )}
+            <DeliveryHistory events={delivery.history} />
+
+            {dialog === 'edit' && <EditDialog delivery={delivery} products={products} onClose={close} />}
+            {(dialog === 'cancel' || dialog === 'refuse') && <CancelDialog delivery={delivery} mode={dialog} onClose={close} />}
         </AppLayout>
     );
 }
 
-/** Magasinier central : quantités réellement envoyées, préremplies avec la demande. */
-function SendForm({ delivery }: { delivery: DeliveryDetail }) {
+/** Magasinier central : envoie exactement les quantités du bon, ou demande une modification. */
+function SendPanel({ delivery, reasons }: { delivery: DeliveryDetail; reasons: ReasonOption[] }) {
+    const [requesting, setRequesting] = useState(false);
+    const { post, processing, errors, transform } = useForm({ version: delivery.version });
+    transform(() => ({ version: delivery.version }));
+
+    if (requesting) return <ChangeRequestForm delivery={delivery} reasons={reasons} onClose={() => setRequesting(false)} />;
+
+    return (
+        <div className="grid gap-4">
+            <DataTable columns={lineColumns(delivery)} rows={delivery.lines} rowKey={(l) => l.id} />
+            <FormError>{(errors as Record<string, string | undefined>).action}</FormError>
+            <div className="flex flex-wrap items-center gap-3">
+                <OnlineOnly>
+                    <Button disabled={processing} onClick={() => post(route('stocks.deliveries.send', delivery.id), { preserveScroll: true })}>
+                        Valider l’envoi
+                    </Button>
+                </OnlineOnly>
+                {delivery.can.request_change && (
+                    <OnlineOnly>
+                        <Button variant="outline" onClick={() => setRequesting(true)}>
+                            Demander une modification
+                        </Button>
+                    </OnlineOnly>
+                )}
+                <span className="text-pd-muted text-xs">L’envoi sort du stock exactement les quantités du bon.</span>
+            </div>
+        </div>
+    );
+}
+
+function ChangeRequestForm({ delivery: current, reasons, onClose }: { delivery: DeliveryDetail; reasons: ReasonOption[]; onClose: () => void }) {
+    // Figé à l'ouverture : si le bon change entre-temps, le serveur refuse et demande de recharger.
+    const [delivery] = useState(current);
     const { data, setData, post, processing, errors } = useForm({
+        version: delivery.version,
+        reason: '',
+        comment: '',
         lines: delivery.lines.map((l) => ({ id: l.id, quantity: l.requested ?? '', unit: 'stock' as Unit })),
     });
     const formErrors = errors as Record<string, string | undefined>;
@@ -181,11 +244,11 @@ function SendForm({ delivery }: { delivery: DeliveryDetail }) {
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-        post(route('stocks.deliveries.send', delivery.id), { preserveScroll: true });
+        post(route('stocks.deliveries.change.request', delivery.id), { preserveScroll: true });
     };
 
     return (
-        <Card title="Quantités envoyées">
+        <Card title="Demander une modification">
             <form onSubmit={submit} className="grid gap-5">
                 <OnlineFieldset>
                     {delivery.lines.map((line, i) => (
@@ -196,7 +259,7 @@ function SendForm({ delivery }: { delivery: DeliveryDetail }) {
                                 </span>
                                 {line.requested !== undefined && (
                                     <span className="text-pd-muted block text-xs">
-                                        Demandé : {formatUnits(line.requested, line.stock_unit_short, line.stock_unit_plural)}
+                                        Sur le bon : {formatUnits(line.requested, line.stock_unit_short, line.stock_unit_plural)}
                                     </span>
                                 )}
                                 {formErrors[`lines.${i}.quantity`] && (
@@ -204,7 +267,7 @@ function SendForm({ delivery }: { delivery: DeliveryDetail }) {
                                 )}
                             </div>
                             <Input
-                                aria-label={`Quantité envoyée de ${line.name}`}
+                                aria-label={`Quantité proposée de ${line.name}`}
                                 inputMode="decimal"
                                 required
                                 value={data.lines[i].quantity}
@@ -218,17 +281,77 @@ function SendForm({ delivery }: { delivery: DeliveryDetail }) {
                             />
                         </div>
                     ))}
-                    <p className="text-pd-muted text-xs">Saisir 0 pour un article non envoyé. Après validation, l’envoi ne se modifie plus.</p>
+                    <div className="grid gap-5 sm:grid-cols-2">
+                        <Field id="change-reason" label="Motif" error={formErrors.reason}>
+                            <NativeSelect id="change-reason" required value={data.reason} onChange={(e) => setData('reason', e.target.value)}>
+                                <option value="">Choisir…</option>
+                                {reasons.map((r) => (
+                                    <option key={r.value} value={r.value}>
+                                        {r.label}
+                                    </option>
+                                ))}
+                            </NativeSelect>
+                        </Field>
+                        <Field id="change-comment" label="Commentaire (facultatif)" error={formErrors.comment}>
+                            <Input id="change-comment" maxLength={2000} value={data.comment} onChange={(e) => setData('comment', e.target.value)} />
+                        </Field>
+                    </div>
+                    <p className="text-pd-muted text-xs">
+                        Saisir 0 pour un article à retirer. L’envoi est bloqué jusqu’à la décision de la direction ; un refus annule le bon.
+                    </p>
                     <FormError>{formErrors.action ?? formErrors.lines}</FormError>
                 </OnlineFieldset>
-                <div>
+                <div className="flex flex-wrap gap-3">
                     <OnlineOnly>
                         <Button type="submit" disabled={processing}>
-                            Valider l’envoi
+                            Envoyer la demande
                         </Button>
                     </OnlineOnly>
+                    <Button type="button" variant="outline" onClick={onClose}>
+                        Retour
+                    </Button>
                 </div>
             </form>
+        </Card>
+    );
+}
+
+/** Direction : accepter ou refuser la dernière demande du magasinier central. */
+function DecisionPanel({ delivery, onRefuse }: { delivery: DeliveryDetail; onRefuse: () => void }) {
+    const { post, processing, errors, transform } = useForm({ version: delivery.version });
+    transform(() => ({ version: delivery.version }));
+    const request = delivery.history.filter((e) => e.type === 'change_requested').at(-1);
+
+    return (
+        <Card title="Modification à valider" className="mb-5">
+            <div className="grid gap-4">
+                {request && (
+                    <>
+                        <p className="text-sm">
+                            Demandée par {request.author ?? '—'}. Motif : {request.reason}
+                            {request.comment && ` — ${request.comment}`}
+                        </p>
+                        <ChangeList changes={request.changes ?? []} />
+                    </>
+                )}
+                <FormError>{(errors as Record<string, string | undefined>).action}</FormError>
+                <div className="flex flex-wrap items-center gap-3">
+                    <OnlineOnly>
+                        <Button
+                            disabled={processing}
+                            onClick={() => post(route('stocks.deliveries.change.accept', delivery.id), { preserveScroll: true })}
+                        >
+                            Accepter
+                        </Button>
+                    </OnlineOnly>
+                    <OnlineOnly>
+                        <Button variant="outline" onClick={onRefuse}>
+                            Refuser
+                        </Button>
+                    </OnlineOnly>
+                    <span className="text-pd-muted text-xs">Accepter remplace les quantités du bon. Refuser annule le bon.</span>
+                </div>
+            </div>
         </Card>
     );
 }

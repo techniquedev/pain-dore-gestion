@@ -108,7 +108,7 @@ final class StockAccess
             return null;
         }
 
-        return ['types' => $types, 'warehouses' => $this->warehouses($userId), 'products' => $this->productOptions()];
+        return ['types' => $types, 'warehouses' => $this->warehouses($userId), 'products' => $this->productOptions($userId)];
     }
 
     /**
@@ -125,14 +125,20 @@ final class StockAccess
             ->map(fn (object $w) => ['id' => (string) $w->id, 'code' => (string) $w->code, 'name' => (string) $w->name, 'site_id' => (string) $w->site_id])->all());
     }
 
-    /** @return list<array<string, mixed>> matières premières puis produits finis actifs, avec leurs unités */
-    public function productOptions(): array
+    /** Produits finis et livraisons ; sinon (achats), matières premières seulement. */
+    public function seesFinished(string $userId): bool
+    {
+        return $this->authorizer->allows($userId, Permissions::STOCK_VIEW_FINISHED);
+    }
+
+    /** @return list<array<string, mixed>> matières premières puis produits finis actifs (selon le droit), avec leurs unités */
+    public function productOptions(string $userId): array
     {
         return array_map(fn (ProductStockInfo $p) => [
             'id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'type' => $p->type,
             'stock_unit_short' => $p->stockUnitShort, 'stock_unit_plural' => $p->stockUnitPlural,
             'purchase_unit_label' => $p->purchaseUnitLabel, 'purchase_factor' => $p->purchaseFactor,
-        ], [...$this->products->rawMaterials(), ...$this->products->finishedProducts()]);
+        ], [...$this->products->rawMaterials(), ...($this->seesFinished($userId) ? $this->products->finishedProducts() : [])]);
     }
 
     /**
@@ -152,7 +158,7 @@ final class StockAccess
                 array_filter($sites, fn (array $s) => in_array($s['id'], $withWarehouses, true)))),
             'from' => array_values(array_filter($warehouses, fn (array $w) => in_array($w['site_id'], $production, true))),
             'to' => $warehouses,
-            'products' => $this->productOptions(),
+            'products' => $this->productOptions($userId),
         ];
     }
 }

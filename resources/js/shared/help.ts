@@ -39,7 +39,7 @@ const STOCKS: HelpSection = {
     title: 'Magasin & stocks',
     intro: 'Ce que chaque magasin a en stock aujourd’hui.',
     items: [
-        { text: 'Deux onglets : les matières premières et les produits finis.' },
+        { text: 'Selon votre poste : les matières premières et, dans un second onglet, les produits finis.' },
         {
             term: 'Unité d’achat',
             text: 'L’unité dans laquelle on achète la matière (un sac de 50 kg, un carton de 12…) ; le stock est aussi compté dans cette unité.',
@@ -135,9 +135,20 @@ const DELIVERIES: HelpSection = {
     title: 'Bons de livraison',
     intro: 'Un bon suit la marchandise du magasin central jusqu’au site. Il n’a qu’un envoi et qu’une réception.',
     items: [
-        { term: 'À préparer', text: 'La Direction a créé le bon ; le magasinier central saisit ce qu’il envoie réellement.' },
+        {
+            term: 'À préparer',
+            text: 'La Direction a créé le bon et peut encore le modifier ou l’annuler. Le magasinier central envoie exactement ses quantités.',
+        },
+        {
+            term: 'Modification demandée',
+            text: 'Le magasinier central propose d’autres quantités, avec un motif. L’envoi est bloqué : la Direction accepte, ou refuse et le bon est annulé.',
+        },
         { term: 'En cours de livraison', text: 'La marchandise est sortie du magasin central. Le site destinataire peut la réceptionner.' },
-        { term: 'Réceptionné', text: 'L’agent commercial a compté et saisi ce qu’il a reçu ; le stock du site est à jour.' },
+        {
+            term: 'Réceptionné',
+            text: 'L’agent commercial a compté et saisi ce qu’il a reçu ; le stock du site est à jour. Le bon ne change plus : la Direction corrige par un ajustement de stock.',
+        },
+        { term: 'Annulé', text: 'Le bon est arrêté. S’il était déjà parti, ses quantités sont revenues au magasin central.' },
         { text: 'À la réception, comptez tout ce qui arrive. Les articles abîmés sont compris dans la quantité reçue, puis indiqués à part.' },
         { text: 'Pour un produit périssable, le numéro de lot et la DLC sont obligatoires.' },
     ],
@@ -149,7 +160,12 @@ const EVOLUTION: HelpSection = {
     items: [
         { text: 'Stock fin = stock début + entrées − sorties. Les ajustements comptent en entrée ou en sortie selon leur signe.' },
         { text: 'Pour le mois en cours, le stock fin est celui d’aujourd’hui.' },
-        { text: 'Sur plusieurs sites, une livraison compte en sortie au départ et en entrée à l’arrivée.' },
+        {
+            text: 'Sur tous les sites, une livraison ne compte ni en entrée ni en sortie : la marchandise en route reste dans le stock, seul un écart à la réception compte.',
+        },
+        {
+            text: 'Sur un seul site, les livraisons ont leurs propres colonnes si votre poste peut les voir ; sinon elles sont dans les entrées et sorties.',
+        },
     ],
 };
 

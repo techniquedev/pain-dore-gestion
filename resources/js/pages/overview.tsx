@@ -50,6 +50,8 @@ interface Props {
     movements: MovementRow[];
     attention: Attention;
     alerts: { open_count: number; latest: AlertRow[] } | null;
+    /** Demandes de modification de bons en attente. */
+    deliveryChanges: number | null;
 }
 
 const dash = <span className="text-pd-muted">—</span>;
@@ -135,7 +137,7 @@ function Upcoming({ title, subtitle, when }: { title: string; subtitle?: string;
 }
 
 /** Tableau de bord Direction Générale (maquette §3) : stock réel, autres indicateurs annoncés par lot. */
-export default function Overview({ period, sites, selectedSite, stock, siteRows, movements, attention, alerts }: Props) {
+export default function Overview({ period, sites, selectedSite, stock, siteRows, movements, attention, alerts, deliveryChanges }: Props) {
     const firstName = usePage<SharedData>().props.auth.user.name.split(' ')[0];
     const stocksHref = route('stocks.index', selectedSite ? { site: selectedSite } : {});
     const cards = compact([belowMinimumCard(stock.below_count, stocksHref), lockedAccountsCard(attention)]);
@@ -194,6 +196,20 @@ export default function Overview({ period, sites, selectedSite, stock, siteRows,
                         sub={
                             <Link href={route('alerts.index')} className="text-pd-accent hover:text-pd-accent-strong font-semibold">
                                 Voir les alertes
+                            </Link>
+                        }
+                    />
+                )}
+                {deliveryChanges !== null && (
+                    <KpiCard
+                        label="Modifications à valider"
+                        value={deliveryChanges}
+                        sub={
+                            <Link
+                                href={route('stocks.deliveries.index', { status: 'change_requested' })}
+                                className="text-pd-accent hover:text-pd-accent-strong font-semibold"
+                            >
+                                Voir les bons concernés
                             </Link>
                         }
                     />

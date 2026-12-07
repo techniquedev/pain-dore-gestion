@@ -14,11 +14,13 @@ import { router } from '@inertiajs/react';
 import { LineChart } from 'lucide-react';
 
 type Measure = 'opening' | 'entries' | 'exits' | 'closing';
+/** Vue d'un site seulement, selon les droits. */
+type DeliveryMeasure = 'received' | 'sent';
 
-interface Month extends Record<Measure, string> {
+interface Month extends Record<Measure, string>, Partial<Record<DeliveryMeasure, string>> {
     month: string;
     /** Montants en FCFA, direction seulement. */
-    values?: Record<Measure, number> | null;
+    values?: (Record<Measure, number> & Partial<Record<DeliveryMeasure, number>>) | null;
 }
 
 interface Filters {
@@ -34,13 +36,15 @@ interface Props {
     sites: SiteOption[];
     warehouses: Warehouse[];
     months: Month[];
-    can: { view_values: boolean };
+    can: { view_values: boolean; view_finished: boolean };
 }
 
-const MEASURES: [Measure, string][] = [
+const MEASURES: [Measure | DeliveryMeasure, string][] = [
     ['opening', 'Stock début'],
     ['entries', 'Entrées'],
+    ['received', 'Reçu du magasin central'],
     ['exits', 'Sorties'],
+    ['sent', 'Envoyé aux boutiques'],
     ['closing', 'Stock fin'],
 ];
 
@@ -61,17 +65,18 @@ export default function Evolution({ filters, products, sites, warehouses, months
             replace: true,
         });
 
+    const measures = MEASURES.filter(([key]) => months.some((m) => m[key] !== undefined));
     const columns: Column<Month>[] = [
         { key: 'month', header: 'Mois', cell: (m) => <span className="font-medium whitespace-nowrap">{monthLabel(m.month)}</span> },
-        ...MEASURES.map(
+        ...measures.map(
             ([key, header]): Column<Month> => ({
                 key,
                 header,
                 align: 'right',
                 cell: (m) => (
                     <span className="whitespace-nowrap tabular-nums">
-                        {quantity(m[key])}
-                        {can.view_values && m.values && <span className="text-pd-muted block text-xs">{formatFcfa(m.values[key])}</span>}
+                        {quantity(m[key] ?? '0')}
+                        {can.view_values && m.values && <span className="text-pd-muted block text-xs">{formatFcfa(m.values[key] ?? 0)}</span>}
                     </span>
                 ),
             }),
@@ -85,16 +90,18 @@ export default function Evolution({ filters, products, sites, warehouses, months
                 title="Évolution des stocks"
                 subtitle="Par produit et par mois, calculée depuis les mouvements"
             />
-            <SegmentedControl
-                label="Type de produits"
-                className="mb-4"
-                options={[
-                    { value: 'raw', label: 'Matières premières' },
-                    { value: 'finished', label: 'Produits finis' },
-                ]}
-                value={filters.type}
-                onChange={(type) => visit({ type, product: null })}
-            />
+            {can.view_finished && (
+                <SegmentedControl
+                    label="Type de produits"
+                    className="mb-4"
+                    options={[
+                        { value: 'raw', label: 'Matières premières' },
+                        { value: 'finished', label: 'Produits finis' },
+                    ]}
+                    value={filters.type}
+                    onChange={(type) => visit({ type, product: null })}
+                />
+            )}
             <div className="mb-5 flex flex-wrap items-end gap-3">
                 <label className="text-pd-neutral grid gap-1 text-[13px] font-medium">
                     Produit
@@ -137,7 +144,10 @@ export default function Evolution({ filters, products, sites, warehouses, months
                             label: monthLabel(m.month),
                             value: Number(m.closing),
                             text: quantity(m.closing),
-                            detail: `Entrées ${quantity(m.entries)} · Sorties ${quantity(m.exits)}`,
+                            detail: measures
+                                .filter(([key]) => key !== 'opening' && key !== 'closing')
+                                .map(([key, label]) => `${label} ${quantity(m[key] ?? '0')}`)
+                                .join(' · '),
                         }))}
                     />
                 </Card>
@@ -149,7 +159,7 @@ export default function Evolution({ filters, products, sites, warehouses, months
                 empty={<EmptyState icon={LineChart}>Aucun mouvement pour ce produit dans ce périmètre.</EmptyState>}
             />
             {can.view_values && months.some((m) => m.values) && (
-                <p className="text-pd-muted mt-3 text-xs">Montants calculés au coût actuel du produit, pour tous les mois.</p>
+                <p className="text-pd-muted mt-3 text-xs">Montants de chaque mois au coût de référence en vigueur à la fin du mois.</p>
             )}
         </AppLayout>
     );

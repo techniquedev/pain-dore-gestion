@@ -1,0 +1,83 @@
+import { ProductOptions } from '@/components/stock/product-options';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/shared/form';
+import { type ProductOption } from '@/types/stock';
+import { Plus, Trash2 } from 'lucide-react';
+
+export type EditableLine = { product_id: string; quantity: string; unit: 'stock' | 'purchase' };
+
+interface Props {
+    lines: EditableLine[];
+    products: ProductOption[];
+    errors: Record<string, string | undefined>;
+    onChange: (lines: EditableLine[]) => void;
+}
+
+/** Articles et quantités demandées d'un bon (création et modification par la direction). */
+export function LinesEditor({ lines, products, errors, onChange }: Props) {
+    const setLine = (i: number, patch: Partial<EditableLine>) => onChange(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+
+    return (
+        <div className="grid gap-3">
+            <span className="text-pd-neutral text-[13px] font-medium">Articles et quantités demandées</span>
+            {lines.map((line, i) => {
+                const product = products.find((p) => p.id === line.product_id);
+                const error = errors[`lines.${i}.product_id`] ?? errors[`lines.${i}.quantity`] ?? errors[`lines.${i}.unit`];
+
+                return (
+                    <div key={i} className="grid gap-2">
+                        <div className="grid items-start gap-2 sm:grid-cols-[1fr_7rem_11rem_auto]">
+                            <NativeSelect
+                                aria-label={`Article ligne ${i + 1}`}
+                                required
+                                value={line.product_id}
+                                onChange={(e) => setLine(i, { product_id: e.target.value, unit: 'stock' })}
+                            >
+                                <option value="">Article…</option>
+                                <ProductOptions products={products} />
+                            </NativeSelect>
+                            <Input
+                                aria-label={`Quantité demandée ligne ${i + 1}`}
+                                inputMode="decimal"
+                                placeholder="Quantité"
+                                required
+                                value={line.quantity}
+                                onChange={(e) => setLine(i, { quantity: e.target.value })}
+                            />
+                            <NativeSelect
+                                aria-label={`Unité ligne ${i + 1}`}
+                                value={line.unit}
+                                onChange={(e) => setLine(i, { unit: e.target.value as EditableLine['unit'] })}
+                            >
+                                <option value="stock">{product ? product.stock_unit_plural : 'Unité de stock'}</option>
+                                {product?.purchase_unit_label && <option value="purchase">{product.purchase_unit_label}</option>}
+                            </NativeSelect>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                aria-label={`Retirer la ligne ${i + 1}`}
+                                disabled={lines.length === 1}
+                                onClick={() => onChange(lines.filter((_, j) => j !== i))}
+                            >
+                                <Trash2 className="size-4" />
+                            </Button>
+                        </div>
+                        {error && <p className="text-pd-danger text-xs font-medium">{error}</p>}
+                    </div>
+                );
+            })}
+            <div>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onChange([...lines, { product_id: '', quantity: '', unit: 'stock' }])}
+                >
+                    <Plus className="size-4" /> Article
+                </Button>
+            </div>
+        </div>
+    );
+}

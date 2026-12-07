@@ -48,6 +48,8 @@ Les autres comptes ne changent pas. `controleur@paindore.demo` ne peut plus se c
 
 ## Points à décider
 
+> Tranchés le 07/12/2026 : voir « réponses aux points à décider » dans docs/decisions.md.
+
 1. **Déduction possible** : les niveaux de stock et l'Évolution restent visibles en quantités. En comparant avant et après une réception, les achats (tous les sites) ou le gérant (son site) peuvent retrouver la quantité reçue. Faut-il leur restreindre ces écrans ?
 2. **Plusieurs agents par site** : un agent ne voit pas les quantités reçues saisies par son collègue. À garder ?
 3. **Erreur sur un bon** : il n'existe ni modification ni annulation. Qui doit pouvoir annuler, et jusqu'à quelle étape ?

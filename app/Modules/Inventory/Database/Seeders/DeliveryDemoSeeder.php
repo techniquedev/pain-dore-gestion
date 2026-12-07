@@ -73,11 +73,7 @@ final class DeliveryDemoSeeder extends Seeder
             $lines[] = new DeliveryLine($skus[$sku], $quantity);
         }
         $id = $this->create->handle($director, $this->sites->findByCode($site)['id'] ?? '', (string) $warehouses[self::FROM], (string) $warehouses[$to], $lines)['id'];
-        $sent = [];
-        foreach ($this->rules->lines($id) as $line) {
-            $sent[(string) $line->id] = ['quantity' => (string) $line->requested_quantity];
-        }
-        $this->send->handle($storekeeper, $id, $sent);
+        $this->send->handle($storekeeper, $id);
 
         return $id;
     }
