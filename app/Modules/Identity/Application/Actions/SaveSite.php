@@ -9,52 +9,41 @@ use App\Modules\Identity\Application\Authorizer;
 use App\Modules\Identity\Application\Data\SiteData;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Identity\Domain\SiteType;
+use App\Modules\Shared\Application\CodeGenerator;
 use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
 use App\Modules\Shared\Domain\Id;
 use App\Modules\Shared\Infrastructure\Site\CurrentSite;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Création et modification d'un site (nom, type, adresse ; le code est figé
- * après création). Uniquement sur le central : les sites sont un référentiel.
+ * Création et modification d'un site (nom, type, adresse). Le code (SITE-01)
+ * est attribué par le système et ne change pas. Uniquement sur le central : les sites sont un référentiel.
  */
 final class SaveSite
 {
-    public const CODE_PATTERN = '/^[A-Z0-9_-]{2,20}$/';
-
     public function __construct(
         private readonly Authorizer $authorizer,
         private readonly Outbox $outbox,
         private readonly AuditTrail $audit,
         private readonly CurrentSite $currentSite,
+        private readonly CodeGenerator $codes,
     ) {}
 
     public function create(string $actorId, SiteData $data): string
     {
         $this->guard($actorId);
-        $code = mb_strtoupper(trim($data->code));
-        if (preg_match(self::CODE_PATTERN, $code) !== 1) {
-            throw new BusinessRuleViolation('Code de site invalide : 2 à 20 caractères parmi A-Z, 0-9, « - » et « _ ».');
-        }
         $values = $this->validated($data);
 
-        return Transaction::run(function () use ($actorId, $code, $values) {
-            if (DB::table('sites')->where('code', $code)->exists()) {
-                throw new BusinessRuleViolation("Le code {$code} est déjà utilisé.");
-            }
+        return Transaction::run(function () use ($actorId, $values) {
+            $code = $this->codes->site();
             $id = Id::generate();
             $now = now('UTC');
-            try {
-                DB::table('sites')->insert($values + [
-                    'id' => $id, 'code' => $code, 'is_active' => true, 'version' => 1,
-                    'created_at' => $now, 'updated_at' => $now, 'created_by' => $actorId,
-                ]);
-            } catch (UniqueConstraintViolationException) {
-                throw new BusinessRuleViolation("Le code {$code} est déjà utilisé.");
-            }
+            DB::table('sites')->insert($values + [
+                'id' => $id, 'code' => $code, 'is_active' => true, 'version' => 1,
+                'created_at' => $now, 'updated_at' => $now, 'created_by' => $actorId,
+            ]);
 
             $after = ['code' => $code] + $values + ['is_active' => true];
             $this->audit->record($actorId, 'identity.site.created', 'sites', $id, $id, null, $after);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Support;
 
 use App\Modules\Identity\Database\Seeders\IdentitySeeder;
+use App\Modules\Shared\Application\CodeGenerator;
 use App\Modules\Shared\Domain\Id;
 use App\Modules\Shared\Infrastructure\Site\CurrentSite;
 use Illuminate\Support\Facades\DB;
@@ -28,14 +29,17 @@ final class Fixtures
         ];
         $b = fn (string $k) => $ids[$k];
 
-        DB::table('sites')->insert(['id' => $b('site'), 'code' => 'COT01', 'name' => 'Le Pain Doré Cotonou', 'created_at' => $now, 'updated_at' => $now]);
-        DB::table('warehouses')->insert(['id' => $b('warehouse'), 'site_id' => $b('site'), 'code' => 'MAG', 'name' => 'Magasin', 'created_at' => $now, 'updated_at' => $now]);
+        DB::table('sites')->insert(['id' => $b('site'), 'code' => 'SITE-90', 'name' => 'Le Pain Doré Cotonou', 'created_at' => $now, 'updated_at' => $now]);
+        DB::table('warehouses')->insert(['id' => $b('warehouse'), 'site_id' => $b('site'), 'code' => 'SITE-90-E01', 'name' => 'Magasin', 'created_at' => $now, 'updated_at' => $now]);
         DB::table('units')->insert(['id' => $b('unit'), 'code' => 'kg', 'label' => 'Kilogramme', 'base_code' => 'g', 'factor_to_base' => '1000.000', 'created_at' => $now, 'updated_at' => $now]);
         DB::table('products')->insert([
-            'id' => $b('product'), 'sku' => 'FAR-T55', 'name' => 'Farine T55', 'type' => 'raw',
+            'id' => $b('product'), 'sku' => 'MP-9000', 'name' => 'Farine T55', 'type' => 'raw',
             'stock_unit_id' => $b('unit'), 'alert_threshold' => $threshold, 'allow_negative_stock' => $allowNegative,
             'created_at' => $now, 'updated_at' => $now,
         ]);
+
+        CodeGenerator::reserve('SITE-', 90);
+        CodeGenerator::reserve('SITE-90-E', 1);
 
         foreach (['admin' => 'director', 'cashier' => 'cashier'] as $key => $roleCode) {
             DB::table('users')->insert([

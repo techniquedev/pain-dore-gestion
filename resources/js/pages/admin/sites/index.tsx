@@ -29,7 +29,7 @@ interface Site {
     locations: Location[];
 }
 
-type SiteForm = { code: string; name: string; type: string; address: string };
+type SiteForm = { name: string; type: string; address: string };
 
 export default function SitesIndex({
     sites,
@@ -164,13 +164,7 @@ export default function SitesIndex({
             </div>
 
             {location !== null && (
-                <LocationDialog
-                    site={location.site}
-                    location={location.location}
-                    sites={sites.filter((s) => s.is_active)}
-                    types={locationTypes}
-                    onClose={() => setLocation(null)}
-                />
+                <LocationDialog site={location.site} location={location.location} types={locationTypes} onClose={() => setLocation(null)} />
             )}
 
             {editing !== null && <SiteDialog site={editing === 'new' ? null : editing} types={types} onClose={() => setEditing(null)} />}
@@ -215,8 +209,7 @@ export default function SitesIndex({
 }
 
 function SiteDialog({ site, types, onClose }: { site: Site | null; types: Option[]; onClose: () => void }) {
-    const { data, setData, post, put, processing, errors, transform } = useForm<SiteForm>({
-        code: site?.code ?? '',
+    const { data, setData, post, put, processing, errors } = useForm<SiteForm>({
         name: site?.name ?? '',
         type: site?.type ?? 'shop',
         address: site?.address ?? '',
@@ -229,7 +222,6 @@ function SiteDialog({ site, types, onClose }: { site: Site | null; types: Option
         if (site === null) {
             post(route('admin.sites.store'), options);
         } else {
-            transform(({ name, type, address }) => ({ name, type, address }));
             put(route('admin.sites.update', site.id), options);
         }
     };
@@ -240,22 +232,12 @@ function SiteDialog({ site, types, onClose }: { site: Site | null; types: Option
                 <form onSubmit={submit} className="grid gap-5">
                     <DialogHeader>
                         <DialogTitle>{site ? `Modifier ${site.code}` : 'Nouveau site'}</DialogTitle>
-                        <DialogDescription>{site ? 'Le code du site ne change pas.' : 'Le code est définitif (ex. SITE4).'}</DialogDescription>
+                        <DialogDescription>
+                            {site ? 'Le code du site ne change pas.' : 'Le code est attribué automatiquement et ne change plus.'}
+                        </DialogDescription>
                     </DialogHeader>
                     <OnlineFieldset>
                         {formErrors.action && <p className="text-pd-danger text-sm font-medium">{formErrors.action}</p>}
-                        {site === null && (
-                            <Field id="code" label="Code" error={formErrors.code}>
-                                <Input
-                                    id="code"
-                                    value={data.code}
-                                    onChange={(e) => setData('code', e.target.value.toUpperCase())}
-                                    maxLength={20}
-                                    required
-                                    className="w-40"
-                                />
-                            </Field>
-                        )}
                         <Field id="site-name" label="Nom" error={formErrors.name}>
                             <Input id="site-name" value={data.name} onChange={(e) => setData('name', e.target.value)} required />
                         </Field>

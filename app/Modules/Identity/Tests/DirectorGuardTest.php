@@ -52,13 +52,13 @@ it('interdit au dernier directeur de se retirer son propre rôle', function () {
     $f = Fixtures::bakery();
     Fixtures::central();
 
-    app(AssignRole::class)->handle($f['admin'], $f['admin'], $f['site'], 'controller');
+    app(AssignRole::class)->handle($f['admin'], $f['admin'], $f['site'], 'manager');
 })->throws(BusinessRuleViolation::class, 'Directeur Général actif');
 
 it('interdit de désactiver le site du dernier directeur', function () {
     $f = Fixtures::bakery();
     Fixtures::central();
-    $it = itAdministrator(Fixtures::site('SITE9'));
+    $it = itAdministrator(Fixtures::site('SITE-99'));
 
     app(ChangeSiteStatus::class)->deactivate($it, $f['site']);
 })->throws(BusinessRuleViolation::class, 'Directeur Général actif');

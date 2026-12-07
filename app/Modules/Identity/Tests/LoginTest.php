@@ -73,15 +73,12 @@ it('affiche la page de connexion sans comptes de démonstration', function () {
     $this->get('/login')->assertOk()->assertInertia(fn (Assert $page) => $page->component('auth/login')->missing('accounts'));
 });
 
-it('oriente le directeur et le contrôleur vers le tableau de bord DG, les autres vers l’accueil', function () {
+it('oriente le directeur vers le tableau de bord DG, les autres vers l’accueil', function () {
     $f = Fixtures::bakery();
 
     $this->actingAs(App\Models\User::query()->findOrFail($f['admin']));
     $this->get('/dashboard')->assertRedirect('/overview');
     $this->get('/overview')->assertOk()->assertInertia(fn (Assert $page) => $page->component('overview'));
-
-    $this->actingAs(App\Models\User::query()->findOrFail(Fixtures::user('controller', $f['site'])));
-    $this->get('/dashboard')->assertRedirect('/overview');
 
     $this->actingAs(App\Models\User::query()->findOrFail($f['cashier']));
     $this->get('/dashboard')->assertRedirect('/home');

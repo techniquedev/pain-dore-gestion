@@ -53,24 +53,24 @@ it('liste les comptes avec poste, site et statut, filtrables par site et rôle',
         ->has('users', 2)
         ->where('users.0.name', 'Admin')
         ->where('users.0.assignments.0.role_label', 'Directeur Général')
-        ->where('users.0.assignments.0.site_code', 'COT01')
+        ->where('users.0.assignments.0.site_code', 'SITE-90')
         ->where('users.1.is_active', true)
         ->where('can.manage', true)
         ->where('can.create', false));     // serveur de site : création réservée au central
 
     $this->get('/admin/users?role=cashier')->assertInertia(fn (Assert $page) => $page
         ->has('users', 1)->where('users.0.name', 'Cashier'));
-    $this->get('/admin/users?site='.Fixtures::site('SITE9'))->assertInertia(fn (Assert $page) => $page->has('users', 0));
+    $this->get('/admin/users?site='.Fixtures::site('SITE-99'))->assertInertia(fn (Assert $page) => $page->has('users', 0));
 });
 
 it('montre au gérant les seuls comptes de son site, en lecture', function () {
     $f = Fixtures::bakery();
-    $other = Fixtures::site('SITE9');
+    $other = Fixtures::site('SITE-99');
     Fixtures::user('baker', $other);
     signIn(Fixtures::user('manager', $f['site']));
 
     $this->get('/admin/users')->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->has('users', 3)            // directeur, caissière et gérant du site COT01, pas le boulanger de SITE9
+        ->has('users', 3)            // directeur, caissière et gérant du site SITE-90, pas le boulanger de SITE-99
         ->has('sites', 1)
         ->where('can.manage', false));
     $this->get('/admin/users/create')->assertForbidden();
@@ -158,7 +158,7 @@ it('affiche la matrice rôles → écrans', function () {
     $this->get('/admin/roles')->assertInertia(fn (Assert $page) => $page
         ->has('roles', 12)
         ->where('roles.0.label', 'Directeur Général')
-        ->where('roles.0.screens', ['Pilotage › Tableau de bord', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Rôles & droits', 'Administration › Sites & emplacements'])
+        ->where('roles.0.screens', ['Pilotage › Tableau de bord', 'Pilotage › Alertes', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Évolution', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Rôles & droits', 'Administration › Sites & emplacements'])
         ->where('roles.10.label', 'Caissière')
         ->where('roles.10.screens', []));
 });
@@ -171,12 +171,12 @@ it('affiche chaque site avec ses emplacements', function () {
 
     $this->get('/admin/sites')->assertInertia(fn (Assert $page) => $page
         ->has('sites', 5)
-        ->where('sites.2.code', 'SITE1')
-        ->where('sites.2.type_label', 'Unité de production et magasin central')
-        ->where('sites.2.type_short_label', 'Production')
-        ->has('sites.2.locations', 8)
-        ->where('sites.2.locations.0.code', 'ATL-B')
-        ->where('sites.2.locations.0.name', 'Atelier boulangerie')
+        ->where('sites.0.code', 'SITE-01')
+        ->where('sites.0.type_label', 'Unité de production et magasin central')
+        ->where('sites.0.type_short_label', 'Production')
+        ->has('sites.0.locations', 8)
+        ->where('sites.0.locations.0.code', 'SITE-01-E01')
+        ->where('sites.0.locations.0.name', 'Magasin central (Direction Générale)')
         ->has('locationTypes', 8)
         ->where('can.manage', false));
 });
@@ -186,23 +186,23 @@ it('crée, modifie, désactive et réactive un site depuis l’écran (central)'
     Fixtures::central();
     signIn($f['admin']);
 
-    $this->post('/admin/sites', ['code' => 'SITE4', 'name' => 'Boutique C', 'type' => 'shop'])
+    $this->post('/admin/sites', ['name' => 'Boutique C', 'type' => 'shop'])
         ->assertSessionHasNoErrors()->assertSessionHas('success', 'Site créé.');
-    $id = (string) DB::table('sites')->where('code', 'SITE4')->value('id');
+    $id = (string) DB::table('sites')->where('code', 'SITE-91')->value('id');
     $this->put("/admin/sites/{$id}", ['name' => 'Boutique C', 'type' => 'shop', 'address' => 'Akpakpa'])->assertSessionHasNoErrors();
     $this->post("/admin/sites/{$id}/deactivate")->assertSessionHas('success', 'Site désactivé.');
     $this->post("/admin/sites/{$id}/reactivate")->assertSessionHas('success', 'Site réactivé.');
 
-    expect(DB::table('sites')->where('code', 'SITE4')->value('address'))->toBe('Akpakpa');
+    expect(DB::table('sites')->where('code', 'SITE-91')->value('address'))->toBe('Akpakpa');
 });
 
-it('refuse la gestion des sites au contrôleur (lecture seule)', function () {
+it('refuse la gestion des sites au gérant (lecture seule)', function () {
     $f = Fixtures::bakery();
     Fixtures::central();
-    signIn(Fixtures::user('controller', $f['site']));
+    signIn(Fixtures::user('manager', $f['site']));
 
     $this->get('/admin/sites')->assertOk();
-    $this->post('/admin/sites', ['code' => 'SITE4', 'name' => 'Boutique C', 'type' => 'shop'])->assertForbidden();
+    $this->post('/admin/sites', ['name' => 'Boutique C', 'type' => 'shop'])->assertForbidden();
     $this->put("/admin/sites/{$f['site']}", ['name' => 'X', 'type' => 'shop'])->assertForbidden();
     $this->post("/admin/sites/{$f['site']}/deactivate")->assertForbidden();
 });

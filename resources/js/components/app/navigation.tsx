@@ -3,12 +3,14 @@ import { type NavGroup } from '@/types';
 import { Link } from '@inertiajs/react';
 import {
     ArrowLeftRight,
+    BellRing,
     Boxes,
     ChefHat,
     ClipboardList,
     Handshake,
     House,
     LayoutDashboard,
+    LineChart,
     type LucideIcon,
     MapPin,
     ReceiptText,
@@ -16,6 +18,7 @@ import {
     ShieldCheck,
     Store,
     Tags,
+    Truck,
     Users,
 } from 'lucide-react';
 
@@ -39,6 +42,9 @@ export const SCREEN_ICONS: Record<string, LucideIcon> = {
     overview: LayoutDashboard,
     stock: Boxes,
     movements: ArrowLeftRight,
+    deliveries: Truck,
+    evolution: LineChart,
+    alerts: BellRing,
     products: Tags,
     recipes: ClipboardList,
     users: Users,

@@ -26,7 +26,7 @@ it('crée les 12 rôles avec leurs libellés français, sans doublon au second p
     (new IdentitySeeder)->run();
 
     expect(DB::table('roles')->pluck('label', 'code')->all())->toEqual([
-        'director' => 'Directeur Général', 'manager' => 'Gérant', 'controller' => 'Contrôleur central',
+        'director' => 'Directeur Général', 'manager' => 'Gérant', 'sales_agent' => 'Agent commercial',
         'purchasing' => 'Responsable Service Achats', 'central_storekeeper' => 'Magasinier central',
         'site_storekeeper' => 'Magasinier de site', 'baker' => 'Boulanger', 'oven_operator' => 'Enfourneur',
         'pastry_operator' => 'Pâtissier / Opératrice yaourts-glaces', 'shopkeeper' => 'Boutiquier',
@@ -40,14 +40,15 @@ it('applique la matrice B.3 de la semaine 2', function () {
         Permissions::USER_MANAGE, Permissions::ROLE_ASSIGN, Permissions::SITE_MANAGE, Permissions::PRODUCT_CREATE,
         Permissions::PRODUCT_UPDATE, Permissions::PRICE_UPDATE, Permissions::RECIPE_MANAGE, Permissions::MOVEMENT_IN,
         Permissions::MOVEMENT_OUT, Permissions::MOVEMENT_ADJUST, Permissions::COUNT_MANAGE, Permissions::TRANSFER_MANAGE,
-        Permissions::CONFLICT_RESOLVE,
+        Permissions::CONFLICT_RESOLVE, Permissions::DELIVERY_CREATE, Permissions::DELIVERY_SEND, Permissions::ALERT_MANAGE,
     ];
 
     expect(rolePermissions('director'))->toHaveCount(count(Permissions::all()))
-        ->and(array_intersect(rolePermissions('controller'), $writes))->toBe([])
-        ->and(rolePermissions('controller'))->toContain(Permissions::ALL_SITES, Permissions::ROLE_VIEW, Permissions::SITE_VIEW)
+        ->and(rolePermissions('sales_agent'))->toEqualCanonicalizing([Permissions::PRODUCT_VIEW, Permissions::STOCK_VIEW, Permissions::DELIVERY_RECEIVE])
         ->and(rolePermissions('central_storekeeper'))->toContain(Permissions::MOVEMENT_IN, Permissions::MOVEMENT_OUT, Permissions::COUNT_MANAGE)
-        ->and(rolePermissions('site_storekeeper'))->toBe(rolePermissions('central_storekeeper'))
+        ->and(array_values(array_diff(rolePermissions('central_storekeeper'), rolePermissions('site_storekeeper'))))->toEqualCanonicalizing([
+            Permissions::PRODUCT_CREATE, Permissions::PRODUCT_UPDATE, Permissions::DELIVERY_SEND, Permissions::DELIVERY_VIEW_SENT,
+        ])
         ->and(array_intersect(rolePermissions('manager'), $writes))->toBe([])
         ->and(rolePermissions('manager'))->toContain(Permissions::USER_VIEW, Permissions::SITE_VIEW)
         ->and(rolePermissions('manager'))->not->toContain(Permissions::ALL_SITES)
@@ -55,6 +56,12 @@ it('applique la matrice B.3 de la semaine 2', function () {
 
     foreach (['baker', 'oven_operator', 'pastry_operator', 'shopkeeper', 'cashier', 'driver'] as $role) {
         expect(rolePermissions($role))->toBe([Permissions::PRODUCT_VIEW]);
+    }
+    // Montants, écarts et alertes, toutes les quantités reçues : direction seulement.
+    foreach (array_keys(Permissions::defaultRoles()) as $role) {
+        if ($role !== 'director') {
+            expect(array_intersect(rolePermissions($role), [Permissions::VALUE_VIEW, Permissions::ALERT_MANAGE, Permissions::DELIVERY_VIEW_RECEIVED]))->toBe([]);
+        }
     }
     foreach (Permissions::all() as $name => $label) {
         expect(explode('.', $name)[0])->toBeIn(['identity', 'catalog', 'inventory', 'sync']);
@@ -65,7 +72,7 @@ it('renomme le rôle admin en director : les comptes existants le gardent', func
     $now = now('UTC');
     $roleId = Id::generate();
     DB::table('roles')->insert(['id' => $roleId, 'code' => 'admin', 'label' => 'Administrateur', 'created_at' => $now, 'updated_at' => $now]);
-    $site = Fixtures::site('COT01');
+    $site = Fixtures::site('SITE-90');
     $user = Id::generate();
     DB::table('users')->insert(['id' => $user, 'name' => 'Admin', 'email' => 'a@paindore.test', 'password' => 'x', 'created_at' => $now, 'updated_at' => $now]);
     DB::table('user_site_roles')->insert(['id' => Id::generate(), 'user_id' => $user, 'site_id' => $site, 'role_id' => $roleId, 'created_at' => $now, 'updated_at' => $now]);
@@ -81,9 +88,9 @@ it('renomme le rôle admin en director : les comptes existants le gardent', func
 
 it('donne au directeur ses droits sur tous les sites, au gérant seulement sur le sien', function () {
     (new IdentitySeeder)->run();
-    $dg = Fixtures::site('DG', 'headquarters');
-    $shopA = Fixtures::site('SITE2');
-    $shopB = Fixtures::site('SITE3');
+    $dg = Fixtures::site('SITE-94', 'headquarters');
+    $shopA = Fixtures::site('SITE-92');
+    $shopB = Fixtures::site('SITE-93');
     $director = Fixtures::user('director', $dg);
     $manager = Fixtures::user('manager', $shopA);
     $resolver = app(PermissionResolver::class);
@@ -97,8 +104,8 @@ it('donne au directeur ses droits sur tous les sites, au gérant seulement sur l
 
 it('retire toute permission à un compte désactivé ou sur un site désactivé', function () {
     (new IdentitySeeder)->run();
-    $site = Fixtures::site('SITE2');
-    $closed = Fixtures::site('SITE9', active: false);
+    $site = Fixtures::site('SITE-92');
+    $closed = Fixtures::site('SITE-99', active: false);
     $inactive = Fixtures::user('manager', $site, active: false);
     $onClosed = Fixtures::user('manager', $closed);
     $resolver = app(PermissionResolver::class);
@@ -112,12 +119,12 @@ it('calcule les écrans accessibles de chaque rôle depuis ses permissions', fun
     $screens = collect(app(Accounts::class)->roles())->pluck('screens', 'code');
 
     expect($screens['director'])->toBe([
-        'Pilotage › Tableau de bord', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Rôles & droits', 'Administration › Sites & emplacements',
-    ])->and($screens['controller'])->toBe($screens['director'])
-        ->and($screens['manager'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Sites & emplacements'])
-        ->and($screens['central_storekeeper'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements'])
-        ->and($screens['site_storekeeper'])->toBe($screens['central_storekeeper'])
-        ->and($screens['purchasing'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements'])
+        'Pilotage › Tableau de bord', 'Pilotage › Alertes', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Évolution', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Rôles & droits', 'Administration › Sites & emplacements',
+    ])->and($screens['sales_agent'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Évolution'])
+        ->and($screens['manager'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Évolution', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Sites & emplacements'])
+        ->and($screens['central_storekeeper'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Évolution', 'Administration › Produits & tarifs'])
+        ->and($screens['site_storekeeper'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Évolution'])
+        ->and($screens['purchasing'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Évolution'])
         ->and($screens['cashier'])->toBe([]);
 });
 
@@ -136,5 +143,5 @@ it('rend Magasin & stocks et Mouvements au Responsable Achats d’une base seed�
 
     expect(rolePermissions('purchasing'))->toEqualCanonicalizing([Permissions::PRODUCT_VIEW, Permissions::STOCK_VIEW, Permissions::STOCK_VIEW_ALL_SITES])
         ->and(collect(app(Accounts::class)->roles())->firstWhere('code', 'purchasing')['screens'])
-        ->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements']);
+        ->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Évolution']);
 });

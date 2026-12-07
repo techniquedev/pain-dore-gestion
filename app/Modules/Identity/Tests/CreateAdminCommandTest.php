@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Identity\Infrastructure\Auth\PermissionResolver;
+use App\Modules\Identity\Infrastructure\Console\CreateAdminCommand;
 use App\Modules\Shared\Domain\Id;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -13,7 +14,7 @@ uses(RefreshDatabase::class);
 
 it('crée le site (Direction Générale), le directeur, son PIN et son rôle director', function () {
     $this->artisan('user:create-admin')
-        ->expectsQuestion('Code du site (ex. COT01)', 'cot01')
+        ->expectsQuestion(CreateAdminCommand::SITE_QUESTION, '')
         ->expectsQuestion('Nom du site (ex. Le Pain Doré Cotonou)', 'Le Pain Doré Cotonou')
         ->expectsQuestion("Nom de l'administrateur", 'Koffi Admin')
         ->expectsQuestion('Adresse e-mail', 'admin@paindore.test')
@@ -28,7 +29,7 @@ it('crée le site (Direction Générale), le directeur, son PIN et son rôle dir
         ->expectsOutputToContain('Administrateur créé.')
         ->assertSuccessful();
 
-    $site = DB::table('sites')->where('code', 'COT01')->first();
+    $site = DB::table('sites')->where('code', 'SITE-01')->first();
     $user = DB::table('users')->where('email', 'admin@paindore.test')->first();
 
     expect($site->name)->toBe('Le Pain Doré Cotonou')
@@ -45,10 +46,10 @@ it('crée le site (Direction Générale), le directeur, son PIN et son rôle dir
 
 it('rattache l’administrateur à un site existant sans le recréer', function () {
     $now = now('UTC');
-    DB::table('sites')->insert(['id' => Id::generate(), 'code' => 'COT01', 'name' => 'Cotonou', 'created_at' => $now, 'updated_at' => $now]);
+    DB::table('sites')->insert(['id' => Id::generate(), 'code' => 'SITE-01', 'name' => 'Cotonou', 'created_at' => $now, 'updated_at' => $now]);
 
     $this->artisan('user:create-admin')
-        ->expectsQuestion('Code du site (ex. COT01)', 'COT01')
+        ->expectsQuestion(CreateAdminCommand::SITE_QUESTION, 'site-01')
         ->expectsOutputToContain('Site existant : Cotonou')
         ->expectsQuestion("Nom de l'administrateur", 'Koffi Admin')
         ->expectsQuestion('Adresse e-mail', 'admin@paindore.test')
@@ -70,7 +71,7 @@ it('échoue sans rien écrire si l’e-mail est déjà pris', function () {
     ]);
 
     $this->artisan('user:create-admin')
-        ->expectsQuestion('Code du site (ex. COT01)', 'COT02')
+        ->expectsQuestion(CreateAdminCommand::SITE_QUESTION, '')
         ->expectsQuestion('Nom du site (ex. Le Pain Doré Cotonou)', 'Porto-Novo')
         ->expectsQuestion("Nom de l'administrateur", 'Koffi Admin')
         ->expectsQuestion('Adresse e-mail', 'admin@paindore.test')

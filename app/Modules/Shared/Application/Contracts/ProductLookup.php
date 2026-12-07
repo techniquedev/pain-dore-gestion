@@ -21,4 +21,16 @@ interface ProductLookup
 
     /** @return list<ProductStockInfo> matières premières actives, par code */
     public function rawMaterials(): array;
+
+    /** @return list<ProductStockInfo> produits finis actifs, par code */
+    public function finishedProducts(): array;
+
+    /**
+     * Coût actuel d'une unité de stock, en FCFA : coût de référence d'une matière,
+     * coût de la recette d'un produit fini. Les produits sans coût sont absents.
+     *
+     * @param  list<string>  $productIds
+     * @return array<string, string> id => montant décimal
+     */
+    public function unitCosts(array $productIds): array;
 }

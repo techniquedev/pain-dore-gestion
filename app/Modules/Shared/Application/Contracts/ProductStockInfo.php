@@ -26,5 +26,6 @@ final class ProductStockInfo
         public readonly ?string $purchaseUnitPlural = null, // « sacs »
         public readonly ?string $purchaseFactor = null,   // unités de stock par unité d'achat : « 50 »
         public readonly ?int $referenceCost = null,       // FCFA par unité d'achat (ou de stock sans unité d'achat)
+        public readonly bool $isPerishable = false,       // lot et DLC demandés à la réception
     ) {}
 }

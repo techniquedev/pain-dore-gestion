@@ -23,7 +23,7 @@ function staff(string $email = 'koffi@paindore.test', ?string $pin = '1234'): Us
 it('crée le compte et son rôle sur le site, tout ou rien', function () {
     $f = Fixtures::bakery();
     Fixtures::central();
-    $shop = Fixtures::site('SITE2');
+    $shop = Fixtures::site('SITE-92');
 
     $user = app(CreateUserWithRole::class)->handle($f['admin'], staff(), $shop, 'shopkeeper');
 
@@ -57,7 +57,7 @@ it('exige un code PIN', function () {
 it('n’écrit rien si le rôle est inconnu ou le site désactivé', function (string $role, bool $siteActive) {
     $f = Fixtures::bakery();
     Fixtures::central();
-    $site = Fixtures::site('SITE9', active: $siteActive);
+    $site = Fixtures::site('SITE-99', active: $siteActive);
     $users = DB::table('users')->count();
 
     expect(fn () => app(CreateUserWithRole::class)->handle($f['admin'], staff(), $site, $role))

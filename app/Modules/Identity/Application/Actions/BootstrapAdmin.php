@@ -7,6 +7,7 @@ namespace App\Modules\Identity\Application\Actions;
 use App\Modules\Identity\Application\Data\UserData;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Identity\Domain\SiteType;
+use App\Modules\Shared\Application\CodeGenerator;
 use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
@@ -23,27 +24,25 @@ use Illuminate\Support\Facades\DB;
  */
 final class BootstrapAdmin
 {
-    public const SITE_CODE_PATTERN = '/^[A-Z0-9_-]{2,20}$/';
-
     public function __construct(
         private readonly CreateUser $createUser,
         private readonly Outbox $outbox,
+        private readonly CodeGenerator $codes,
     ) {}
 
-    /** @return array{site_id: string, user_id: string, site_created: bool} */
-    public function handle(string $siteCode, ?string $siteName, UserData $user): array
+    /**
+     * @param  string|null  $siteCode  site existant, ou null pour en créer un (code attribué par le système)
+     * @return array{site_id: string, site_code: string, user_id: string, site_created: bool}
+     */
+    public function handle(?string $siteCode, ?string $siteName, UserData $user): array
     {
-        $siteCode = mb_strtoupper(trim($siteCode));
-        if (preg_match(self::SITE_CODE_PATTERN, $siteCode) !== 1) {
-            throw new BusinessRuleViolation('Code de site invalide : 2 à 20 caractères parmi A-Z, 0-9, « - » et « _ ».');
-        }
+        $siteCode = $siteCode === null ? null : mb_strtoupper(trim($siteCode));
 
         return Transaction::run(function () use ($siteCode, $siteName, $user) {
             $now = now('UTC');
-            $site = DB::table('sites')->where('code', $siteCode)->lockForUpdate()->first();
-
-            if ($site !== null && $site->deleted_at !== null) {
-                throw new BusinessRuleViolation("Le site {$siteCode} a été supprimé : choisir un autre code.");
+            $site = $siteCode === null ? null : DB::table('sites')->where('code', $siteCode)->whereNull('deleted_at')->lockForUpdate()->first();
+            if ($siteCode !== null && $site === null) {
+                throw new BusinessRuleViolation("Site inconnu : {$siteCode}");
             }
 
             $siteCreated = $site === null;
@@ -53,6 +52,7 @@ final class BootstrapAdmin
                     throw new BusinessRuleViolation('Le nom du site est obligatoire (255 caractères au plus).');
                 }
                 $siteId = Id::generate();
+                $siteCode = $this->codes->site();
                 DB::table('sites')->insert([
                     'id' => $siteId, 'code' => $siteCode, 'name' => $name, 'type' => SiteType::Headquarters->value,
                     'version' => 1, 'created_at' => $now, 'updated_at' => $now,
@@ -87,7 +87,7 @@ final class BootstrapAdmin
                 'user_id' => $created->id, 'site_id' => $siteId, 'role_code' => Permissions::BOOTSTRAP_ROLE,
             ], $siteId);
 
-            return ['site_id' => $siteId, 'user_id' => $created->id, 'site_created' => $siteCreated];
+            return ['site_id' => $siteId, 'site_code' => (string) $siteCode, 'user_id' => $created->id, 'site_created' => $siteCreated];
         });
     }
 

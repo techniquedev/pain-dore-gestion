@@ -40,6 +40,9 @@ final class Permissions
 
     public const PRICE_UPDATE = 'catalog.price.update';
 
+    /** Prix, coûts et valeurs en FCFA : sans elle, le serveur n'envoie aucun montant (voir MoneyGuard). */
+    public const VALUE_VIEW = 'catalog.value.view';
+
     public const CATEGORY_MANAGE = 'catalog.category.manage';
 
     public const RECIPE_VIEW = 'catalog.recipe.view';
@@ -63,6 +66,20 @@ final class Permissions
 
     public const MINIMUM_MANAGE = 'inventory.minimum.manage';
 
+    // Bons de livraison : magasin central vers site
+    public const DELIVERY_CREATE = 'inventory.delivery.create';
+
+    public const DELIVERY_SEND = 'inventory.delivery.send';
+
+    public const DELIVERY_RECEIVE = 'inventory.delivery.receive';
+
+    public const DELIVERY_VIEW_SENT = 'inventory.delivery.view_sent';
+
+    public const DELIVERY_VIEW_RECEIVED = 'inventory.delivery.view_received';
+
+    /** Écarts et alertes. */
+    public const ALERT_MANAGE = 'inventory.alert.manage';
+
     // Sync
     public const CONFLICT_RESOLVE = 'sync.conflict.resolve';
 
@@ -81,6 +98,7 @@ final class Permissions
             self::PRODUCT_CREATE => 'Créer des produits',
             self::PRODUCT_UPDATE => 'Modifier des produits',
             self::PRICE_UPDATE => 'Modifier les prix et les coûts de référence',
+            self::VALUE_VIEW => 'Voir les prix, coûts et valeurs en FCFA',
             self::CATEGORY_MANAGE => 'Ajouter des catégories de produits',
             self::RECIPE_VIEW => 'Consulter les fiches techniques',
             self::RECIPE_MANAGE => 'Gérer les fiches techniques',
@@ -92,6 +110,12 @@ final class Permissions
             self::TRANSFER_MANAGE => 'Transférer entre sites',
             self::STOCK_VIEW_ALL_SITES => 'Voir le stock de tous les sites',
             self::MINIMUM_MANAGE => 'Modifier les stocks minimums',
+            self::DELIVERY_CREATE => 'Créer des bons de livraison',
+            self::DELIVERY_SEND => 'Préparer et envoyer les bons de livraison',
+            self::DELIVERY_RECEIVE => 'Réceptionner les livraisons de son site, à l’aveugle',
+            self::DELIVERY_VIEW_SENT => 'Voir les quantités envoyées',
+            self::DELIVERY_VIEW_RECEIVED => 'Voir toutes les quantités reçues',
+            self::ALERT_MANAGE => 'Voir les écarts et traiter les alertes',
             self::CONFLICT_RESOLVE => 'Résoudre les conflits de synchronisation',
         ];
     }
@@ -110,16 +134,18 @@ final class Permissions
             'manager' => ['label' => 'Gérant', 'permissions' => [
                 self::USER_VIEW, self::SITE_VIEW, self::PRODUCT_VIEW, self::RECIPE_VIEW, self::STOCK_VIEW,
             ]],
-            'controller' => ['label' => 'Contrôleur central', 'permissions' => [
-                self::ALL_SITES, self::USER_VIEW, self::ROLE_VIEW, self::SITE_VIEW, self::PRODUCT_VIEW,
-                self::RECIPE_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_ALL_SITES,
-            ]],
             // Lecture seule des stocks de tous les sites (décision lot 2) : aucun mouvement.
             'purchasing' => ['label' => 'Responsable Service Achats', 'permissions' => [
                 self::PRODUCT_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_ALL_SITES,
             ]],
-            'central_storekeeper' => ['label' => 'Magasinier central', 'permissions' => $storekeeper],
+            'central_storekeeper' => ['label' => 'Magasinier central', 'permissions' => [
+                ...$storekeeper, self::PRODUCT_CREATE, self::PRODUCT_UPDATE, self::DELIVERY_SEND, self::DELIVERY_VIEW_SENT,
+            ]],
             'site_storekeeper' => ['label' => 'Magasinier de site', 'permissions' => $storekeeper],
+            // Un ou plusieurs par site : réception à l'aveugle, stock de son site en quantités seulement.
+            'sales_agent' => ['label' => 'Agent commercial', 'permissions' => [
+                self::PRODUCT_VIEW, self::STOCK_VIEW, self::DELIVERY_RECEIVE,
+            ]],
             'baker' => ['label' => 'Boulanger', 'permissions' => $productsOnly],
             'oven_operator' => ['label' => 'Enfourneur', 'permissions' => $productsOnly],
             'pastry_operator' => ['label' => 'Pâtissier / Opératrice yaourts-glaces', 'permissions' => $productsOnly],

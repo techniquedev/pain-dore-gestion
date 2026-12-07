@@ -20,8 +20,6 @@ final class SaveSiteRequest extends FormRequest
     public function rules(): array
     {
         return [
-            // Le code n'est saisi qu'à la création ; il est figé ensuite.
-            'code' => [$this->isMethod('post') ? 'required' : 'prohibited', 'string', 'max:20'],
             'name' => ['required', 'string', 'max:255'],
             'type' => ['required', Rule::enum(SiteType::class)],
             'address' => ['nullable', 'string', 'max:255'],
@@ -31,6 +29,6 @@ final class SaveSiteRequest extends FormRequest
     /** @return array<string, string> */
     public function attributes(): array
     {
-        return ['code' => 'code', 'name' => 'nom', 'type' => 'type', 'address' => 'adresse'];
+        return ['name' => 'nom', 'type' => 'type', 'address' => 'adresse'];
     }
 }

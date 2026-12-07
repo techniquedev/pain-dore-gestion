@@ -21,6 +21,8 @@ use Illuminate\Console\Command;
  */
 final class CreateAdminCommand extends Command
 {
+    public const SITE_QUESTION = 'Code d’un site existant (vide : créer un site, son code est automatique)';
+
     private const MAX_ATTEMPTS = 3;
 
     protected $signature = 'user:create-admin';
@@ -41,21 +43,16 @@ final class CreateAdminCommand extends Command
         $this->info("Création d'un administrateur Le Pain Doré");
 
         $siteCode = $this->askValid(
-            fn () => (string) $this->ask('Code du site (ex. COT01)'),
-            fn (string $v) => preg_match(BootstrapAdmin::SITE_CODE_PATTERN, mb_strtoupper(trim($v))) === 1
-                ? null : '2 à 20 caractères parmi A-Z, 0-9, « - » et « _ ».',
+            fn () => (string) $this->ask(self::SITE_QUESTION),
+            fn (string $v) => trim($v) === '' || $sites->findByCode($v) !== null ? null : 'Site inconnu : laisser vide pour en créer un.',
         );
         if ($siteCode === null) {
             return self::FAILURE;
         }
+        $siteCode = $siteCode === '' ? null : $siteCode;
 
         $siteName = null;
-        $existing = $sites->findByCode($siteCode);
-        if ($existing !== null && $existing['deleted']) {
-            $this->error("Le site {$siteCode} a été supprimé : choisir un autre code.");
-
-            return self::FAILURE;
-        }
+        $existing = $siteCode === null ? null : $sites->findByCode($siteCode);
         if ($existing !== null) {
             $this->line("Site existant : {$existing['name']}. L'administrateur y sera rattaché.");
         } else {
@@ -92,7 +89,7 @@ final class CreateAdminCommand extends Command
 
         $this->info('Administrateur créé.');
         $this->table(['', ''], [
-            ['Site', mb_strtoupper(trim($siteCode)).($result['site_created'] ? ' (créé)' : ' (existant)')],
+            ['Site', $result['site_code'].($result['site_created'] ? ' (créé)' : ' (existant)')],
             ['Id du site', $result['site_id']],
             ['Utilisateur', mb_strtolower(trim($email))],
             ['Rôle', Permissions::defaultRoles()[Permissions::BOOTSTRAP_ROLE]['label']],

@@ -16,30 +16,28 @@ export interface LocationRow {
     is_active: boolean;
 }
 
-type LocationForm = { site_id: string; code: string; name: string; type: string };
+type LocationForm = { name: string; type: string };
 
 interface Props {
     site: { id: string; code: string };
     location: LocationRow | null;
-    sites: { id: string; code: string; name: string }[];
     types: Option[];
     onClose: () => void;
 }
 
 /** Ajout ou modification d'un emplacement ; désactivation et réactivation (jamais de suppression). */
-export function LocationDialog({ site, location, sites, types, onClose }: Props) {
-    const { data, setData, post, put, processing, errors } = useForm<LocationForm>({
-        site_id: site.id,
-        code: location?.code ?? '',
+export function LocationDialog({ site, location, types, onClose }: Props) {
+    const { data, setData, post, put, processing, errors, transform } = useForm<LocationForm>({
         name: location?.name ?? '',
         type: location?.type ?? 'raw_materials',
     });
-    const formErrors = errors as Partial<Record<keyof LocationForm | 'action', string>>;
+    const formErrors = errors as Partial<Record<keyof LocationForm | 'site_id' | 'action', string>>;
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
         const options = { preserveScroll: true, onSuccess: onClose };
         if (location === null) {
+            transform((d) => ({ ...d, site_id: site.id }));
             post(route('admin.warehouses.store'), options);
         } else {
             put(route('admin.warehouses.update', location.id), options);
@@ -62,31 +60,14 @@ export function LocationDialog({ site, location, sites, types, onClose }: Props)
                     <DialogHeader>
                         <DialogTitle>{location ? `Emplacement ${location.code}` : `Nouvel emplacement — ${site.code}`}</DialogTitle>
                         <DialogDescription>
-                            Un emplacement n’est jamais supprimé : il peut être désactivé. S’il a déjà des mouvements, il ne change pas de site.
+                            Le code est attribué automatiquement. Un emplacement ne change pas de site et n’est jamais supprimé : il peut être
+                            désactivé.
                         </DialogDescription>
                     </DialogHeader>
                     <OnlineFieldset>
-                        {formErrors.action && <p className="text-pd-danger text-sm font-medium">{formErrors.action}</p>}
-                        <div className="grid gap-5 sm:grid-cols-2">
-                            <Field id="loc-code" label="Code" error={formErrors.code}>
-                                <Input
-                                    id="loc-code"
-                                    value={data.code}
-                                    onChange={(e) => setData('code', e.target.value.toUpperCase())}
-                                    maxLength={20}
-                                    required
-                                />
-                            </Field>
-                            <Field id="loc-site" label="Site" error={formErrors.site_id}>
-                                <NativeSelect id="loc-site" value={data.site_id} onChange={(e) => setData('site_id', e.target.value)}>
-                                    {sites.map((s) => (
-                                        <option key={s.id} value={s.id}>
-                                            {s.code} · {s.name}
-                                        </option>
-                                    ))}
-                                </NativeSelect>
-                            </Field>
-                        </div>
+                        {(formErrors.action ?? formErrors.site_id) && (
+                            <p className="text-pd-danger text-sm font-medium">{formErrors.action ?? formErrors.site_id}</p>
+                        )}
                         <Field id="loc-name" label="Libellé" error={formErrors.name}>
                             <Input id="loc-name" value={data.name} onChange={(e) => setData('name', e.target.value)} required />
                         </Field>
