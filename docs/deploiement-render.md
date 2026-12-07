@@ -26,6 +26,7 @@ docs/serveur-production.md). En attendant, la recette tourne sur Render.
 
 1. `php artisan migrate --force` ;
 2. **DemoSeeder seulement si la base est vide** (aucun utilisateur) : comptes de démo, mot de passe `Demo@2026` ;
+   une démo d'avant le 07/12/2026 (sans agent commercial) est complétée une fois par le même seeder ;
 3. `storage:link`, `config:cache`, `route:cache`, `view:cache`.
 
 Journaux : sur stderr, visibles dans Render → `paindore` → **Logs**. Sessions et cache en base. HTTPS terminé par
@@ -42,6 +43,7 @@ Chaque push sur `main` relance la construction et le déploiement (Auto-Deploy).
 - La base gratuite **expire 30 jours après sa création** (Render prévient avant) : c'est une base de recette.
 - Pas de cron : le planificateur (`schedule:run`) ne tourne pas sur Render gratuit.
 - Disque non persistant : rien d'important ne doit être écrit dans `storage/` (les sessions sont en base).
+  Les **photos** des produits et des réceptions sont donc perdues à chaque redéploiement ou redémarrage.
 
 ## Vider les données de démonstration
 

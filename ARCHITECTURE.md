@@ -26,13 +26,30 @@ vendor/bin/phpstan analyse && vendor/bin/pint --test
 
 | Partie | Contenu |
 |---|---|
-| **Shared** | `Id` (UUIDv7, type natif `uuid` de PostgreSQL, manipulé en texte sans conversion), `Money` (F CFA entiers), `Quantity` (millièmes, jamais de float), `Decimal` (calculs exacts avec l'extension PHP `bcmath`, déclarée `ext-bcmath` dans `composer.json`), `Transaction` (3 tentatives en cas d'interblocage ou d'échec de sérialisation, SQLSTATE 40P01 / 40001), trait `UsesUuid` (clé UUIDv7 générée par l'application), `SiteScope` (filtre `site_id` implicite), macros de migration `uuidPrimary()`, `uuidRef()` et `commonColumns()`, contrats `Outbox` et `ProductLookup` |
-| **Identity** | Tables `sites`, `users`, `roles`, `permissions`, `role_permission`, `user_site_roles`, `audit_logs` ; catalogue des permissions et matrice des 5 rôles (`Permissions.php`, à valider le 03/12) ; `Gate::before` (chaque permission est une *ability* : `$this->authorize('inventory.movement.in')`) ; `Authorizer` pour revérifier dans les Actions ; Action `AssignRole` (central uniquement) ; seeder idempotent |
+| **Shared** | `Id` (UUIDv7, type natif `uuid` de PostgreSQL, manipulé en texte sans conversion), `Money` (F CFA entiers), `Quantity` (millièmes, jamais de float), `Decimal` (calculs exacts avec l'extension PHP `bcmath`, déclarée `ext-bcmath` dans `composer.json`), `Transaction` (3 tentatives en cas d'interblocage ou d'échec de sérialisation, SQLSTATE 40P01 / 40001), trait `UsesUuid` (clé UUIDv7 générée par l'application), `SiteScope` (filtre `site_id` implicite), macros de migration `uuidPrimary()`, `uuidRef()` et `commonColumns()`, contrats `Outbox` et `ProductLookup`, `CodeGenerator` (codes automatiques, table `code_sequences`), `PhotoStore` (photos privées) |
+| **Identity** | Tables `sites`, `users`, `roles`, `permissions`, `role_permission`, `user_site_roles`, `audit_logs` ; catalogue des permissions et matrice des rôles (`Permissions.php`, voir « Rôles et confidentialité ») ; `MoneyGuard` (retire les montants des réponses) ; `Gate::before` (chaque permission est une *ability* : `$this->authorize('inventory.movement.in')`) ; `Authorizer` pour revérifier dans les Actions ; Action `AssignRole` (central uniquement) ; seeder idempotent |
 | **Catalog** | Tables `units`, `product_categories`, `products`, `product_prices`, `recipes`, `recipe_lines` avec contraintes CHECK ; Action `CreateProduct` (produit + prix + audit + outbox dans une transaction) ; `DatabaseProductLookup` |
-| **Inventory** | Tables `warehouses`, `stock_movements` (journal en ajout seul), `stock_levels` (CHECK : jamais négatif sauf autorisation), `stock_counts`, `stock_count_lines`, `stock_transfers` ; Action `RecordStockMovement` (verrou `FOR UPDATE` ordonné, invariants, alerte de seuil) ; commande `inventory:verify` planifiée chaque nuit à 02:30 sur les sites |
+| **Inventory** | Tables `warehouses`, `stock_movements` (journal en ajout seul), `stock_levels` (CHECK : jamais négatif sauf autorisation), `stock_counts`, `stock_count_lines`, `stock_transfers` (bons de livraison), `stock_transfer_lines`, `alerts` ; Action `RecordStockMovement` (verrou `FOR UPDATE` ordonné, invariants, alerte de seuil) ; `CreateDelivery`, `SendDelivery`, `ReceiveDelivery`, `HandleAlert` ; `StockEvolution` (par mois) ; commande `inventory:verify` planifiée chaque nuit à 02:30 sur les sites |
 | **Sync** | Tables `sync_outbox`, `sync_inbox`, `sync_changes` (journal `server_seq` du central), `sync_cursors`, `sync_conflicts` ; `DatabaseOutbox` (refuse d'écrire hors transaction) |
 | **Tests** | Tests d'architecture (dépendances entre modules, `DB::` cantonné, domaine sans Laravel) ; `RecordStockMovement` : cas nominal, refus de droit, invariant, atomicité, seuil ; **concurrence** : 25 sorties simultanées dans 25 processus pour un stock de 20 (20 réussissent, 5 sont refusées, niveau final 0) |
 | **Qualité** | PHPStan niveau 8 (Larastan), Pint (strict_types), GitHub Actions avec un service PostgreSQL 16 (style, analyse, migrations aller-retour, tests, build front) |
+
+## Rôles et confidentialité
+
+Rôles (`Permissions::defaultRoles()`) : direction, gérant, achats, magasinier central, magasinier de site, **agent commercial** (`sales_agent`, un ou plusieurs par site), boulanger, enfourneur, pâtissier, boutiquier, caissier, livreur. Le rôle contrôleur central est supprimé depuis le 07/12/2026.
+
+| Donnée | Qui la reçoit | Permission |
+|---|---|---|
+| Montants en FCFA (prix, coûts, valeurs) | direction | `catalog.value.view` |
+| Quantités demandées et envoyées d'un bon | magasinier central, direction | `inventory.delivery.view_sent` |
+| Quantités reçues, abîmés | la personne qui les a saisies, direction | `inventory.delivery.view_received` |
+| Écarts et alertes | direction | `inventory.alert.manage` |
+
+La règle s'applique **côté serveur** : le champ est absent de la réponse Inertia ou JSON (ou `null` dans le journal des mouvements), pas seulement masqué. Tout nouveau champ monétaire s'ajoute à `MoneyGuard::FIELDS`, et tout nouvel écran à `tests/Feature/ConfidentialityTest.php`.
+
+## Codes automatiques
+
+Jamais saisis, immuables, jamais réutilisés : `PF-0001`, `MP-0001`, `CAT-0001`, `REC-0001`, `SITE-01`, `SITE-01-E01` (emplacement), `BL-2026-0001` (bon), `AL-2026-0001` (alerte). `CodeGenerator` verrouille la ligne de la séquence dans la transaction de l'Action. L'attribution se fait sur le central.
 
 ## Comment écrire une nouvelle fonctionnalité
 
@@ -54,12 +71,12 @@ vendor/bin/phpstan analyse && vendor/bin/pint --test
 - **Verrous `FOR UPDATE`** : PostgreSQL les refuse avec un agrégat (`max`, `count`) : on verrouille les lignes puis on calcule en PHP.
 - **Lignes `stock_levels` créées à zéro avant la transaction** : dans la transaction, on ne verrouille ainsi que des lignes existantes. Cela évite les interblocages sur verrou d'intervalle quand plusieurs caisses vendent un produit neuf au même moment.
 - **Table `sync_changes` ajoutée** : c'est le journal `server_seq` du central, décrit dans la section synchro du document mais absent de la liste des tables.
-- **Pas de table de lignes de transfert** : les lignes d'un transfert sont les mouvements `transfer_out` du site A (`reference_id` = transfert), recopiés en `transfer_in` à la réception chez B.
+- **Table `stock_transfer_lines`** (07/12/2026, remplace « pas de table de lignes de transfert ») : un bon garde le demandé, l'envoyé, le reçu, les abîmés, le lot et la DLC. Le stock, lui, ne bouge que par les mouvements `transfer_out` et `transfer_in` (`reference_id` = bon).
 
 ## Reste à faire, dans l'ordre du découpage
 
 1. **Sync** : commande `sync:push` (lots de 500 signés HMAC-SHA256, délai d'attente doublé jusqu'à 5 minutes), endpoint central d'inbox idempotente, `sync:pull` par curseur, règle de version sur les référentiels, écran « Conflits », indicateur de dernière synchro.
-2. **Inventory** : Actions d'inventaire physique (validation → mouvements `count`), d'envoi et de réception de transfert.
+2. **Inventory** : Actions d'inventaire physique (validation → mouvements `count`).
 3. **Identity** : écrans de connexion (verrouillage après 5 échecs, session de 8 h), gestion des comptes, `site:register`.
 4. **Écrans React** des modules Catalog et Inventory, et stockage hors ligne de la PWA (lecture seule).
 5. **Installeur** du serveur de site (PowerShell) et **déploiement de recette** sur PlanetHoster (cron `schedule:run` chaque minute). Avant S3, faire les vérifications ci-dessous.

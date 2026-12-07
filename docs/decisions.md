@@ -16,3 +16,24 @@ Chaque décision est datée. Une décision plus récente l'emporte sur le docume
 **À vérifier** : PostgreSQL 16 disponible chez l'hébergeur du central, qui n'est pas encore choisi.
 
 **Retour arrière** : le tag `avant-postgres` marque le dernier état sur MariaDB.
+
+## 07/12/2026 : retours de la cliente du 03/12
+
+**Codes** : attribués par le système, par type, sous verrou. Un emplacement ne change plus de site, puisque son code contient celui du site.
+
+**Rôles** : le contrôleur central disparaît. L'agent commercial (`sales_agent`) réceptionne les livraisons de son site et y suit le stock en quantités. Le boutiquier garde le rayon ; invendus et pertes viendront plus tard.
+
+**Confidentialité**, appliquée côté serveur : montants en FCFA pour la direction seulement (gérant, achats et magasiniers ne les reçoivent plus) ; quantités envoyées pour le magasinier central et la direction ; quantités reçues pour l'agent qui les saisit et la direction ; écarts et alertes pour la direction.
+
+**Produits** : le magasinier central crée et modifie les fiches, sans aucun prix. Un nouveau produit commence à un stock de 0.
+
+**Bon de livraison** : direction (demande) → magasinier central (envoi) → agent commercial (réception à l'aveugle). Un seul envoi, une seule réception.
+
+- Les lignes vivent dans `stock_transfer_lines` : cette décision remplace le principe « pas de table de lignes de transfert ».
+- Écart = envoyé − reçu, abîmés compris dans le reçu. Les abîmés entrent par `transfer_in`, puis sortent aussitôt en « Perte à réception » : le stock final ne compte que le bon état, et la perte reste tracée.
+- Un article envoyé à 0 disparaît du bon. Lot et DLC sont obligatoires pour un périssable reçu.
+- Le message de fin de réception est le même avec ou sans écart.
+
+**Alertes** : une par bon au plus. Écart : gravité élevée ; abîmés seuls : gravité moyenne. Une alerte close ne se rouvre pas.
+
+**Évolution mensuelle** : calculée depuis `stock_movements`, mois de Porto-Novo, 12 derniers mois. Les montants utilisent le coût actuel du produit.

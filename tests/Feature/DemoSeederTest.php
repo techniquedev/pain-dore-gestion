@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Hash;
 /** @return array<string, int> */
 function demoCounts(): array
 {
-    return collect(['sites', 'users', 'user_site_roles', 'units', 'product_categories', 'products', 'product_prices', 'warehouses'])
+    return collect(['sites', 'users', 'user_site_roles', 'units', 'product_categories', 'products', 'product_prices', 'warehouses', 'stock_transfers', 'alerts'])
         ->mapWithKeys(fn (string $t) => [$t => DB::table($t)->count()])->all();
 }
 
@@ -20,38 +20,38 @@ it('crée le jeu de démonstration et reste idempotent', function () {
     $this->seed(DemoSeeder::class);
 
     expect($first)->toBe([
-        'sites' => 4, 'users' => 12, 'user_site_roles' => 12, 'units' => 16, 'product_categories' => 6,
-        'products' => 28, 'product_prices' => 30, 'warehouses' => 24,
+        'sites' => 4, 'users' => 13, 'user_site_roles' => 13, 'units' => 16, 'product_categories' => 6,
+        'products' => 28, 'product_prices' => 30, 'warehouses' => 24, 'stock_transfers' => 2, 'alerts' => 1,
     ])->and(demoCounts())->toBe($first)
         ->and(DB::table('products')->where('type', 'raw')->count())->toBe(12)
         ->and(DB::table('product_prices as pp')->join('products as p', 'p.id', '=', 'pp.product_id')
-            ->where('p.sku', 'PF-01')->where('pp.price_type', 'retail')->value('pp.amount'))->toBe(150);
+            ->where('p.sku', 'PF-0001')->where('pp.price_type', 'retail')->value('pp.amount'))->toBe(150);
 });
 
 it('crée les 4 sites typés et les emplacements des sites 1 à 3', function () {
     $this->seed(DemoSeeder::class);
 
     expect(DB::table('sites')->orderBy('code')->get(['code', 'name', 'type'])->map(fn ($s) => (array) $s)->all())->toBe([
-        ['code' => 'DG', 'name' => 'Direction Générale', 'type' => 'headquarters'],
-        ['code' => 'SITE1', 'name' => 'Unité de production et magasin central', 'type' => 'production'],
-        ['code' => 'SITE2', 'name' => 'Boutique A', 'type' => 'shop'],
-        ['code' => 'SITE3', 'name' => 'Boutique B', 'type' => 'shop'],
+        ['code' => 'SITE-01', 'name' => 'Unité de production et magasin central', 'type' => 'production'],
+        ['code' => 'SITE-02', 'name' => 'Boutique A', 'type' => 'shop'],
+        ['code' => 'SITE-03', 'name' => 'Boutique B', 'type' => 'shop'],
+        ['code' => 'SITE-04', 'name' => 'Direction Générale', 'type' => 'headquarters'],
     ]);
 
-    $site1 = DB::table('sites')->where('code', 'SITE1')->value('id');
+    $site1 = DB::table('sites')->where('code', 'SITE-01')->value('id');
     expect(DB::table('warehouses')->where('site_id', $site1)->orderBy('code')->pluck('type', 'code')->all())->toBe([
-        'ATL-B' => 'workshop_bakery', 'ATL-P' => 'workshop_pastry', 'ATL-YG' => 'workshop_dairy', 'CF-01' => 'cold_room',
-        'MAG-MP' => 'central_store', 'MAG-S1' => 'raw_materials', 'STK-PF' => 'finished_goods', 'STK-V1' => 'sales_stock',
+        'SITE-01-E01' => 'central_store', 'SITE-01-E02' => 'raw_materials', 'SITE-01-E03' => 'cold_room', 'SITE-01-E04' => 'workshop_bakery',
+        'SITE-01-E05' => 'workshop_pastry', 'SITE-01-E06' => 'workshop_dairy', 'SITE-01-E07' => 'finished_goods', 'SITE-01-E08' => 'sales_stock',
     ]);
-    $site3 = DB::table('sites')->where('code', 'SITE3')->value('id');
+    $site3 = DB::table('sites')->where('code', 'SITE-03')->value('id');
     expect(DB::table('warehouses')->where('site_id', $site3)->orderBy('code')->pluck('code')->all())
-        ->toBe(['ATL-B', 'ATL-P', 'ATL-YG', 'CF-03', 'CF-B', 'MAG-S3', 'STK-PF', 'STK-VB']);
+        ->toBe(array_map(fn (int $i) => "SITE-03-E0{$i}", range(1, 8)));
 });
 
-it('crée un compte par rôle, mot de passe Demo@2026 et PIN hachés', function () {
+it('crée un compte par rôle et un agent commercial par boutique, mot de passe Demo@2026 et PIN hachés', function () {
     $this->seed(DemoSeeder::class);
 
-    $roles = DB::table('user_site_roles as usr')->join('roles as r', 'r.id', '=', 'usr.role_id')->pluck('r.code')->sort()->values()->all();
+    $roles = DB::table('user_site_roles as usr')->join('roles as r', 'r.id', '=', 'usr.role_id')->pluck('r.code')->unique()->sort()->values()->all();
     $director = DB::table('users')->where('email', 'directeur@paindore.demo')->first();
 
     expect($roles)->toBe(collect(Permissions::defaultRoles())->keys()->sort()->values()->all())
@@ -70,11 +70,22 @@ it('part d’une base vide sans aucune trace de l’ancien site COT01, et le dir
         ->map(fn (object $col) => "{$col->t}.{$col->c}")->values()->all();
 
     expect($traces)->toBe([])
-        ->and(DB::table('stock_movements')->count())->toBe(33);
+        ->and(DB::table('stock_movements')->count())->toBe(48);
 
     $this->post('/login', ['email' => 'directeur@paindore.demo', 'password' => 'Demo@2026'])
         ->assertRedirect('/dashboard');
     $this->assertAuthenticated();
     $this->get('/dashboard')->assertRedirect('/overview');
     $this->get('/overview')->assertOk();
+});
+
+it('prépare un bon en cours de livraison vers SITE-02 et un bon réceptionné avec écart', function () {
+    $this->seed(DemoSeeder::class);
+    $year = now('Africa/Porto-Novo')->format('Y');
+    $bons = DB::table('stock_transfers as t')->join('sites as s', 's.id', '=', 't.to_site_id')->orderBy('t.number')->get(['t.number', 't.status', 's.code']);
+
+    expect($bons->map(fn ($b) => (array) $b)->all())->toBe([
+        ['number' => "BL-{$year}-0001", 'status' => 'received', 'code' => 'SITE-03'],
+        ['number' => "BL-{$year}-0002", 'status' => 'sent', 'code' => 'SITE-02'],
+    ])->and(DB::table('alerts')->first())->number->toBe("AL-{$year}-0001")->status->toBe('new')->type->toBe('gap');
 });

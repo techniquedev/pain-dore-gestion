@@ -23,11 +23,11 @@ function crossDemo(): array
     return [
         'director' => $user('directeur@paindore.demo'), 'manager' => $user('gerant@paindore.demo'),
         'purchasing' => $user('achats@paindore.demo'), 'storekeeper' => $user('magasinier.site@paindore.demo'),
-        'cashier' => $user('caissiere@paindore.demo'), 'site2' => $site('SITE2'),
-        'mag_s2' => (string) DB::table('warehouses')->where('site_id', $site('SITE2'))->where('code', 'MAG-S2')->value('id'),
-        'flour' => (string) DB::table('products')->where('sku', 'MP-01')->value('id'),
-        'eggs' => (string) DB::table('products')->where('sku', 'MP-06')->value('id'),
-        'baguette' => (string) DB::table('products')->where('sku', 'PF-01')->value('id'),
+        'cashier' => $user('caissiere@paindore.demo'), 'site2' => $site('SITE-02'),
+        'mag_s2' => (string) DB::table('warehouses')->where('site_id', $site('SITE-02'))->where('code', 'SITE-02-E01')->value('id'),
+        'flour' => (string) DB::table('products')->where('sku', 'MP-0001')->value('id'),
+        'eggs' => (string) DB::table('products')->where('sku', 'MP-0006')->value('id'),
+        'baguette' => (string) DB::table('products')->where('sku', 'PF-0001')->value('id'),
     ];
 }
 
@@ -50,7 +50,7 @@ function crossProps(string $uri): array
 /** Cellule « œufs à la Boutique A » d'un aperçu de stock. */
 function eggsCell(array $overview, string $site2): array
 {
-    return collect($overview['site_rows'])->firstWhere('sku', 'MP-06')['cells'][$site2];
+    return collect($overview['site_rows'])->firstWhere('sku', 'MP-0006')['cells'][$site2];
 }
 
 it('affiche par défaut la date du jour sur le tableau de bord du directeur', function () {
@@ -70,11 +70,11 @@ it('montre la sortie du magasinier au directeur, au gérant et aux achats', func
 
     crossAs($d['director']);
     $before = crossProps('/overview');
-    $siteBefore = collect($before['siteRows'])->firstWhere('code', 'SITE2');
+    $siteBefore = collect($before['siteRows'])->firstWhere('code', 'SITE-02');
     crossAs($d['manager']);
     $stocks = crossProps('/stocks')['overview'];
     $cell = eggsCell($stocks, $d['site2']);
-    $eggsName = collect($stocks['site_rows'])->firstWhere('sku', 'MP-06')['name'];
+    $eggsName = collect($stocks['site_rows'])->firstWhere('sku', 'MP-0006')['name'];
     expect($cell['state'])->toBe('ok');
 
     // Sortie qui fait passer les œufs de la Boutique A sous leur minimum.
@@ -89,16 +89,16 @@ it('montre la sortie du magasinier au directeur, au gérant et aux achats', func
     // Directeur : derniers mouvements, valeur du stock, sous le minimum.
     crossAs($d['director']);
     $after = crossProps('/overview');
-    $siteAfter = collect($after['siteRows'])->firstWhere('code', 'SITE2');
+    $siteAfter = collect($after['siteRows'])->firstWhere('code', 'SITE-02');
     expect($after['movements'][0])->toMatchArray([
         'type' => 'out', 'quantity' => '-'.$quantity, 'balance_after' => $remaining,
-        'site_code' => 'SITE2', 'author' => 'Magasinier Boutique A (démo)',
+        'site_code' => 'SITE-02', 'author' => 'Magasinier Boutique A (démo)',
     ])
         ->and($after['stock']['value'])->toBeLessThan($before['stock']['value'])
         ->and($before['stock']['value'] - $after['stock']['value'])->toBe($siteBefore['value'] - $siteAfter['value'])
         // below_count compte des matières distinctes : les œufs peuvent déjà être en alerte ailleurs.
-        ->and($before['stock']['below'])->not->toContain(['name' => $eggsName, 'location' => 'SITE2'])
-        ->and($after['stock']['below'])->toContain(['name' => $eggsName, 'location' => 'SITE2'])
+        ->and($before['stock']['below'])->not->toContain(['name' => $eggsName, 'location' => 'SITE-02'])
+        ->and($after['stock']['below'])->toContain(['name' => $eggsName, 'location' => 'SITE-02'])
         ->and($after['stock']['below'])->toHaveCount(count($before['stock']['below']) + 1)
         ->and($after['stock']['below_count'])->toBeGreaterThanOrEqual($before['stock']['below_count'])
         ->and($after['attention']['last_movement_at'])->toBe($after['movements'][0]['occurred_at']);
@@ -108,24 +108,24 @@ it('montre la sortie du magasinier au directeur, au gérant et aux achats', func
         crossAs($viewer);
         $overview = crossProps('/stocks')['overview'];
         expect(eggsCell($overview, $d['site2']))->toMatchArray(['stock' => $remaining, 'state' => 'below'])
-            ->and(collect($overview['below'])->where('sku', 'MP-06')->pluck('location')->all())->toContain('SITE2');
+            ->and(collect($overview['below'])->where('sku', 'MP-0006')->pluck('location')->all())->toContain('SITE-02');
     }
     crossAs($d['manager']);
-    expect(crossProps('/stocks')['overview']['value'])->toBe($siteAfter['value']);
+    expect(crossProps('/stocks')['overview'])->not->toHaveKey('value');      // montants : direction seulement
 });
 
-it('montre au gérant le prix changé par le directeur', function () {
+it('montre au directeur le prix qu’il change, pas au gérant', function () {
     $d = crossDemo();
 
     crossAs($d['director']);
     $this->post("/admin/products/{$d['baguette']}/prices", ['price_type' => 'retail', 'amount' => 175])
         ->assertSessionHasNoErrors();
 
-    crossAs($d['manager']);
     $products = collect(crossProps('/admin/products')['products'])->keyBy('sku');
-    expect($products['PF-01']['retail_price'])->toBe(175);
+    expect($products['PF-0001']['retail_price'])->toBe(175);
+    crossAs($d['manager']);
     $this->get("/admin/products/{$d['baguette']}")->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->where('product.retail_price', 175));
+        ->assertInertia(fn (Assert $page) => $page->missing('product.retail_price')->missing('product.price_history'));
 });
 
 it('montre au magasinier le minimum changé par le directeur', function () {
@@ -136,7 +136,7 @@ it('montre au magasinier le minimum changé par le directeur', function () {
         ->assertSessionHasNoErrors();
 
     crossAs($d['storekeeper']);
-    $cell = collect(crossProps('/stocks')['overview']['site_rows'])->firstWhere('sku', 'MP-01')['cells'][$d['site2']];
+    $cell = collect(crossProps('/stocks')['overview']['site_rows'])->firstWhere('sku', 'MP-0001')['cells'][$d['site2']];
     expect($cell)->toMatchArray(['minimum' => '300', 'overridden' => true, 'state' => 'ok']);   // 412,5 kg ≥ 300 kg
 });
 
