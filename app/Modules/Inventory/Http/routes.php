@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Modules\Inventory\Http\Controllers\AlertController;
+use App\Modules\Inventory\Http\Controllers\DeliveryController;
 use App\Modules\Inventory\Http\Controllers\StockController;
 use App\Modules\Inventory\Http\Controllers\WarehouseController;
 use Illuminate\Support\Facades\Route;
@@ -12,6 +14,21 @@ Route::middleware(['web', 'auth'])->group(function () {
     Route::get('stocks/movements', [StockController::class, 'movements'])->name('stocks.movements');
     Route::post('stocks/movements', [StockController::class, 'store'])->name('stocks.movements.store');
     Route::post('stocks/minimums', [StockController::class, 'minimum'])->name('stocks.minimums.store');
+    Route::get('stocks/evolution', [StockController::class, 'evolution'])->name('stocks.evolution');
+
+    // Stocks › Bons de livraison.
+    Route::get('stocks/deliveries', [DeliveryController::class, 'index'])->name('stocks.deliveries.index');
+    Route::post('stocks/deliveries', [DeliveryController::class, 'store'])->name('stocks.deliveries.store');
+    Route::get('stocks/deliveries/{delivery}', [DeliveryController::class, 'show'])->whereUuid('delivery')->name('stocks.deliveries.show');
+    Route::get('stocks/deliveries/{delivery}/print', [DeliveryController::class, 'print'])->whereUuid('delivery')->name('stocks.deliveries.print');
+    Route::post('stocks/deliveries/{delivery}/send', [DeliveryController::class, 'send'])->whereUuid('delivery')->name('stocks.deliveries.send');
+    Route::post('stocks/deliveries/{delivery}/receive', [DeliveryController::class, 'receive'])->whereUuid('delivery')->name('stocks.deliveries.receive');
+    Route::get('stocks/deliveries/{delivery}/lines/{line}/photo', [DeliveryController::class, 'photo'])->whereUuid(['delivery', 'line'])->name('stocks.deliveries.photo');
+
+    // Pilotage › Alertes.
+    Route::get('alerts', [AlertController::class, 'index'])->name('alerts.index');
+    Route::post('alerts/{alert}/take', [AlertController::class, 'take'])->whereUuid('alert')->name('alerts.take');
+    Route::post('alerts/{alert}/close', [AlertController::class, 'close'])->whereUuid('alert')->name('alerts.close');
 
     // Emplacements (écran Administration › Sites & emplacements).
     Route::post('admin/warehouses', [WarehouseController::class, 'store'])->name('admin.warehouses.store');

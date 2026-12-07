@@ -35,7 +35,7 @@ final class RecordMovementRequest extends FormRequest
     {
         return [
             'warehouse_id' => 'emplacement', 'type' => 'type de mouvement', 'reason' => 'motif', 'lines' => 'lignes',
-            'lines.*.product_id' => 'matière', 'lines.*.quantity' => 'quantité', 'lines.*.unit' => 'unité',
+            'lines.*.product_id' => 'produit', 'lines.*.quantity' => 'quantité', 'lines.*.unit' => 'unité',
         ];
     }
 

@@ -10,7 +10,7 @@ use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Identity\Domain\SiteType;
 use App\Modules\Inventory\Domain\MovementType;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
-use App\Modules\Shared\Domain\Id;
+use App\Modules\Shared\Application\Contracts\ProductStockInfo;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -94,7 +94,7 @@ final class StockAccess
     /**
      * Données du formulaire « Nouveau mouvement », ou null si l'utilisateur ne peut rien saisir.
      *
-     * @return array{types: list<array{value: string, label: string}>, warehouses: list<array<string, string>>, materials: list<array<string, mixed>>}|null
+     * @return array{types: list<array{value: string, label: string}>, warehouses: list<array<string, string>>, products: list<array<string, mixed>>}|null
      */
     public function movementForm(string $userId): ?array
     {
@@ -108,23 +108,51 @@ final class StockAccess
             return null;
         }
 
-        $sites = array_column(array_filter($this->sites->all($this->visibleSiteIds($userId)), fn (array $s) => $s['is_active']), null, 'id');
-        $warehouses = DB::table('warehouses')
-            ->whereIn('site_id', array_keys($sites))
-            ->where('is_active', true)->whereNull('deleted_at')->orderBy('code')->get(['id', 'site_id', 'code', 'name']);
+        return ['types' => $types, 'warehouses' => $this->warehouses($userId), 'products' => $this->productOptions()];
+    }
+
+    /**
+     * Emplacements actifs des sites visibles, par code (le code commence par celui du site).
+     *
+     * @return list<array{id: string, code: string, name: string, site_id: string}>
+     */
+    public function warehouses(string $userId): array
+    {
+        $sites = array_filter($this->sites->all($this->visibleSiteIds($userId)), fn (array $s) => $s['is_active']);
+
+        return array_values(DB::table('warehouses')->whereIn('site_id', array_column($sites, 'id'))
+            ->where('is_active', true)->whereNull('deleted_at')->orderBy('code')->get(['id', 'site_id', 'code', 'name'])
+            ->map(fn (object $w) => ['id' => (string) $w->id, 'code' => (string) $w->code, 'name' => (string) $w->name, 'site_id' => (string) $w->site_id])->all());
+    }
+
+    /** @return list<array<string, mixed>> matières premières puis produits finis actifs, avec leurs unités */
+    public function productOptions(): array
+    {
+        return array_map(fn (ProductStockInfo $p) => [
+            'id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'type' => $p->type,
+            'stock_unit_short' => $p->stockUnitShort, 'stock_unit_plural' => $p->stockUnitPlural,
+            'purchase_unit_label' => $p->purchaseUnitLabel, 'purchase_factor' => $p->purchaseFactor,
+        ], [...$this->products->rawMaterials(), ...$this->products->finishedProducts()]);
+    }
+
+    /**
+     * Formulaire « Nouveau bon » : départ au magasin central (site de production).
+     *
+     * @return array{sites: list<array{id: string, code: string, name: string}>, from: list<array<string, string>>, to: list<array<string, string>>, products: list<array<string, mixed>>}
+     */
+    public function deliveryForm(string $userId): array
+    {
+        $sites = array_values(array_filter($this->sites->all($this->visibleSiteIds($userId)), fn (array $s) => $s['is_active']));
+        $production = array_column(array_filter($sites, fn (array $s) => $s['type'] === SiteType::Production->value), 'id');
+        $warehouses = $this->warehouses($userId);
+        $withWarehouses = array_column($warehouses, 'site_id');
 
         return [
-            'types' => $types,
-            'warehouses' => array_values($warehouses->map(function (object $w) use ($sites) {
-                $site = $sites[(string) $w->site_id];
-
-                return ['id' => (string) $w->id, 'code' => (string) $w->code, 'name' => (string) $w->name, 'site_code' => $site['code']];
-            })->sortBy(fn (array $w) => $w['site_code'].' '.$w['code'])->values()->all()),
-            'materials' => array_map(fn ($m) => [
-                'id' => $m->id, 'sku' => $m->sku, 'name' => $m->name,
-                'stock_unit_short' => $m->stockUnitShort, 'stock_unit_plural' => $m->stockUnitPlural,
-                'purchase_unit_label' => $m->purchaseUnitLabel, 'purchase_factor' => $m->purchaseFactor,
-            ], $this->products->rawMaterials()),
+            'sites' => array_values(array_map(fn (array $s) => ['id' => $s['id'], 'code' => $s['code'], 'name' => $s['name']],
+                array_filter($sites, fn (array $s) => in_array($s['id'], $withWarehouses, true)))),
+            'from' => array_values(array_filter($warehouses, fn (array $w) => in_array($w['site_id'], $production, true))),
+            'to' => $warehouses,
+            'products' => $this->productOptions(),
         ];
     }
 }

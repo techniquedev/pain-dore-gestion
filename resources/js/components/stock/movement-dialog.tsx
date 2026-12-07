@@ -1,10 +1,11 @@
+import { ProductOptions } from '@/components/stock/product-options';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Field, NativeSelect } from '@/shared/form';
 import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
 import { SegmentedControl } from '@/shared/segmented-control';
-import { type MovementForm, siteLabel } from '@/types/stock';
+import { type MovementForm } from '@/types/stock';
 import { useForm } from '@inertiajs/react';
 import { Plus, Trash2 } from 'lucide-react';
 import { type FormEventHandler } from 'react';
@@ -53,7 +54,7 @@ export function MovementDialog({ form, onClose }: { form: MovementForm; onClose:
                             <NativeSelect id="mv-warehouse" value={data.warehouse_id} onChange={(e) => setData('warehouse_id', e.target.value)}>
                                 {form.warehouses.map((w) => (
                                     <option key={w.id} value={w.id}>
-                                        {siteLabel(w.site_code)} · {w.code} — {w.name}
+                                        {w.code} · {w.name}
                                     </option>
                                 ))}
                             </NativeSelect>
@@ -67,22 +68,18 @@ export function MovementDialog({ form, onClose }: { form: MovementForm; onClose:
                                 )}
                             </span>
                             {data.lines.map((line, i) => {
-                                const material = form.materials.find((m) => m.id === line.product_id);
+                                const material = form.products.find((m) => m.id === line.product_id);
 
                                 return (
                                     <div key={i} className="grid gap-2">
                                         <div className="grid items-start gap-2 sm:grid-cols-[1fr_7rem_11rem_auto]">
                                             <NativeSelect
-                                                aria-label={`Matière ligne ${i + 1}`}
+                                                aria-label={`Produit ligne ${i + 1}`}
                                                 value={line.product_id}
                                                 onChange={(e) => setLine(i, { product_id: e.target.value, unit: 'stock' })}
                                             >
-                                                <option value="">Matière…</option>
-                                                {form.materials.map((m) => (
-                                                    <option key={m.id} value={m.id}>
-                                                        {m.sku} · {m.name}
-                                                    </option>
-                                                ))}
+                                                <option value="">Produit…</option>
+                                                <ProductOptions products={form.products} />
                                             </NativeSelect>
                                             <Input
                                                 aria-label={`Quantité ligne ${i + 1}`}

@@ -1,5 +1,5 @@
 import { type Attention } from '@/types';
-import { ArrowLeftRight, LockKeyhole, TriangleAlert } from 'lucide-react';
+import { ArrowLeftRight, LockKeyhole, TriangleAlert, Truck } from 'lucide-react';
 import { type ActionCardData } from './action-cards';
 import { timeAgo } from './format';
 
@@ -17,6 +17,19 @@ export function belowMinimumCard(count: number, href: string): ActionCardData | 
         tone: 'warning',
         text: count === 1 ? '1 matière est sous son minimum.' : `${count} matières sont sous leur minimum.`,
         action: { label: 'Voir les stocks', href },
+    };
+}
+
+/** Bons à envoyer (magasinier central) ou à réceptionner (agent commercial). */
+export function pendingDeliveriesCard(count: number): ActionCardData | null {
+    if (count <= 0) return null;
+
+    return {
+        key: 'deliveries',
+        icon: Truck,
+        tone: 'accent',
+        text: count === 1 ? '1 bon de livraison vous attend.' : `${count} bons de livraison vous attendent.`,
+        action: { label: 'Voir les bons', href: route('stocks.deliveries.index') },
     };
 }
 

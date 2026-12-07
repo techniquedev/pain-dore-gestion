@@ -20,8 +20,8 @@ final class SaveWarehouseRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'site_id' => ['required', 'uuid'],
-            'code' => ['required', 'string', 'max:20'],
+            // Le site se choisit à la création seulement ; le code est automatique.
+            'site_id' => $this->isMethod('post') ? ['required', 'uuid'] : ['prohibited'],
             'name' => ['required', 'string', 'max:255'],
             'type' => ['required', Rule::enum(WarehouseType::class)],
         ];
@@ -30,6 +30,6 @@ final class SaveWarehouseRequest extends FormRequest
     /** @return array<string, string> */
     public function attributes(): array
     {
-        return ['site_id' => 'site', 'code' => 'code', 'name' => 'libellé', 'type' => 'type'];
+        return ['site_id' => 'site', 'name' => 'libellé', 'type' => 'type'];
     }
 }

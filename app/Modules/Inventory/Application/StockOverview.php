@@ -15,12 +15,14 @@ use Illuminate\Support\Facades\DB;
  * Lecture du stock des matières premières (écran Magasin & stocks, accueil des
  * magasiniers, tableau de bord DG). Aucune écriture.
  *
- * - Magasin central : emplacements de type central_store (MAG-MP), affichés en
+ * - Magasin central : emplacements de type central_store (SITE-01-E01), affichés en
  *   unités d'achat ; minimum = minimum global de la matière.
- * - Magasins de site : emplacements de type raw_materials (MAG-S1…), stock en
+ * - Magasins de site : emplacements de type raw_materials, stock en
  *   unité de stock ; minimum = surcharge du site, sinon minimum global.
  * - Valeur = stock ÷ facteur d'achat × coût de référence (FCFA par unité d'achat),
  *   en attendant le prix moyen pondéré des achats (S6).
+ * - Produits finis (finished()) : tous les emplacements de chaque site, en unité de
+ *   stock ; valeur au coût de la recette.
  * Noms et unités des matières via ProductLookup (pas de jointure sur le Catalogue).
  */
 final class StockOverview
@@ -126,7 +128,60 @@ final class StockOverview
         ];
     }
 
-    /** @return array<string, mixed> identité et unités d'une matière */
+    /**
+     * Stock des produits finis par site : tous les produits actifs, 0 sans mouvement.
+     *
+     * @param  list<string>|null  $siteIds  sites à inclure, null = tous les sites actifs
+     * @return array<string, mixed> même forme que build(), sans magasin central
+     */
+    public function finished(?array $siteIds): array
+    {
+        $sites = array_values(array_filter($this->sites->all($siteIds), fn (array $s) => $s['is_active']));
+        $ids = array_map(fn (array $s) => $s['id'], $sites);
+        $products = $this->products->finishedProducts();
+        $productIds = array_map(fn (ProductStockInfo $p) => $p->id, $products);
+        $costs = $this->products->unitCosts($productIds);
+        $withWarehouses = DB::table('warehouses')->whereIn('site_id', $ids)->where('is_active', true)->whereNull('deleted_at')
+            ->distinct()->pluck('site_id')->map(fn ($id) => (string) $id)->all();
+        $columns = array_values(array_filter($sites, fn (array $s) => in_array($s['id'], $withWarehouses, true)));
+
+        $stocks = [];
+        foreach (DB::table('stock_levels')->whereIn('site_id', $ids)->whereIn('product_id', $productIds)
+            ->selectRaw('site_id, product_id, SUM(quantity) AS quantity')->groupBy('site_id', 'product_id')->get() as $row) {
+            $stocks[(string) $row->site_id][(string) $row->product_id] = (string) $row->quantity;
+        }
+        $overrides = $this->overrides($ids);
+
+        $value = '0';
+        $below = [];
+        $rows = [];
+        foreach ($products as $p) {
+            $cells = [];
+            foreach ($columns as $s) {
+                $override = $overrides[$s['id']][$p->id] ?? null;
+                $stock = $stocks[$s['id']][$p->id] ?? null;
+                $cell = $this->cell($p, $stock ?? '0', $override ?? Decimal::normalize($p->alertThreshold));
+                $cell = ['value' => Decimal::toInt(Decimal::mul($stock ?? '0', $costs[$p->id] ?? '0')), 'overridden' => $override !== null] + $cell;
+                $value = Decimal::add($value, (string) $cell['value']);
+                if ($stock !== null && $cell['state'] !== self::OK) {
+                    $below[] = $this->alert($p, $s['code'], 'site', $cell);
+                }
+                $cells[$s['id']] = $cell;
+            }
+            $rows[] = $this->identity($p) + ['cells' => $cells];
+        }
+
+        return [
+            'central' => [],
+            'sites' => array_map(fn (array $s) => ['id' => $s['id'], 'code' => $s['code'], 'name' => $s['name']], $columns),
+            'site_rows' => $rows,
+            'value' => Decimal::toInt($value),
+            'below' => $below,
+            'below_count' => count(array_unique(array_column($below, 'product_id'))),
+        ];
+    }
+
+    /** @return array<string, mixed> identité et unités d'un produit */
     private function identity(ProductStockInfo $m): array
     {
         return [

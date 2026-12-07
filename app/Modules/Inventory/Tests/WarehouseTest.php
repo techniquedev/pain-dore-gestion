@@ -26,40 +26,28 @@ it('crée puis modifie un emplacement, avec audit et outbox', function () {
     $f = Fixtures::bakery();
     Fixtures::central();
 
-    $id = app(SaveWarehouse::class)->create($f['admin'], new WarehouseData($f['site'], ' cf-09 ', 'Chambre froide 9', 'cold_room'));
-    app(SaveWarehouse::class)->update($f['admin'], $id, new WarehouseData($f['site'], 'CF-09', 'Chambre froide (pâtisserie)', 'cold_room'));
+    $id = app(SaveWarehouse::class)->create($f['admin'], $f['site'], new WarehouseData('Chambre froide 9', 'cold_room'));
+    app(SaveWarehouse::class)->update($f['admin'], $id, new WarehouseData('Chambre froide (pâtisserie)', 'cold_room'));
 
-    expect(warehouseRow($id)->code)->toBe('CF-09')
+    expect(warehouseRow($id)->code)->toBe('SITE-90-E02')
         ->and(warehouseRow($id)->name)->toBe('Chambre froide (pâtisserie)')
         ->and(warehouseRow($id)->version)->toBe(2)
         ->and(DB::table('sync_outbox')->pluck('type')->all())->toBe(['inventory.warehouse.created', 'inventory.warehouse.updated'])
         ->and(DB::table('audit_logs')->pluck('action')->all())->toBe(['inventory.warehouse.created', 'inventory.warehouse.updated']);
 });
 
-it('refuse un code déjà pris sur le site, un type inconnu, un site désactivé', function () {
+it('numérote les emplacements par site et refuse un type inconnu ou un site désactivé', function () {
     $f = Fixtures::bakery();
     Fixtures::central();
-    $closed = Fixtures::site('SITE9', active: false);
+    $other = Fixtures::site('SITE-92');
+    $closed = Fixtures::site('SITE-99', active: false);
     $save = app(SaveWarehouse::class);
+    $cold = new WarehouseData('Froid', 'cold_room');
 
-    expect(fn () => $save->create($f['admin'], new WarehouseData($f['site'], 'MAG', 'Doublon', 'cold_room')))->toThrow(BusinessRuleViolation::class, 'existe déjà')
-        ->and(fn () => $save->create($f['admin'], new WarehouseData($f['site'], 'X1', 'X', 'garage')))->toThrow(BusinessRuleViolation::class, 'Type')
-        ->and(fn () => $save->create($f['admin'], new WarehouseData($closed, 'X1', 'X', 'cold_room')))->toThrow(BusinessRuleViolation::class, 'désactivé');
-});
-
-it('déplace un emplacement sans mouvement, refuse si des mouvements existent', function () {
-    $f = Fixtures::bakery();
-    Fixtures::central();
-    $other = Fixtures::site('SITE2');
-    $empty = app(SaveWarehouse::class)->create($f['admin'], new WarehouseData($f['site'], 'TMP', 'Temporaire', 'cold_room'));
-
-    app(SaveWarehouse::class)->update($f['admin'], $empty, new WarehouseData($other, 'TMP', 'Temporaire', 'cold_room'));
-    expect(warehouseRow($empty)->site_id)->toBe($other);
-
-    app(RecordStockMovement::class)->handle($f['admin'], [new MovementLine($f['warehouse'], $f['product'], MovementType::In, '5')]);
-    expect(fn () => app(SaveWarehouse::class)->update($f['admin'], $f['warehouse'], new WarehouseData($other, 'MAG', 'Magasin', 'central_store')))
-        ->toThrow(BusinessRuleViolation::class, 'ne peut pas changer de site');
-    expect(warehouseRow($f['warehouse'])->site_id)->toBe($f['site']);
+    expect(warehouseRow($save->create($f['admin'], $other, $cold))->code)->toBe('SITE-92-E01')
+        ->and(warehouseRow($save->create($f['admin'], $other, $cold))->code)->toBe('SITE-92-E02')
+        ->and(fn () => $save->create($f['admin'], $other, new WarehouseData('X', 'garage')))->toThrow(BusinessRuleViolation::class, 'Type')
+        ->and(fn () => $save->create($f['admin'], $closed, $cold))->toThrow(BusinessRuleViolation::class, 'désactivé');
 });
 
 it('désactive puis réactive un emplacement ; un emplacement inactif refuse les mouvements', function () {
@@ -77,7 +65,7 @@ it('désactive puis réactive un emplacement ; un emplacement inactif refuse les
 it('refuse la gestion des emplacements sans identity.site.manage ou hors du central', function () {
     $f = Fixtures::bakery();
 
-    expect(fn () => app(SaveWarehouse::class)->create($f['admin'], new WarehouseData($f['site'], 'X1', 'X', 'cold_room')))
+    expect(fn () => app(SaveWarehouse::class)->create($f['admin'], $f['site'], new WarehouseData('X', 'cold_room')))
         ->toThrow(BusinessRuleViolation::class, 'central');
     Fixtures::central();
     expect(fn () => app(ChangeWarehouseStatus::class)->handle($f['cashier'], $f['warehouse'], false))
@@ -87,7 +75,7 @@ it('refuse la gestion des emplacements sans identity.site.manage ou hors du cent
 it('expose les routes des emplacements : visiteur, accès refusé, nominal', function () {
     $f = Fixtures::bakery();
     Fixtures::central();
-    $payload = ['site_id' => $f['site'], 'code' => 'CF-09', 'name' => 'Chambre froide', 'type' => 'cold_room'];
+    $payload = ['site_id' => $f['site'], 'name' => 'Chambre froide', 'type' => 'cold_room'];
 
     $this->post('/admin/warehouses', $payload)->assertRedirect('/login');
 
@@ -97,10 +85,10 @@ it('expose les routes des emplacements : visiteur, accès refusé, nominal', fun
 
     $this->actingAs(User::query()->findOrFail($f['admin']));
     $this->post('/admin/warehouses', $payload)->assertSessionHasNoErrors()->assertSessionHas('success', 'Emplacement créé.');
-    $this->put("/admin/warehouses/{$f['warehouse']}", ['site_id' => $f['site'], 'code' => 'MAG', 'name' => 'Magasin principal', 'type' => 'central_store'])
+    $this->put("/admin/warehouses/{$f['warehouse']}", ['name' => 'Magasin principal', 'type' => 'central_store'])
         ->assertSessionHas('success', 'Emplacement modifié.');
     $this->post("/admin/warehouses/{$f['warehouse']}/deactivate")->assertSessionHas('success', 'Emplacement désactivé.');
     $this->post("/admin/warehouses/{$f['warehouse']}/reactivate")->assertSessionHas('success', 'Emplacement réactivé.');
-    $this->post('/admin/warehouses', ['code' => ''] + $payload)->assertSessionHasErrors('code');
-    $this->post('/admin/warehouses', $payload)->assertSessionHasErrors(['action' => 'Le code CF-09 existe déjà sur ce site.']);
+    $this->post('/admin/warehouses', ['name' => ''] + $payload)->assertSessionHasErrors('name');
+    $this->put("/admin/warehouses/{$f['warehouse']}", $payload)->assertSessionHasErrors('site_id');
 });

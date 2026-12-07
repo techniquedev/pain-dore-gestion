@@ -7,19 +7,18 @@ namespace App\Modules\Inventory\Application\Actions;
 use App\Modules\Identity\Application\Authorizer;
 use App\Modules\Inventory\Application\Data\MovementLine;
 use App\Modules\Inventory\Application\Data\MovementResult;
+use App\Modules\Inventory\Application\StockUnits;
 use App\Modules\Inventory\Domain\MovementType;
 use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
 use App\Modules\Shared\Application\Contracts\ProductStockInfo;
 use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
-use App\Modules\Shared\Domain\Decimal;
 use App\Modules\Shared\Domain\Id;
 use App\Modules\Shared\Domain\Quantity;
 use App\Modules\Shared\Infrastructure\Site\CurrentSite;
 use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
-use InvalidArgumentException;
 use RuntimeException;
 
 /**
@@ -44,9 +43,10 @@ final class RecordStockMovement
 
     /**
      * @param  list<MovementLine>  $lines
-     * @param  array{type: string, id: string}|null  $reference  ex. ['type' => 'purchase', 'id' => '…']
+     * @param  array{type: string, id: string}|null  $reference  ex. ['type' => 'transfer', 'id' => '…']
+     * @param  string|null  $permission  droit exigé à la place de celui du type (étapes d'un bon de livraison)
      */
-    public function handle(string $actorId, array $lines, ?array $reference = null, ?DateTimeInterface $occurredAt = null): MovementResult
+    public function handle(string $actorId, array $lines, ?array $reference = null, ?DateTimeInterface $occurredAt = null, ?string $permission = null): MovementResult
     {
         if ($lines === []) {
             throw new BusinessRuleViolation('Aucune ligne de mouvement.');
@@ -59,7 +59,7 @@ final class RecordStockMovement
         foreach ($lines as $i => $line) {
             $sites[$i] = $this->warehouseSite($line->warehouseId);
             // Le droit est vérifié sur le site de l'emplacement (un magasinier n'agit que sur ses sites).
-            $this->authorizer->ensure($actorId, $line->type->permission(), (string) $sites[$i]);
+            $this->authorizer->ensure($actorId, $permission ?? $line->type->permission(), (string) $sites[$i]);
 
             $info = $this->products->stockInfo($line->productId);
             if ($info === null || ! $info->isActive) {
@@ -71,11 +71,7 @@ final class RecordStockMovement
                 throw new BusinessRuleViolation("Le motif est obligatoire pour un ajustement ({$info->name}).");
             }
 
-            try {
-                $qty = Quantity::of($this->inStockUnit($line, $info), 'stock');
-            } catch (InvalidArgumentException) {
-                throw new BusinessRuleViolation("Quantité invalide pour {$info->name} (3 décimales au plus).");
-            }
+            $qty = StockUnits::toStock($line->quantity, $line->unit, $info);
             if ($qty->isZero()) {
                 throw new BusinessRuleViolation('Une quantité nulle ne crée pas de mouvement.');
             }
@@ -124,7 +120,7 @@ final class RecordStockMovement
                     // RG-04 : le stock d'un emplacement ne devient jamais négatif.
                     throw new BusinessRuleViolation(sprintf(
                         'Stock insuffisant pour %s : disponible %s, demandé %s.',
-                        $info->name, self::display($current, $info), self::display($deltas[$i]->negate(), $info),
+                        $info->name, StockUnits::display($current, $info), StockUnits::display($deltas[$i]->negate(), $info),
                     ));
                 }
 
@@ -178,33 +174,6 @@ final class RecordStockMovement
 
             return new MovementResult($movementIds, $balances, array_values(array_unique($below)));
         });
-    }
-
-    /** Quantité de la ligne dans l'unité de stock (conversion exacte depuis l'unité d'achat). */
-    private function inStockUnit(MovementLine $line, ProductStockInfo $info): string
-    {
-        try {
-            $quantity = Decimal::normalize($line->quantity);
-        } catch (InvalidArgumentException) {
-            throw new BusinessRuleViolation("Quantité invalide pour {$info->name} (3 décimales au plus).");
-        }
-        if ($line->unit === MovementLine::UNIT_STOCK) {
-            return $quantity;
-        }
-        if ($line->unit !== MovementLine::UNIT_PURCHASE || $info->purchaseFactor === null) {
-            throw new BusinessRuleViolation("{$info->name} n’a pas d’unité d’achat : saisir la quantité en {$info->stockUnitCode}.");
-        }
-
-        return Decimal::round(Decimal::mul($quantity, $info->purchaseFactor), 3);
-    }
-
-    /** « 15 kg », « 2,5 sacs (125 kg) » pour les messages. */
-    private static function display(Quantity $quantity, ProductStockInfo $info): string
-    {
-        $stock = str_replace('.', ',', Decimal::trim($quantity->toDecimal()));
-        $unit = Decimal::compare(Decimal::trim(ltrim($quantity->toDecimal(), '-')), '2') >= 0 ? $info->stockUnitPlural : $info->stockUnitShort;
-
-        return $stock.' '.($unit !== '' ? $unit : $info->stockUnitCode);
     }
 
     /** Site propriétaire de l'entrepôt, après contrôle d'appartenance au site courant. */

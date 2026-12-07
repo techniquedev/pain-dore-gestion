@@ -15,26 +15,19 @@ import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { SegmentedControl } from '@/shared/segmented-control';
 import { type Tone } from '@/shared/tone';
-import {
-    type CentralRow,
-    type MaterialIdentity,
-    type MovementForm,
-    type StockCell,
-    type StockOverviewData,
-    type StockState,
-    siteLabel,
-} from '@/types/stock';
+import { type CentralRow, type MaterialIdentity, type MovementForm, type StockCell, type StockOverviewData, type StockState } from '@/types/stock';
 import { router, useForm } from '@inertiajs/react';
 import { PackageOpen, Plus } from 'lucide-react';
 import { type FormEventHandler, useState } from 'react';
 
 interface Props {
+    tab: 'raw' | 'finished';
     overview: StockOverviewData;
     sites: { id: string; code: string; name: string }[];
     selectedSite: string | null;
     consolidated: boolean;
     movementForm: MovementForm | null;
-    can: { minimum: boolean };
+    can: { minimum: boolean; view_values: boolean };
 }
 
 const stateBadge: Record<StockState, { label: string; variant: 'success' | 'warning' | 'danger' }> = {
@@ -100,13 +93,27 @@ const centralColumns: Column<CentralRow>[] = [
         key: 'cost',
         header: 'Coût de référence',
         align: 'right',
-        cell: (r) => <span className="whitespace-nowrap tabular-nums">{r.reference_cost === null ? '—' : formatFcfa(r.reference_cost)}</span>,
+        cell: (r) => <span className="whitespace-nowrap tabular-nums">{r.reference_cost == null ? '—' : formatFcfa(r.reference_cost)}</span>,
     },
-    { key: 'value', header: 'Valeur', align: 'right', cell: (r) => <span className="whitespace-nowrap tabular-nums">{formatFcfa(r.value)}</span> },
+    {
+        key: 'value',
+        header: 'Valeur',
+        align: 'right',
+        cell: (r) => <span className="whitespace-nowrap tabular-nums">{formatFcfa(r.value ?? 0)}</span>,
+    },
     { key: 'state', header: 'État', cell: (r) => <Badge variant={stateBadge[r.state].variant}>{stateBadge[r.state].label}</Badge> },
 ];
 
-export default function StocksIndex({ overview, sites, selectedSite, consolidated, movementForm, can }: Props) {
+export default function StocksIndex({ tab, overview, sites, selectedSite, consolidated, movementForm, can }: Props) {
+    const finished = tab === 'finished';
+    const visit = (next: { tab?: string; site?: string | null }) => {
+        const query = { tab, site: selectedSite, ...next };
+        router.get(
+            route('stocks.index'),
+            { ...(query.tab === 'finished' ? { tab: 'finished' } : {}), ...(query.site ? { site: query.site } : {}) },
+            { preserveState: true, replace: true },
+        );
+    };
     const [moving, setMoving] = useState(false);
     const [editing, setEditing] = useState<{ siteId: string; siteCode: string; material: MaterialIdentity; cell: StockCell } | null>(null);
     const [centralFilter, setCentralFilter] = useState<StateFilter>('all');
@@ -119,13 +126,14 @@ export default function StocksIndex({ overview, sites, selectedSite, consolidate
             </Button>
         </OnlineOnly>
     );
-    const filteredEmpty = <EmptyState icon={PackageOpen}>Aucune matière dans cet état.</EmptyState>;
+    const filteredEmpty = <EmptyState icon={PackageOpen}>Aucune référence dans cet état.</EmptyState>;
 
     const siteColumns: Column<StockOverviewData['site_rows'][number]>[] = [
-        { key: 'name', header: 'Matière', cell: (r) => <span className="font-medium">{r.name}</span> },
+        { key: 'sku', header: 'Code', cell: (r) => <span className="font-medium whitespace-nowrap">{r.sku}</span> },
+        { key: 'name', header: finished ? 'Produit' : 'Matière', cell: (r) => r.name },
         ...overview.sites.map((s) => ({
             key: s.id,
-            header: siteLabel(s.code),
+            header: s.code,
             align: 'right' as const,
             cell: (r: StockOverviewData['site_rows'][number]) => {
                 const cell = r.cells[s.id];
@@ -166,8 +174,19 @@ export default function StocksIndex({ overview, sites, selectedSite, consolidate
             <PageHeader
                 icon={SCREEN_ICONS.stock}
                 title="Magasin et stocks"
-                subtitle="Magasin central (MAG-MP) et magasins des sites — stocks valorisés au coût de référence"
+                subtitle={`Magasin central et magasins des sites${can.view_values ? ' — stocks valorisés au coût de référence' : ' — en quantités'}`}
                 actions={newMovement}
+            />
+
+            <SegmentedControl
+                label="Type de produits"
+                className="mb-4"
+                options={[
+                    { value: 'raw', label: 'Matières premières' },
+                    { value: 'finished', label: 'Produits finis' },
+                ]}
+                value={tab}
+                onChange={(value) => visit({ tab: value })}
             />
 
             {sites.length > 1 && (
@@ -176,12 +195,10 @@ export default function StocksIndex({ overview, sites, selectedSite, consolidate
                     className="mb-2"
                     options={[
                         { value: 'all', label: consolidated ? `Vue consolidée (${sites.length} sites)` : 'Tous mes sites' },
-                        ...sites.map((s) => ({ value: s.id, label: siteLabel(s.code) })),
+                        ...sites.map((s) => ({ value: s.id, label: s.code })),
                     ]}
                     value={selectedSite ?? 'all'}
-                    onChange={(value) =>
-                        router.get(route('stocks.index'), value === 'all' ? {} : { site: value }, { preserveState: true, replace: true })
-                    }
+                    onChange={(value) => visit({ site: value === 'all' ? null : value })}
                 />
             )}
             {sites.length > 1 && (
@@ -190,9 +207,8 @@ export default function StocksIndex({ overview, sites, selectedSite, consolidate
 
             <StockCards
                 overview={overview}
-                scope={
-                    selectedSite ? siteLabel(sites.find((s) => s.id === selectedSite)?.code ?? '') : consolidated ? 'tous sites' : 'tous mes sites'
-                }
+                finished={finished}
+                scope={selectedSite ? (sites.find((s) => s.id === selectedSite)?.code ?? '') : consolidated ? 'tous sites' : 'tous mes sites'}
             />
 
             {overview.central.map((c) => (
@@ -205,7 +221,7 @@ export default function StocksIndex({ overview, sites, selectedSite, consolidate
                         onChange={setCentralFilter}
                     />
                     <DataTable
-                        columns={centralColumns}
+                        columns={can.view_values ? centralColumns : centralColumns.filter((col) => col.key !== 'cost' && col.key !== 'value')}
                         rows={c.rows.filter((r) => keep(centralFilter, r.state))}
                         rowKey={(r) => r.product_id}
                         rowTone={(r) => stateTone[r.state]}
@@ -223,9 +239,12 @@ export default function StocksIndex({ overview, sites, selectedSite, consolidate
             ))}
 
             <section className="mt-8">
-                <h2 className="text-pd-ink text-base font-semibold">Magasins de site — stock disponible</h2>
+                <h2 className="text-pd-ink text-base font-semibold">
+                    {finished ? 'Produits finis — stock disponible par site' : 'Magasins de site — stock disponible'}
+                </h2>
                 <p className="text-pd-muted mb-3 text-[13px]">
-                    Calculé à partir des mouvements de chaque site. Minimum par site{can.minimum && ' (cliquer pour le modifier)'}.
+                    {finished ? 'Tous les emplacements de chaque site.' : 'Calculé à partir des mouvements de chaque site.'} Minimum par site
+                    {can.minimum && ' (cliquer pour le modifier)'}.
                 </p>
                 <FilterTabs label="Filtrer les magasins de site" options={stateTabs(siteStates)} value={siteFilter} onChange={setSiteFilter} />
                 <DataTable
@@ -276,10 +295,10 @@ function MinimumDialog({
                 <form onSubmit={submit} className="grid gap-5">
                     <DialogHeader>
                         <DialogTitle>
-                            Minimum de {material.name} — {siteLabel(siteCode)}
+                            Minimum de {material.name} — {siteCode}
                         </DialogTitle>
                         <DialogDescription>
-                            Laisser vide pour appliquer le minimum global de la matière. La modification est tracée dans le journal d’audit.
+                            Laisser vide pour appliquer le minimum global du produit. La modification est tracée dans le journal d’audit.
                         </DialogDescription>
                     </DialogHeader>
                     <OnlineFieldset>

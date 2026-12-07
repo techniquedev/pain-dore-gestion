@@ -18,7 +18,8 @@ final class WarehouseController extends Controller
 {
     public function store(SaveWarehouseRequest $request, SaveWarehouse $action): RedirectResponse
     {
-        $action->create($this->currentUser($request)->id, WarehouseData::fromArray($request->validated()));
+        $data = $request->validated();
+        $action->create($this->currentUser($request)->id, (string) $data['site_id'], WarehouseData::fromArray($data));
 
         return back()->with('success', 'Emplacement créé.');
     }

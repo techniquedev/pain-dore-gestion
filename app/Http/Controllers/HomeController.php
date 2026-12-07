@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Modules\Identity\Application\Accounts;
+use App\Modules\Identity\Application\MoneyGuard;
 use App\Modules\Identity\Domain\Permissions;
+use App\Modules\Inventory\Application\Alerts;
+use App\Modules\Inventory\Application\Deliveries;
 use App\Modules\Inventory\Application\MovementHistory;
 use App\Modules\Inventory\Application\StockAccess;
 use App\Modules\Inventory\Application\StockOverview;
@@ -17,7 +20,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Accueil selon les permissions : la vue Direction (directeur, contrôleur) va
+ * Accueil selon les permissions : la vue Direction va
  * au tableau de bord DG, les autres à leur page d'accueil avec leurs raccourcis.
  */
 final class HomeController extends Controller
@@ -34,11 +37,11 @@ final class HomeController extends Controller
      * aux stocks (magasiniers, gérant) : cartes de stock de ses sites et
      * « Nouveau mouvement ».
      */
-    public function home(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts): Response
+    public function home(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts, Deliveries $deliveries, MoneyGuard $money): Response
     {
+        $userId = $this->currentUser($request)->id;
         $stock = null;
         if (Gate::allows(Permissions::STOCK_VIEW)) {
-            $userId = $this->currentUser($request)->id;
             $data = $overview->build($access->visibleSiteIds($userId));
             $stock = [
                 'overview' => ['value' => $data['value'], 'below' => $data['below'], 'below_count' => $data['below_count']],
@@ -46,7 +49,11 @@ final class HomeController extends Controller
             ];
         }
 
-        return Inertia::render('home', ['stock' => $stock, 'attention' => $this->attention($request, $access, $history, $accounts)]);
+        return Inertia::render('home', $money->filter($userId, [
+            'stock' => $stock,
+            'pendingDeliveries' => $deliveries->pending($userId),
+            'attention' => $this->attention($request, $access, $history, $accounts),
+        ]));
     }
 
     /**
@@ -54,7 +61,7 @@ final class HomeController extends Controller
      * semaine 2 : stock des matières et mouvements ; les autres arrivent par lot.
      * Le stock est une photo « à ce jour » ; la période filtre les mouvements.
      */
-    public function overview(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts): Response
+    public function overview(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts, Alerts $alerts, MoneyGuard $money): Response
     {
         $this->authorize(Permissions::ALL_SITES);
         $filters = $request->validate([
@@ -86,7 +93,7 @@ final class HomeController extends Controller
             $siteRows[] = $site + ['below_count' => $one['below_count'] ?? null, 'value' => $one['value'] ?? null];
         }
 
-        return Inertia::render('overview', [
+        return Inertia::render('overview', $money->filter($userId, [
             'period' => ['mode' => $mode, 'date' => $date->format('Y-m-d'), 'label' => $label],
             'sites' => array_map(fn (array $s) => ['id' => $s['id'], 'code' => $s['code'], 'name' => $s['name']], $sites),
             'selectedSite' => $selected,
@@ -94,9 +101,11 @@ final class HomeController extends Controller
                 fn (array $b) => ['name' => (string) $b['name'], 'location' => (string) $b['location']], $stock['below'],
             )],
             'siteRows' => $siteRows,
-            'movements' => $history->search($visible, ['site' => $selected, 'from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')], 1, 10)['rows'],
+            'alerts' => Gate::allows(Permissions::ALERT_MANAGE)
+                ? ['open_count' => $alerts->openCount($selected), 'latest' => $alerts->list(true, $selected, 5)] : null,
+            'movements' => $history->search($userId, $visible, ['site' => $selected, 'from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')], 1, 10)['rows'],
             'attention' => $this->attention($request, $access, $history, $accounts),
-        ]);
+        ]));
     }
 
     /**
@@ -111,7 +120,7 @@ final class HomeController extends Controller
 
         $lastMovement = null;
         if (Gate::allows(Permissions::STOCK_VIEW)) {
-            $lastMovement = $history->search($access->visibleSiteIds($userId), [], 1, 1)['rows'][0]['occurred_at'] ?? null;
+            $lastMovement = $history->search($userId, $access->visibleSiteIds($userId), [], 1, 1)['rows'][0]['occurred_at'] ?? null;
         }
 
         $locked = null;

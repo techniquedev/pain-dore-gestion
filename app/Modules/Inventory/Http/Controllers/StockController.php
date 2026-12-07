@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Modules\Inventory\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Identity\Application\MoneyGuard;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Inventory\Application\Actions\RecordStockMovement;
 use App\Modules\Inventory\Application\Actions\SetStockMinimum;
 use App\Modules\Inventory\Application\Data\MovementLine;
 use App\Modules\Inventory\Application\MovementHistory;
 use App\Modules\Inventory\Application\StockAccess;
+use App\Modules\Inventory\Application\StockEvolution;
 use App\Modules\Inventory\Application\StockOverview;
 use App\Modules\Inventory\Domain\MovementType;
 use App\Modules\Inventory\Http\Requests\RecordMovementRequest;
@@ -23,7 +25,7 @@ use Inertia\Response;
 /** Stocks › Magasin & stocks et Stocks › Mouvements. */
 final class StockController extends Controller
 {
-    public function index(Request $request, StockAccess $access, StockOverview $overview): Response
+    public function index(Request $request, StockAccess $access, StockOverview $overview, MoneyGuard $money): Response
     {
         $this->authorize(Permissions::STOCK_VIEW);
         $userId = $this->currentUser($request)->id;
@@ -32,14 +34,18 @@ final class StockController extends Controller
         $selected = is_string($selected) && in_array($selected, array_column($sites, 'id'), true) ? $selected : null;
         $visible = $access->visibleSiteIds($userId);
 
-        return Inertia::render('stocks/index', [
-            'overview' => $overview->build($selected !== null ? [$selected] : $visible),
+        $tab = $request->query('tab') === 'finished' ? 'finished' : 'raw';
+        $scope = $selected !== null ? [$selected] : $visible;
+
+        return Inertia::render('stocks/index', $money->filter($userId, [
+            'tab' => $tab,
+            'overview' => $tab === 'finished' ? $overview->finished($scope) : $overview->build($scope),
             'sites' => $sites,
             'selectedSite' => $selected,
             'consolidated' => $visible === null,
             'movementForm' => $access->movementForm($userId),
-            'can' => ['minimum' => Gate::allows(Permissions::MINIMUM_MANAGE)],
-        ]);
+            'can' => ['minimum' => Gate::allows(Permissions::MINIMUM_MANAGE), 'view_values' => $money->allows($userId)],
+        ]));
     }
 
     public function movements(Request $request, StockAccess $access, MovementHistory $history): Response
@@ -51,15 +57,44 @@ final class StockController extends Controller
             'from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d'], 'page' => ['nullable', 'integer', 'min:1'],
         ]);
         $userId = $this->currentUser($request)->id;
-        $form = $access->movementForm($userId);
 
         return Inertia::render('stocks/movements', [
-            'history' => $history->search($access->visibleSiteIds($userId), $filters, (int) ($filters['page'] ?? 1)),
+            'history' => $history->search($userId, $access->visibleSiteIds($userId), $filters, (int) ($filters['page'] ?? 1)),
             'filters' => array_merge(array_fill_keys(['site', 'warehouse', 'product', 'type', 'from', 'to'], null), array_diff_key($filters, ['page' => true])),
             'sites' => $access->filterSites($userId),
             'types' => array_map(fn (MovementType $t) => ['value' => $t->value, 'label' => $t->label()], MovementType::cases()),
-            'movementForm' => $form,
+            'warehouses' => $access->warehouses($userId),
+            'products' => $access->productOptions(),
+            'movementForm' => $access->movementForm($userId),
         ]);
+    }
+
+    /** Stocks › Évolution : un produit, mois par mois ; montants pour la direction seulement. */
+    public function evolution(Request $request, StockAccess $access, StockEvolution $evolution, MoneyGuard $money): Response
+    {
+        $this->authorize(Permissions::STOCK_VIEW);
+        $filters = $request->validate([
+            'type' => ['nullable', 'in:raw,finished'], 'product' => ['nullable', 'uuid'],
+            'site' => ['nullable', 'uuid'], 'warehouse' => ['nullable', 'uuid'],
+        ]);
+        $userId = $this->currentUser($request)->id;
+        $type = (string) ($filters['type'] ?? 'raw');
+        $products = array_values(array_filter($access->productOptions(), fn (array $p) => $p['type'] === $type));
+        $product = array_column($products, null, 'id')[$filters['product'] ?? ''] ?? $products[0] ?? null;
+        $sites = $access->filterSites($userId);
+        $site = in_array($filters['site'] ?? null, array_column($sites, 'id'), true) ? (string) $filters['site'] : null;
+        $warehouses = array_values(array_filter($access->warehouses($userId), fn (array $w) => $site === null || $w['site_id'] === $site));
+        $warehouse = in_array($filters['warehouse'] ?? null, array_column($warehouses, 'id'), true) ? (string) $filters['warehouse'] : null;
+
+        return Inertia::render('stocks/evolution', $money->filter($userId, [
+            'filters' => ['type' => $type, 'product' => $product['id'] ?? null, 'site' => $site, 'warehouse' => $warehouse],
+            'products' => $products,
+            'sites' => $sites,
+            'warehouses' => $warehouses,
+            'months' => $product === null ? []
+                : $evolution->build($site !== null ? [$site] : $access->visibleSiteIds($userId), (string) $product['id'], $warehouse),
+            'can' => ['view_values' => $money->allows($userId)],
+        ]));
     }
 
     public function store(RecordMovementRequest $request, RecordStockMovement $action): RedirectResponse

@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
- * Surcharge, pour un site, le stock minimum global d'une matière (US-16).
+ * Surcharge, pour un site, le stock minimum global d'un produit (US-16).
  * $quantity null retire la surcharge (le minimum global s'applique de nouveau).
  * Toute modification est tracée dans le journal d'audit.
  */
@@ -38,8 +38,8 @@ final class SetStockMinimum
 
         $site = $this->sites->find($siteId) ?? throw new BusinessRuleViolation('Site inconnu.');
         $product = $this->products->stockInfo($productId);
-        if ($product === null || $product->type !== 'raw') {
-            throw new BusinessRuleViolation('Matière première inconnue.');
+        if ($product === null) {
+            throw new BusinessRuleViolation('Produit inconnu.');
         }
         $value = null;
         if ($quantity !== null) {

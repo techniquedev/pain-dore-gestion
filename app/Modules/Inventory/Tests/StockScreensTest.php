@@ -32,9 +32,9 @@ function stockDemo(): array
         'director' => $user('directeur@paindore.demo'), 'central' => $user('magasinier.central@paindore.demo'),
         'site_storekeeper' => $user('magasinier.site@paindore.demo'), 'cashier' => $user('caissiere@paindore.demo'),
         'purchasing' => $user('achats@paindore.demo'),
-        'site1' => $site('SITE1'), 'site2' => $site('SITE2'),
-        'mag_mp' => $warehouse('SITE1', 'MAG-MP'), 'mag_s1' => $warehouse('SITE1', 'MAG-S1'), 'mag_s2' => $warehouse('SITE2', 'MAG-S2'),
-        'flour' => $product('MP-01'), 'yeast' => $product('MP-02'), 'eggs' => $product('MP-06'),
+        'site1' => $site('SITE-01'), 'site2' => $site('SITE-02'),
+        'mag_mp' => $warehouse('SITE-01', 'SITE-01-E01'), 'mag_s1' => $warehouse('SITE-01', 'SITE-01-E02'), 'mag_s2' => $warehouse('SITE-02', 'SITE-02-E01'),
+        'flour' => $product('MP-0001'), 'yeast' => $product('MP-0002'), 'eggs' => $product('MP-0006'),
     ];
 }
 
@@ -48,9 +48,9 @@ it('crée les stocks initiaux par des mouvements d’entrée, sans doublon', fun
     $movements = DB::table('stock_movements')->count();
     test()->seed(DemoSeeder::class);
 
-    expect($movements)->toBe(12 + 7 * 3)
+    expect($movements)->toBe(12 + 7 * 3 + 4 + 3 + 5 + 3)     // matières, produits finis, bon 1 envoyé puis reçu, bon 2 envoyé
         ->and(DB::table('stock_movements')->count())->toBe($movements)
-        ->and(DB::table('stock_movements')->distinct()->pluck('type')->all())->toBe(['in'])
+        ->and(DB::table('stock_movements')->whereNull('reference_type')->distinct()->pluck('type')->all())->toBe(['in'])
         ->and(levelOf($d['mag_mp'], $d['flour']))->toBe('1350.000')
         ->and(levelOf($d['mag_s1'], $d['flour']))->toBe('976.000');
 });
@@ -60,13 +60,13 @@ it('reproduit le magasin central de la maquette : valeur, unités d’achat, lev
     $overview = app(StockOverview::class)->build(null);
     $central = collect($overview['central'][0]['rows'])->keyBy('sku');
 
-    expect($overview['central'][0]['code'])->toBe('MAG-MP')
+    expect($overview['central'][0]['code'])->toBe('SITE-01-E01')
         ->and($central->sum('value'))->toBe(1759900)
-        ->and($central['MP-01'])->toMatchArray(['stock_purchase' => '27', 'minimum_purchase' => '10', 'value' => 769500, 'state' => 'ok'])
-        ->and($central['MP-02'])->toMatchArray(['stock_purchase' => '3', 'minimum_purchase' => '4', 'state' => 'below'])
-        ->and(collect($overview['sites'])->pluck('code')->all())->toBe(['SITE1', 'SITE2', 'SITE3'])
-        ->and(collect($overview['site_rows'])->firstWhere('sku', 'MP-01')['cells'][$d['site1']])->toMatchArray(['stock' => '976', 'stock_purchase' => '19.52'])
-        ->and(collect($overview['below'])->where('scope', 'central')->pluck('sku')->all())->toBe(['MP-02'])
+        ->and($central['MP-0001'])->toMatchArray(['stock_purchase' => '27', 'minimum_purchase' => '10', 'value' => 769500, 'state' => 'ok'])
+        ->and($central['MP-0002'])->toMatchArray(['stock_purchase' => '3', 'minimum_purchase' => '4', 'state' => 'below'])
+        ->and(collect($overview['sites'])->pluck('code')->all())->toBe(['SITE-01', 'SITE-02', 'SITE-03'])
+        ->and(collect($overview['site_rows'])->firstWhere('sku', 'MP-0001')['cells'][$d['site1']])->toMatchArray(['stock' => '976', 'stock_purchase' => '19.52'])
+        ->and(collect($overview['below'])->where('scope', 'central')->pluck('sku')->all())->toBe(['MP-0002'])
         ->and($overview['value'])->toBeGreaterThan(1759900);
 });
 
@@ -74,7 +74,7 @@ it('convertit une saisie en unités d’achat dans l’unité de stock', functio
     $d = stockDemo();
 
     app(RecordStockMovement::class)->handle($d['central'], [
-        new MovementLine($d['mag_mp'], $d['flour'], MovementType::Out, '2.5', 'Bon de sortie vers MAG-S1', MovementLine::UNIT_PURCHASE),
+        new MovementLine($d['mag_mp'], $d['flour'], MovementType::Out, '2.5', 'Bon de sortie vers SITE-01-E02', MovementLine::UNIT_PURCHASE),
         new MovementLine($d['mag_mp'], $d['eggs'], MovementType::Out, '1', null, MovementLine::UNIT_PURCHASE),
     ]);
 
@@ -114,7 +114,7 @@ it('surcharge le minimum d’un site, trace l’audit, puis revient au minimum g
     $d = stockDemo();
 
     app(SetStockMinimum::class)->handle($d['director'], $d['site2'], $d['flour'], '600');
-    $cell = fn () => collect(app(StockOverview::class)->build(null)['site_rows'])->firstWhere('sku', 'MP-01')['cells'][$d['site2']];
+    $cell = fn () => collect(app(StockOverview::class)->build(null)['site_rows'])->firstWhere('sku', 'MP-0001')['cells'][$d['site2']];
     expect($cell())->toMatchArray(['minimum' => '600', 'overridden' => true, 'state' => 'below'])
         ->and(DB::table('audit_logs')->where('action', 'inventory.minimum.changed')->count())->toBe(1);
 
@@ -127,11 +127,11 @@ it('filtre l’historique des mouvements et donne le solde après chaque mouveme
     $d = stockDemo();
     app(RecordStockMovement::class)->handle($d['central'], [new MovementLine($d['mag_mp'], $d['flour'], MovementType::Out, '50')]);
 
-    $result = app(MovementHistory::class)->search(null, ['warehouse' => $d['mag_mp'], 'product' => $d['flour']]);
+    $result = app(MovementHistory::class)->search($d['director'], null, ['warehouse' => $d['mag_mp'], 'product' => $d['flour']]);
     expect($result['total'])->toBe(2)
         ->and($result['rows'][0])->toMatchArray(['type' => 'out', 'type_label' => 'Sortie', 'quantity' => '-50', 'balance_after' => '1300', 'author' => 'Magasinier central (démo)'])
-        ->and(app(MovementHistory::class)->search([$d['site2']], [])['total'])->toBe(7)
-        ->and(app(MovementHistory::class)->search(null, ['type' => 'out'])['total'])->toBe(1);
+        ->and(app(MovementHistory::class)->search($d['director'], [$d['site2']], [])['total'])->toBe(7)
+        ->and(app(MovementHistory::class)->search($d['director'], null, ['type' => 'out'])['total'])->toBe(2);     // dont la perte à réception de la démo
 });
 
 it('protège les écrans de stock : visiteur, caissière, magasinier, directeur', function () {
@@ -149,14 +149,14 @@ it('protège les écrans de stock : visiteur, caissière, magasinier, directeur'
 
     $as($d['site_storekeeper']);
     $this->get('/stocks')->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->component('stocks/index')->has('overview.central', 0)->where('overview.sites.0.code', 'SITE2')->has('overview.sites', 1)
+        ->component('stocks/index')->has('overview.central', 0)->where('overview.sites.0.code', 'SITE-02')->has('overview.sites', 1)
         ->where('consolidated', false)->where('movementForm.types', [['value' => 'in', 'label' => 'Entrée'], ['value' => 'out', 'label' => 'Sortie']]));
-    $this->get('/home')->assertInertia(fn (Assert $page) => $page->has('stock.overview.value')->has('stock.movementForm'));
+    $this->get('/home')->assertInertia(fn (Assert $page) => $page->has('stock.overview.below')->missing('stock.overview.value')->has('stock.movementForm'));
 
     $as($d['director']);
     $this->get('/stocks')->assertOk()->assertInertia(fn (Assert $page) => $page->where('consolidated', true)->has('sites', 3)->where('can.minimum', true));
     $this->get("/stocks?site={$d['site2']}")->assertInertia(fn (Assert $page) => $page->where('selectedSite', $d['site2'])->has('overview.central', 0));
-    $this->get('/stocks/movements?type=in')->assertOk()->assertInertia(fn (Assert $page) => $page->component('stocks/movements')->where('history.total', 33));
+    $this->get('/stocks/movements?type=in')->assertOk()->assertInertia(fn (Assert $page) => $page->component('stocks/movements')->where('history.total', 37));
 });
 
 it('ouvre les stocks de tous les sites au Responsable Achats, en lecture seule', function () {
@@ -164,11 +164,11 @@ it('ouvre les stocks de tous les sites au Responsable Achats, en lecture seule',
     $this->actingAs(User::query()->findOrFail($d['purchasing']));
 
     $this->get('/stocks')->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->component('stocks/index')->where('overview.central.0.code', 'MAG-MP')->has('overview.sites', 3)
+        ->component('stocks/index')->where('overview.central.0.code', 'SITE-01-E01')->has('overview.sites', 3)
         ->where('movementForm', null)->where('can.minimum', false));
     $this->get('/stocks/movements')->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->component('stocks/movements')->where('history.total', 33)->where('movementForm', null));
-    $this->get('/home')->assertInertia(fn (Assert $page) => $page->has('stock.overview.value')->where('stock.movementForm', null));
+        ->component('stocks/movements')->where('history.total', 48)->where('movementForm', null));
+    $this->get('/home')->assertInertia(fn (Assert $page) => $page->has('stock.overview.below')->missing('stock.overview.value')->where('stock.movementForm', null));
 
     $this->post('/stocks/movements', [
         'warehouse_id' => $d['mag_mp'], 'type' => 'in', 'lines' => [['product_id' => $d['flour'], 'quantity' => '1', 'unit' => 'stock']],
@@ -205,4 +205,21 @@ it('modifie le minimum d’un site depuis l’écran (direction)', function () {
     $this->post('/stocks/minimums', ['site_id' => $d['site2'], 'product_id' => $d['flour'], 'quantity' => '450'])
         ->assertSessionHasNoErrors()->assertSessionHas('success', 'Minimum du site enregistré.');
     expect(DB::table('stock_minimums')->value('quantity'))->toBe('450.000');
+});
+
+it('affiche les produits finis dans leur onglet et accepte leurs mouvements', function () {
+    $d = stockDemo();
+    $this->actingAs(User::query()->findOrFail($d['central']));
+    $bread = (string) DB::table('products')->where('sku', 'PF-0005')->value('id');
+    $store = (string) DB::table('warehouses')->where('code', 'SITE-01-E07')->value('id');
+
+    $rows = fn () => collect(app(StockOverview::class)->finished(null)['site_rows'])->keyBy('sku');
+    expect($rows())->toHaveCount(16)->and($rows()['PF-0005']['cells'][$d['site1']]['stock'])->toBe('0');
+
+    $this->post('/stocks/movements', ['warehouse_id' => $store, 'type' => 'in', 'lines' => [['product_id' => $bread, 'quantity' => '10', 'unit' => 'stock']]])
+        ->assertSessionHasNoErrors();
+    expect($rows()['PF-0005']['cells'][$d['site1']])->toMatchArray(['stock' => '10', 'value' => 1400]);     // 10 × 140 F
+
+    $this->get('/stocks?tab=finished')->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('tab', 'finished')->has('overview.site_rows', 16)->has('movementForm.products', 28));
 });

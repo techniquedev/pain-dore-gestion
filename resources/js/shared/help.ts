@@ -37,8 +37,9 @@ const SITES: HelpSection = {
 
 const STOCKS: HelpSection = {
     title: 'Magasin & stocks',
-    intro: 'Ce que chaque magasin a en stock aujourd’hui, et ce que cela vaut.',
+    intro: 'Ce que chaque magasin a en stock aujourd’hui.',
     items: [
+        { text: 'Deux onglets : les matières premières et les produits finis.' },
         {
             term: 'Unité d’achat',
             text: 'L’unité dans laquelle on achète la matière (un sac de 50 kg, un carton de 12…) ; le stock est aussi compté dans cette unité.',
@@ -64,6 +65,7 @@ const MOVEMENTS: HelpSection = {
     intro: 'Le journal de toutes les entrées et sorties, du plus récent au plus ancien.',
     items: [
         { text: 'Un mouvement enregistré ne se modifie pas et ne s’efface pas : une erreur se corrige par un ajustement.' },
+        { text: '« Masquée » : la quantité d’un bon de livraison réservée à d’autres postes.' },
         { text: '« Solde après » indique le stock de l’emplacement juste après ce mouvement.' },
         { text: 'Les filtres choisis s’affichent en puces au-dessus de la liste ; la croix d’une puce retire ce filtre.' },
     ],
@@ -73,6 +75,7 @@ const PRODUCTS: HelpSection = {
     title: 'Produits & tarifs',
     items: [
         { text: 'Les produits finis sont ce que l’on vend ; les matières premières sont ce que l’on achète pour fabriquer.' },
+        { text: 'Le code d’un produit est attribué automatiquement, il ne change jamais.' },
         { text: 'Chaque produit a un prix détail et un prix gros. Seule la Direction peut les changer, et chaque changement est daté.' },
         { text: 'Le coût de revient d’un produit vient de sa fiche technique : quantité de chaque matière × son coût de référence.' },
         { text: 'Un produit inactif n’est plus proposé, mais son historique est gardé.' },
@@ -128,12 +131,48 @@ const HOME: HelpSection = {
     ],
 };
 
+const DELIVERIES: HelpSection = {
+    title: 'Bons de livraison',
+    intro: 'Un bon suit la marchandise du magasin central jusqu’au site. Il n’a qu’un envoi et qu’une réception.',
+    items: [
+        { term: 'À préparer', text: 'La Direction a créé le bon ; le magasinier central saisit ce qu’il envoie réellement.' },
+        { term: 'En cours de livraison', text: 'La marchandise est sortie du magasin central. Le site destinataire peut la réceptionner.' },
+        { term: 'Réceptionné', text: 'L’agent commercial a compté et saisi ce qu’il a reçu ; le stock du site est à jour.' },
+        { text: 'À la réception, comptez tout ce qui arrive. Les articles abîmés sont compris dans la quantité reçue, puis indiqués à part.' },
+        { text: 'Pour un produit périssable, le numéro de lot et la DLC sont obligatoires.' },
+    ],
+};
+
+const EVOLUTION: HelpSection = {
+    title: 'Évolution',
+    intro: 'Le stock d’un produit, mois par mois, calculé à partir de tous les mouvements.',
+    items: [
+        { text: 'Stock fin = stock début + entrées − sorties. Les ajustements comptent en entrée ou en sortie selon leur signe.' },
+        { text: 'Pour le mois en cours, le stock fin est celui d’aujourd’hui.' },
+        { text: 'Sur plusieurs sites, une livraison compte en sortie au départ et en entrée à l’arrivée.' },
+    ],
+};
+
+const ALERTS: HelpSection = {
+    title: 'Alertes',
+    intro: 'Une alerte s’ouvre seule quand une réception a un écart ou des articles abîmés. Seule la Direction les voit.',
+    items: [
+        { term: 'Écart', text: 'Quantité envoyée moins quantité reçue (articles abîmés compris dans le reçu).' },
+        { term: 'Traiter', text: 'Indique que vous vous en occupez : l’alerte passe « En cours ».' },
+        { term: 'Clôturer', text: 'Termine l’alerte, avec un commentaire obligatoire.' },
+    ],
+};
+
 /** Sections d'aide par page (nom du composant Inertia). */
 export const HELP_BY_PAGE: Record<string, HelpSection[]> = {
     home: [HOME],
     overview: [OVERVIEW],
     'stocks/index': [STOCKS, NEW_MOVEMENT],
     'stocks/movements': [MOVEMENTS, NEW_MOVEMENT],
+    'stocks/deliveries/index': [DELIVERIES],
+    'stocks/deliveries/show': [DELIVERIES],
+    'stocks/evolution': [EVOLUTION],
+    'alerts/index': [ALERTS],
     'admin/sites/index': [SITES],
     'admin/products/index': [PRODUCTS],
     'admin/products/show': [PRODUCT],

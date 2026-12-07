@@ -1,5 +1,6 @@
 import { SCREEN_ICONS } from '@/components/app/navigation';
 import { MovementDialog } from '@/components/stock/movement-dialog';
+import { ProductOptions } from '@/components/stock/product-options';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
@@ -11,12 +12,13 @@ import { formatDateTime, formatMovementQuantity, formatUnits, type MovementQuant
 import { OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { type Tone } from '@/shared/tone';
-import { type MovementForm, siteLabel } from '@/types/stock';
+import { type MovementForm, type ProductOption, type SiteOption, type Warehouse } from '@/types/stock';
 import { router } from '@inertiajs/react';
 import { ArrowLeftRight, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 
-interface Row extends MovementQuantity {
+/** Quantités nulles : bon de livraison dont l'utilisateur ne doit pas connaître les quantités. */
+interface Row extends Omit<MovementQuantity, 'quantity'> {
     id: string;
     occurred_at: string;
     site_code: string;
@@ -28,8 +30,8 @@ interface Row extends MovementQuantity {
     unit_plural: string;
     type: string;
     type_label: string;
-    quantity: string;
-    balance_after: string;
+    quantity: string | null;
+    balance_after: string | null;
     reason: string | null;
     author: string | null;
 }
@@ -39,7 +41,9 @@ type Filters = { site: string | null; warehouse: string | null; product: string 
 interface Props {
     history: { rows: Row[]; page: number; last_page: number; total: number };
     filters: Filters;
-    sites: { id: string; code: string; name: string }[];
+    sites: SiteOption[];
+    warehouses: Warehouse[];
+    products: ProductOption[];
     types: { value: string; label: string }[];
     movementForm: MovementForm | null;
 }
@@ -58,6 +62,8 @@ const typeTone: Record<string, Tone> = { in: 'success', adjustment: 'warning' };
 
 const isoToFr = (date: string) => date.split('-').reverse().join('/');
 
+const hidden = <span className="text-pd-muted font-normal">Masquée</span>;
+
 const columns: Column<Row>[] = [
     { key: 'date', header: 'Date', cell: (r) => <span className="whitespace-nowrap tabular-nums">{formatDateTime(r.occurred_at)}</span> },
     {
@@ -65,42 +71,50 @@ const columns: Column<Row>[] = [
         header: 'Emplacement',
         cell: (r) => (
             <span className="whitespace-nowrap">
-                {siteLabel(r.site_code)} · {r.warehouse}
+                {r.warehouse} · {r.warehouse_name}
             </span>
         ),
     },
-    { key: 'product', header: 'Matière', cell: (r) => r.product },
+    { key: 'product', header: 'Produit', cell: (r) => r.product },
     { key: 'type', header: 'Type', cell: (r) => <Badge variant={typeVariant[r.type] ?? 'neutral'}>{r.type_label}</Badge> },
     {
         key: 'qty',
         header: 'Quantité',
         align: 'right',
-        cell: (r) => <span className="whitespace-nowrap tabular-nums">{formatMovementQuantity(r, true)}</span>,
+        cell: (r) => (
+            <span className="whitespace-nowrap tabular-nums">
+                {r.quantity === null ? hidden : formatMovementQuantity({ ...r, quantity: r.quantity }, true)}
+            </span>
+        ),
     },
     {
         key: 'balance',
         header: 'Solde après',
         align: 'right',
-        cell: (r) => <span className="font-medium whitespace-nowrap tabular-nums">{formatUnits(r.balance_after, r.unit_short, r.unit_plural)}</span>,
+        cell: (r) => (
+            <span className="font-medium whitespace-nowrap tabular-nums">
+                {r.balance_after === null ? hidden : formatUnits(r.balance_after, r.unit_short, r.unit_plural)}
+            </span>
+        ),
     },
     { key: 'reason', header: 'Motif', cell: (r) => r.reason ?? <span className="text-pd-muted">—</span> },
     { key: 'author', header: 'Par', cell: (r) => r.author ?? '—' },
 ];
 
-export default function Movements({ history, filters, sites, types, movementForm }: Props) {
+export default function Movements({ history, filters, sites, warehouses, products, types, movementForm }: Props) {
     const [moving, setMoving] = useState(false);
     const chips: { key: keyof Filters; label: string; clear: Partial<Filters> }[] = [];
     if (filters.site) {
         const site = sites.find((x) => x.id === filters.site);
-        chips.push({ key: 'site', label: site ? siteLabel(site.code) : 'Site', clear: { site: null, warehouse: null } });
+        chips.push({ key: 'site', label: site?.code ?? 'Site', clear: { site: null, warehouse: null } });
     }
     if (filters.warehouse) {
-        const w = movementForm?.warehouses.find((x) => x.id === filters.warehouse);
-        chips.push({ key: 'warehouse', label: w ? `${siteLabel(w.site_code)} · ${w.code}` : 'Emplacement', clear: { warehouse: null } });
+        const w = warehouses.find((x) => x.id === filters.warehouse);
+        chips.push({ key: 'warehouse', label: w ? `${w.code} · ${w.name}` : 'Emplacement', clear: { warehouse: null } });
     }
     if (filters.product) {
-        const m = movementForm?.materials.find((x) => x.id === filters.product);
-        chips.push({ key: 'product', label: m ? `${m.sku} · ${m.name}` : 'Matière', clear: { product: null } });
+        const m = products.find((x) => x.id === filters.product);
+        chips.push({ key: 'product', label: m ? `${m.sku} · ${m.name}` : 'Produit', clear: { product: null } });
     }
     if (filters.type) {
         chips.push({ key: 'type', label: types.find((t) => t.value === filters.type)?.label ?? filters.type, clear: { type: null } });
@@ -144,41 +158,31 @@ export default function Movements({ history, filters, sites, types, movementForm
                         <option value="">Tous</option>
                         {sites.map((s) => (
                             <option key={s.id} value={s.id}>
-                                {siteLabel(s.code)}
+                                {s.code} · {s.name}
                             </option>
                         ))}
                     </NativeSelect>
                 </label>
-                {movementForm && (
-                    <>
-                        <label className="text-pd-neutral grid gap-1 text-[13px] font-medium">
-                            Emplacement
-                            <NativeSelect
-                                value={filters.warehouse ?? ''}
-                                onChange={(e) => apply({ warehouse: e.target.value || null })}
-                                className="w-52"
-                            >
-                                <option value="">Tous</option>
-                                {movementForm.warehouses.map((w) => (
-                                    <option key={w.id} value={w.id}>
-                                        {siteLabel(w.site_code)} · {w.code}
-                                    </option>
-                                ))}
-                            </NativeSelect>
-                        </label>
-                        <label className="text-pd-neutral grid gap-1 text-[13px] font-medium">
-                            Matière
-                            <NativeSelect value={filters.product ?? ''} onChange={(e) => apply({ product: e.target.value || null })} className="w-56">
-                                <option value="">Toutes</option>
-                                {movementForm.materials.map((m) => (
-                                    <option key={m.id} value={m.id}>
-                                        {m.sku} · {m.name}
-                                    </option>
-                                ))}
-                            </NativeSelect>
-                        </label>
-                    </>
-                )}
+                <label className="text-pd-neutral grid gap-1 text-[13px] font-medium">
+                    Emplacement
+                    <NativeSelect value={filters.warehouse ?? ''} onChange={(e) => apply({ warehouse: e.target.value || null })} className="w-52">
+                        <option value="">Tous</option>
+                        {warehouses
+                            .filter((w) => !filters.site || w.site_id === filters.site)
+                            .map((w) => (
+                                <option key={w.id} value={w.id}>
+                                    {w.code} · {w.name}
+                                </option>
+                            ))}
+                    </NativeSelect>
+                </label>
+                <label className="text-pd-neutral grid gap-1 text-[13px] font-medium">
+                    Produit
+                    <NativeSelect value={filters.product ?? ''} onChange={(e) => apply({ product: e.target.value || null })} className="w-56">
+                        <option value="">Tous</option>
+                        <ProductOptions products={products} />
+                    </NativeSelect>
+                </label>
                 <label className="text-pd-neutral grid gap-1 text-[13px] font-medium">
                     Type
                     <NativeSelect value={filters.type ?? ''} onChange={(e) => apply({ type: e.target.value || null })} className="w-44">

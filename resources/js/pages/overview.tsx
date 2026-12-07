@@ -11,7 +11,7 @@ import { KpiCard } from '@/shared/kpi-card';
 import { PageHeader } from '@/shared/page-header';
 import { SegmentedControl } from '@/shared/segmented-control';
 import { type Attention, type SharedData } from '@/types';
-import { siteLabel } from '@/types/stock';
+import { type AlertRow } from '@/types/delivery';
 import { Link, router, usePage } from '@inertiajs/react';
 
 type Mode = 'day' | 'month' | 'year';
@@ -26,7 +26,7 @@ interface SiteRow {
     value: number | null;
 }
 
-interface MovementRow extends MovementQuantity {
+interface MovementRow extends Omit<MovementQuantity, 'quantity'> {
     id: string;
     occurred_at: string;
     site_code: string;
@@ -36,8 +36,8 @@ interface MovementRow extends MovementQuantity {
     unit_plural: string;
     type: string;
     type_label: string;
-    quantity: string;
-    balance_after: string;
+    quantity: string | null;
+    balance_after: string | null;
     author: string | null;
 }
 
@@ -45,10 +45,11 @@ interface Props {
     period: { mode: Mode; date: string; label: string };
     sites: { id: string; code: string; name: string }[];
     selectedSite: string | null;
-    stock: { value: number; below_count: number; below: { name: string; location: string }[] };
+    stock: { value?: number; below_count: number; below: { name: string; location: string }[] };
     siteRows: SiteRow[];
     movements: MovementRow[];
     attention: Attention;
+    alerts: { open_count: number; latest: AlertRow[] } | null;
 }
 
 const dash = <span className="text-pd-muted">—</span>;
@@ -61,8 +62,8 @@ const siteColumns: Column<SiteRow>[] = [
         className: 'min-w-60',
         // Nom du site sur 2 lignes au plus ; le code ne se coupe pas.
         cell: (s) => (
-            <span className="line-clamp-2 font-medium" title={`${siteLabel(s.code)} · ${s.name}`}>
-                <span className="whitespace-nowrap">{siteLabel(s.code)}</span> · {s.name}
+            <span className="line-clamp-2 font-medium" title={`${s.code} · ${s.name}`}>
+                <span className="whitespace-nowrap">{s.code}</span> · {s.name}
             </span>
         ),
     },
@@ -98,20 +99,28 @@ const siteColumns: Column<SiteRow>[] = [
 
 const movementColumns: Column<MovementRow>[] = [
     { key: 'date', header: 'Date', cell: (m) => <span className="whitespace-nowrap tabular-nums">{formatDateTime(m.occurred_at)}</span> },
-    { key: 'where', header: 'Emplacement', cell: (m) => <span className="whitespace-nowrap">{`${siteLabel(m.site_code)} · ${m.warehouse}`}</span> },
-    { key: 'product', header: 'Matière', cell: (m) => m.product },
+    { key: 'where', header: 'Emplacement', cell: (m) => <span className="whitespace-nowrap">{m.warehouse}</span> },
+    { key: 'product', header: 'Produit', cell: (m) => m.product },
     { key: 'type', header: 'Type', cell: (m) => <Badge variant={typeVariant[m.type] ?? 'info'}>{m.type_label}</Badge> },
     {
         key: 'qty',
         header: 'Quantité',
         align: 'right',
-        cell: (m) => <span className="whitespace-nowrap tabular-nums">{formatMovementQuantity(m)}</span>,
+        cell: (m) => (
+            <span className="whitespace-nowrap tabular-nums">
+                {m.quantity === null ? 'Masquée' : formatMovementQuantity({ ...m, quantity: m.quantity })}
+            </span>
+        ),
     },
     {
         key: 'balance',
         header: 'Solde après',
         align: 'right',
-        cell: (m) => <span className="whitespace-nowrap tabular-nums">{formatUnits(m.balance_after, m.unit_short, m.unit_plural)}</span>,
+        cell: (m) => (
+            <span className="whitespace-nowrap tabular-nums">
+                {m.balance_after === null ? 'Masqué' : formatUnits(m.balance_after, m.unit_short, m.unit_plural)}
+            </span>
+        ),
     },
     { key: 'author', header: 'Par', cell: (m) => m.author ?? '—' },
 ];
@@ -126,7 +135,7 @@ function Upcoming({ title, subtitle, when }: { title: string; subtitle?: string;
 }
 
 /** Tableau de bord Direction Générale (maquette §3) : stock réel, autres indicateurs annoncés par lot. */
-export default function Overview({ period, sites, selectedSite, stock, siteRows, movements, attention }: Props) {
+export default function Overview({ period, sites, selectedSite, stock, siteRows, movements, attention, alerts }: Props) {
     const firstName = usePage<SharedData>().props.auth.user.name.split(' ')[0];
     const stocksHref = route('stocks.index', selectedSite ? { site: selectedSite } : {});
     const cards = compact([belowMinimumCard(stock.below_count, stocksHref), lockedAccountsCard(attention)]);
@@ -150,7 +159,7 @@ export default function Overview({ period, sites, selectedSite, stock, siteRows,
                     label="Sites"
                     options={[
                         { value: 'all', label: `Vue consolidée (${sites.length} sites)` },
-                        ...sites.map((s) => ({ value: s.id, label: siteLabel(s.code) })),
+                        ...sites.map((s) => ({ value: s.id, label: s.code })),
                     ]}
                     value={selectedSite ?? 'all'}
                     onChange={(v) => visit({ site: v === 'all' ? null : v })}
@@ -178,9 +187,21 @@ export default function Overview({ period, sites, selectedSite, stock, siteRows,
                 <KpiCard label="Ventes boutiques" available={false} availableLabel="Disponible en S4" />
                 <KpiCard label="Encaissements tournées (espèces / Mobile Money)" available={false} availableLabel="Disponible en S5" />
                 <KpiCard label="Rendement boulangerie" available={false} availableLabel="Disponible en S3" />
-                <KpiCard label="Alertes ouvertes" available={false} availableLabel="À venir" />
+                {alerts && (
+                    <KpiCard
+                        label="Alertes ouvertes"
+                        value={alerts.open_count}
+                        sub={
+                            <Link href={route('alerts.index')} className="text-pd-accent hover:text-pd-accent-strong font-semibold">
+                                Voir les alertes
+                            </Link>
+                        }
+                    />
+                )}
                 <KpiCard label="Dépenses validées / en attente" available={false} availableLabel="Disponible en S6" />
-                <KpiCard label="Valeur du stock matières" value={formatFcfa(stock.value)} sub="au coût de référence, à ce jour" />
+                {stock.value !== undefined && (
+                    <KpiCard label="Valeur du stock matières" value={formatFcfa(stock.value)} sub="au coût de référence, à ce jour" />
+                )}
                 <KpiCard
                     label="Matières sous le minimum"
                     value={stock.below_count}
@@ -212,7 +233,29 @@ export default function Overview({ period, sites, selectedSite, stock, siteRows,
 
             <div className="mt-8 grid gap-4 lg:grid-cols-2">
                 <Upcoming title="Tournées des livreurs" when="Disponible en S5" />
-                <Upcoming title="Alertes ouvertes" subtitle="Jamais visibles par les opérateurs concernés" when="À venir" />
+                {alerts && (
+                    <Card title="Alertes ouvertes">
+                        <p className="text-pd-muted -mt-2 mb-3 text-[13px]">Jamais visibles par les opérateurs concernés</p>
+                        {alerts.latest.length === 0 ? (
+                            <p className="text-pd-muted text-sm">Aucune alerte ouverte.</p>
+                        ) : (
+                            <ul className="divide-pd-line grid divide-y">
+                                {alerts.latest.map((a) => (
+                                    <li key={a.id} className="py-3 first:pt-0 last:pb-0">
+                                        <Link href={route('alerts.index')} className="hover:text-pd-accent-strong block text-sm">
+                                            <span className="mb-1 flex flex-wrap items-center gap-2">
+                                                <span className="font-semibold">{a.number}</span>
+                                                <Badge variant={a.severity === 'high' ? 'danger' : 'warning'}>{a.severity_label}</Badge>
+                                                <span className="text-pd-muted text-xs">{formatDateTime(a.created_at)}</span>
+                                            </span>
+                                            {a.type_label} — {a.delivery_number} ({a.site})
+                                        </Link>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </Card>
+                )}
             </div>
         </AppLayout>
     );
