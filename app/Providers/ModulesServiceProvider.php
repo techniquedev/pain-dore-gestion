@@ -6,7 +6,7 @@ namespace App\Providers;
 
 use Illuminate\Support\ServiceProvider;
 
-/** Enregistre les modules métier. Ajouter ici Sales, Orders... */
+/** Enregistre les modules métier. Ajouter ici Orders... */
 final class ModulesServiceProvider extends ServiceProvider
 {
     /** @var list<class-string<ServiceProvider>> */
@@ -16,6 +16,7 @@ final class ModulesServiceProvider extends ServiceProvider
         \App\Modules\Catalog\CatalogServiceProvider::class,
         \App\Modules\Inventory\InventoryServiceProvider::class,
         \App\Modules\Production\ProductionServiceProvider::class,
+        \App\Modules\Sales\SalesServiceProvider::class,
         \App\Modules\Sync\SyncServiceProvider::class,
     ];
 

@@ -53,6 +53,7 @@ it('réserve les montants en FCFA à la direction, sur tous les écrans', functi
     $bread = (string) DB::table('products')->where('sku', 'PF-0001')->value('id');
     $flour = (string) DB::table('products')->where('sku', 'MP-0001')->value('id');
     $batch = '/production/batches/'.DB::table('production_batches')->where('line', 'bakery')->orderBy('number')->value('id');
+    $ticket = '/shop/sales/'.DB::table('sales')->value('id');
     $stocks = ['/home', '/stocks', '/stocks?tab=finished', '/stocks/evolution', '/stocks/evolution?type=finished'];
     $products = ['/admin/products', "/admin/products/{$bread}", "/admin/products/{$flour}"];
     $screens = [
@@ -62,8 +63,10 @@ it('réserve les montants en FCFA à la direction, sur tous les écrans', functi
         'gerant@paindore.demo' => [...$stocks, ...$products, '/admin/recipes/REC-0001'],
         'agent.site2@paindore.demo' => [...$stocks, '/stocks/deliveries'],
         'magasinier.site1@paindore.demo' => [...$stocks, '/stocks/issues'],
-        'gerant.site1@paindore.demo' => ['/production', $batch],
+        'gerant.site1@paindore.demo' => ['/production', $batch, '/shop/sales', $ticket],
         'boulanger@paindore.demo' => ['/home', '/production/materials', '/production/kneading', '/production/oven', '/production/my-batches', '/production/scraps', '/production/yields', $batch],
+        // La caisse montre prix et totaux des tickets, jamais le chiffre d'affaires ni l'attendu.
+        'caissiere.site1@paindore.demo' => ['/home', '/shop/register', '/shop/sales', $ticket, '/shop/sessions'],
         'patissiere@paindore.demo' => ['/home', '/production/materials', '/production/run', '/production/expiries', '/production/stock'],
     ];
 
@@ -79,6 +82,8 @@ it('réserve les montants en FCFA à la direction, sur tous les écrans', functi
     // La direction les reçoit bien.
     expect(allKeys(propsFor('directeur@paindore.demo', '/admin/products')))->toContain('retail_price', 'wholesale_price', 'cost', 'reference_cost')
         ->and(allKeys(propsFor('directeur@paindore.demo', '/stocks')['overview']))->toContain('value', 'reference_cost')
+        ->and(allKeys(propsFor('directeur@paindore.demo', '/overview')))->toContain('turnover', 'turnover_today')
+        ->and(allKeys(propsFor('directeur@paindore.demo', '/shop/sessions')))->toContain('expected_amount', 'gap_amount')
         ->and(allKeys(propsFor('directeur@paindore.demo', '/stocks/evolution')))->toContain('values');
 });
 

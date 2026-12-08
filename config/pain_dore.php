@@ -32,6 +32,11 @@ return [
         'max_consumption_gap_percent' => '0',   // sorti vers l'atelier contre consommé, par jour
     ],
 
+    'sales' => [
+        // Écart de caisse toléré à la clôture, en FCFA ; au-delà, alerte à la direction (US-28).
+        'max_cash_gap' => 0,
+    ],
+
     'security' => [
         'session_lifetime_minutes' => 480,
         'max_failed_logins' => 5,

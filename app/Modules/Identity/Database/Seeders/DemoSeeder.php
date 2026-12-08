@@ -48,6 +48,7 @@ final class DemoSeeder extends Seeder
         ['pastry_operator', 'Pâtissière (démo)', 'patissiere@paindore.demo', 'SITE-01'],
         ['shopkeeper', 'Boutiquier Boutique A (démo)', 'boutiquier@paindore.demo', 'SITE-02'],
         ['cashier', 'Caissière Boutique A (démo)', 'caissiere@paindore.demo', 'SITE-02'],
+        ['cashier', 'Caissière Unité de production (démo)', 'caissiere.site1@paindore.demo', 'SITE-01'],
         ['driver', 'Livreur (démo)', 'livreur@paindore.demo', 'SITE-01'],
     ];
 

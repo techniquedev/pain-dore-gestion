@@ -118,7 +118,9 @@ const OVERVIEW: HelpSection = {
     title: 'Tableau de bord',
     items: [
         { text: 'Il résume l’activité de tous les sites, ou d’un seul site choisi en haut de l’écran.' },
-        { text: 'La période (jour, mois, année) filtre les mouvements et la production ; la valeur du stock est toujours celle d’aujourd’hui.' },
+        {
+            text: 'La période (jour, mois, année) filtre les ventes, les mouvements et la production ; la valeur du stock est toujours celle d’aujourd’hui.',
+        },
         { text: 'Les cartes grises annoncent les indicateurs qui arrivent avec les prochaines livraisons.' },
         { text: 'Les cartes du haut signalent ce qui demande votre attention, avec un lien pour agir.' },
     ],
@@ -185,6 +187,7 @@ const ALERTS: HelpSection = {
         { term: 'Écart avec la recette', text: 'La pâtisserie a consommé nettement plus ou moins que la recette.' },
         { term: 'Écart de consommation', text: 'En fin de journée, un atelier n’a pas déclaré ce qu’il a reçu du magasin.' },
         { term: 'Péremption', text: 'Le soir, chaque lot encore en stock est signalé 2 jours avant sa date limite, puis la veille.' },
+        { term: 'Écart de caisse', text: 'Les espèces comptées à la clôture ne correspondent pas au fond de caisse plus les ventes en espèces.' },
         { term: 'Traiter', text: 'Indique que vous vous en occupez : l’alerte passe « En cours ».' },
         { term: 'Clôturer', text: 'Termine l’alerte, avec un commentaire obligatoire.' },
     ],
@@ -241,6 +244,37 @@ const PRODUCTION: HelpSection = {
     ],
 };
 
+const REGISTER: HelpSection = {
+    title: 'Caisse',
+    intro: 'Chacun ouvre sa propre caisse, vend, puis compte ses espèces à la clôture.',
+    items: [
+        { term: 'Fond de caisse', text: 'Les espèces déjà dans le tiroir au début. Comptez-les avant d’ouvrir.' },
+        { text: 'Touchez un produit pour l’ajouter au panier. Un produit sans stock ne peut pas être vendu.' },
+        { term: 'Espèces', text: 'Saisissez ce que le client vous donne : la monnaie à rendre est calculée.' },
+        { term: 'Mobile Money', text: 'Recopiez la référence du message de l’opérateur. Une référence ne sert qu’une fois.' },
+        { term: 'Clôture', text: 'Comptez vos billets et pièces, puis validez. Une caisse clôturée ne se rouvre pas.' },
+        { text: 'Une erreur sur un ticket ? Le gérant ou la Direction peut l’annuler tant que la caisse est ouverte.' },
+    ],
+};
+
+const TICKETS: HelpSection = {
+    title: 'Tickets',
+    items: [
+        { text: 'Un ticket ne se modifie pas et ne s’efface pas. Son numéro n’est jamais réutilisé.' },
+        { text: 'Le gérant ou la Direction peut annuler un ticket, avec un motif, tant que la caisse du vendeur est ouverte.' },
+        { text: 'À l’annulation, les articles reviennent en stock dans leur lot. Le client doit être remboursé.' },
+        { text: 'La recherche par numéro porte sur tous les jours.' },
+    ],
+};
+
+const CASH_SESSIONS: HelpSection = {
+    title: 'Sessions de caisse',
+    items: [
+        { term: 'Fond', text: 'Les espèces présentes à l’ouverture.' },
+        { term: 'Compté', text: 'Les espèces comptées à la clôture, fond compris.' },
+    ],
+};
+
 /** Sections d'aide par page (nom du composant Inertia). */
 export const HELP_BY_PAGE: Record<string, HelpSection[]> = {
     home: [HOME],
@@ -260,6 +294,9 @@ export const HELP_BY_PAGE: Record<string, HelpSection[]> = {
     'production/show': [PRODUCTION],
     'production/yields': [PRODUCTION],
     'alerts/index': [ALERTS],
+    'shop/register': [REGISTER],
+    'shop/sales': [TICKETS],
+    'shop/sessions': [CASH_SESSIONS],
     'admin/sites/index': [SITES],
     'admin/products/index': [PRODUCTS],
     'admin/products/show': [PRODUCT],

@@ -6,32 +6,37 @@ declare(strict_types=1);
  * Règles d'architecture contrôlées en intégration continue (refus si rouge).
  */
 
-$modules = ['Identity', 'Catalog', 'Inventory', 'Production', 'Sync'];
+$modules = ['Identity', 'Catalog', 'Inventory', 'Production', 'Sales', 'Sync'];
 
 arch('le domaine ne dépend pas de Laravel')
-    ->expect(['App\Modules\Shared\Domain', 'App\Modules\Identity\Domain', 'App\Modules\Inventory\Domain', 'App\Modules\Production\Domain'])
+    ->expect(['App\Modules\Shared\Domain', 'App\Modules\Identity\Domain', 'App\Modules\Inventory\Domain', 'App\Modules\Production\Domain', 'App\Modules\Sales\Domain'])
     ->not->toUse('Illuminate');
 
 arch('Shared ne dépend d’aucun module métier')
     ->expect('App\Modules\Shared')
-    ->not->toUse(['App\Modules\Identity', 'App\Modules\Catalog', 'App\Modules\Inventory', 'App\Modules\Production', 'App\Modules\Sync']);
+    ->not->toUse(['App\Modules\Identity', 'App\Modules\Catalog', 'App\Modules\Inventory', 'App\Modules\Production', 'App\Modules\Sales', 'App\Modules\Sync']);
 
 arch('Identity ne dépend que de Shared')
     ->expect('App\Modules\Identity')
-    ->not->toUse(['App\Modules\Catalog', 'App\Modules\Inventory', 'App\Modules\Production', 'App\Modules\Sync']);
+    ->not->toUse(['App\Modules\Catalog', 'App\Modules\Inventory', 'App\Modules\Production', 'App\Modules\Sales', 'App\Modules\Sync']);
 
 arch('Catalog dépend seulement de Identity et Shared')
     ->expect('App\Modules\Catalog')
-    ->not->toUse(['App\Modules\Inventory', 'App\Modules\Production', 'App\Modules\Sync']);
+    ->not->toUse(['App\Modules\Inventory', 'App\Modules\Production', 'App\Modules\Sales', 'App\Modules\Sync']);
 
 arch('Inventory dépend seulement de Identity et Shared')
     ->expect('App\Modules\Inventory')
-    ->not->toUse(['App\Modules\Catalog', 'App\Modules\Production', 'App\Modules\Sync']);
+    ->not->toUse(['App\Modules\Catalog', 'App\Modules\Production', 'App\Modules\Sales', 'App\Modules\Sync']);
 
 arch('Production dépend seulement de Identity et Shared (le jeu de démonstration joue les Actions d’Inventory)')
     ->expect('App\Modules\Production')
-    ->not->toUse(['App\Modules\Catalog', 'App\Modules\Inventory', 'App\Modules\Sync'])
+    ->not->toUse(['App\Modules\Catalog', 'App\Modules\Inventory', 'App\Modules\Sales', 'App\Modules\Sync'])
     ->ignoring(['App\Modules\Production\Database', 'App\Modules\Production\Tests']);
+
+arch('Sales dépend seulement de Identity et Shared (le jeu de démonstration joue une Action d’Inventory)')
+    ->expect('App\Modules\Sales')
+    ->not->toUse(['App\Modules\Catalog', 'App\Modules\Inventory', 'App\Modules\Production', 'App\Modules\Sync'])
+    ->ignoring(['App\Modules\Sales\Database', 'App\Modules\Sales\Tests']);
 
 arch('DB:: seulement dans Application, Infrastructure et Database')
     ->expect('Illuminate\Support\Facades\DB')

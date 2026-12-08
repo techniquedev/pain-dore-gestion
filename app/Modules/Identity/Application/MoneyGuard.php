@@ -11,13 +11,15 @@ use App\Modules\Identity\Domain\Permissions;
  * réservées à la direction (catalog.value.view). Pour les autres, les champs sont
  * retirés côté serveur, à toute profondeur : la réponse ne les contient pas.
  *
- * Un nouveau champ en FCFA envoyé à un écran s'ajoute à FIELDS.
+ * Un nouveau champ en FCFA envoyé à un écran s'ajoute à FIELDS. Exception : les prix et totaux
+ * d'un ticket (unit_price, line_total, total_amount…), que la caisse montre au client.
  */
 final class MoneyGuard
 {
     public const FIELDS = [
         'retail_price', 'wholesale_price', 'cost', 'reference_cost', 'price_history',
         'batch_cost', 'line_cost', 'value', 'values',
+        'turnover', 'turnover_today', 'cash_total', 'mobile_total', 'expected_amount', 'gap_amount',
     ];
 
     public function __construct(private readonly Authorizer $authorizer) {}

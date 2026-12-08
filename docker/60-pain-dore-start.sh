@@ -11,13 +11,13 @@ fi
 php artisan migrate --force --no-interaction
 
 # Données de démonstration si la base est vide (aucun utilisateur), ou pour compléter une démo d'avant le
-# 07/12/2026 (compte directeur@paindore.demo présent, agent.site2@paindore.demo absent).
+# 08/12/2026 (compte directeur@paindore.demo présent, caissiere.site1@paindore.demo absent).
 USERS=$(php artisan tinker --execute='echo "PD_USERS=".DB::table("users")->count();' 2>/dev/null | grep -o 'PD_USERS=[0-9]*' | cut -d= -f2)
 if [ "${USERS:-}" = "0" ]; then
     echo "[pain-dore] Base vide : chargement du DemoSeeder"
     php artisan db:seed --class='Database\Seeders\DemoSeeder' --force --no-interaction
-elif php artisan tinker --execute='echo "PD_OLD_DEMO=".(int) (DB::table("users")->where("email", "directeur@paindore.demo")->exists() && ! DB::table("users")->where("email", "agent.site2@paindore.demo")->exists());' 2>/dev/null | grep -q 'PD_OLD_DEMO=1'; then
-    echo "[pain-dore] Ancienne démo : ajout des nouveaux comptes et bons de livraison"
+elif php artisan tinker --execute='echo "PD_OLD_DEMO=".(int) (DB::table("users")->where("email", "directeur@paindore.demo")->exists() && ! DB::table("users")->where("email", "caissiere.site1@paindore.demo")->exists());' 2>/dev/null | grep -q 'PD_OLD_DEMO=1'; then
+    echo "[pain-dore] Ancienne démo : ajout des nouveaux comptes et données"
     php artisan db:seed --class='Database\Seeders\DemoSeeder' --force --no-interaction \
         || echo "[pain-dore] Démo non complétée : l'application démarre avec les données existantes"
 else

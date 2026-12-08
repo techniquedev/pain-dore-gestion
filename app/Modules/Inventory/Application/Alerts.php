@@ -25,6 +25,7 @@ final class Alerts
         'low_yield' => 'Rendement trop bas', 'scrap_rate' => 'Taux de rebut élevé',
         'recipe_gap' => 'Écart avec la recette', 'consumption_gap' => 'Écart de consommation',
         'expiry_j2' => 'Péremption dans 2 jours', 'expiry_j1' => 'Péremption demain',
+        'cash_gap' => 'Écart de caisse',
     ];
 
     private const EXPIRY = ['expiry_j2', 'expiry_j1'];
@@ -80,7 +81,7 @@ final class Alerts
             'severity_label' => self::SEVERITIES[$a->severity] ?? (string) $a->severity,
             'status' => (string) $a->status,
             'status_label' => AlertStatus::from((string) $a->status)->label(),
-            'subject_type' => (string) $a->subject_type,   // transfer, production_batch, workshop_day ou stock_lot
+            'subject_type' => (string) $a->subject_type,   // transfer, production_batch, workshop_day, stock_lot ou cash_session
             'subject_id' => (string) $a->subject_id,
             'subject_number' => (string) $a->subject_number,
             'site' => isset($sites[$a->site_id]) ? "{$sites[$a->site_id]['code']} · {$sites[$a->site_id]['name']}" : '',

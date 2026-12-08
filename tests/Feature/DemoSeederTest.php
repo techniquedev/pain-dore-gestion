@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Storage;
 /** @return array<string, int> */
 function demoCounts(): array
 {
-    return collect(['sites', 'users', 'user_site_roles', 'units', 'product_categories', 'products', 'product_prices', 'warehouses', 'stock_transfers', 'alerts', 'workshop_issues', 'production_batches', 'production_scraps', 'stock_movements'])
+    return collect(['sites', 'users', 'user_site_roles', 'units', 'product_categories', 'products', 'product_prices', 'warehouses', 'stock_transfers', 'alerts', 'workshop_issues', 'production_batches', 'production_scraps', 'stock_movements', 'cash_sessions', 'sales'])
         ->mapWithKeys(fn (string $t) => [$t => DB::table($t)->count()])->all();
 }
 
@@ -21,9 +21,10 @@ it('crée le jeu de démonstration et reste idempotent', function () {
     $this->seed(DemoSeeder::class);
 
     expect($first)->toBe([
-        'sites' => 4, 'users' => 14, 'user_site_roles' => 14, 'units' => 16, 'product_categories' => 6,
+        'sites' => 4, 'users' => 15, 'user_site_roles' => 15, 'units' => 16, 'product_categories' => 6,
         'products' => 28, 'product_prices' => 30, 'warehouses' => 24, 'stock_transfers' => 2, 'alerts' => 3,
-        'workshop_issues' => 6, 'production_batches' => 5, 'production_scraps' => 5, 'stock_movements' => 121,
+        'workshop_issues' => 6, 'production_batches' => 5, 'production_scraps' => 5, 'stock_movements' => 137,
+        'cash_sessions' => 1, 'sales' => 4,
     ])->and(demoCounts())->toBe($first)
         ->and(DB::table('products')->where('type', 'raw')->count())->toBe(12)
         ->and(DB::table('product_prices as pp')->join('products as p', 'p.id', '=', 'pp.product_id')
@@ -72,7 +73,7 @@ it('part d’une base vide sans aucune trace de l’ancien site COT01, et le dir
         ->map(fn (object $col) => "{$col->t}.{$col->c}")->values()->all();
 
     expect($traces)->toBe([])
-        ->and(DB::table('stock_movements')->count())->toBe(121);
+        ->and(DB::table('stock_movements')->count())->toBe(137);
 
     $this->post('/login', ['email' => 'directeur@paindore.demo', 'password' => 'Demo@2026'])
         ->assertRedirect('/dashboard');
@@ -106,4 +107,14 @@ it('prépare trois jours de production sur SITE-01, sans enfourneur', function (
         ->and(Storage::exists((string) DB::table('production_scraps')->value('photo_path')))->toBeTrue()
         ->and(DB::table('users')->where('email', 'like', 'enfourneur%')->exists())->toBeFalse()
         ->and(now()->diffInMinutes(Carbon\Carbon::createFromTimestamp(time()), true))->toBeLessThan(1);      // horloge rendue
+});
+
+it('ouvre une caisse sur SITE-01 avec quelques ventes, dont une annulée', function () {
+    $this->seed(DemoSeeder::class);
+    $session = DB::table('cash_sessions as c')->join('sites as s', 's.id', '=', 'c.site_id')->first(['s.code', 'c.status', 'c.opening_amount']);
+
+    expect((array) $session)->toBe(['code' => 'SITE-01', 'status' => 'open', 'opening_amount' => 20000])
+        ->and(DB::table('sales')->orderBy('number')->pluck('status')->all())->toBe(['completed', 'completed', 'completed', 'cancelled'])
+        ->and(DB::table('sales')->where('payment_method', 'mobile_money')->count())->toBe(1);
+    $this->artisan('inventory:verify')->assertSuccessful();
 });

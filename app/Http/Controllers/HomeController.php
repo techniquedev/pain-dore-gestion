@@ -15,6 +15,7 @@ use App\Modules\Inventory\Application\StockOverview;
 use App\Modules\Inventory\Application\WorkshopIssues;
 use App\Modules\Production\Application\Batches;
 use App\Modules\Production\Application\Thresholds;
+use App\Modules\Sales\Application\SalesFigures;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -64,10 +65,10 @@ final class HomeController extends Controller
 
     /**
      * Tableau de bord Direction Générale (maquette §3). Indicateurs réels : stock des
-     * matières, mouvements, alertes, production ; les autres arrivent par lot.
-     * Le stock est une photo « à ce jour » ; la période filtre les mouvements et la production.
+     * matières, mouvements, alertes, production, ventes ; les autres arrivent par lot.
+     * Le stock est une photo « à ce jour » ; la période filtre les mouvements, la production et les ventes.
      */
-    public function overview(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts, Alerts $alerts, Deliveries $deliveries, Batches $batches, Thresholds $thresholds, MoneyGuard $money): Response
+    public function overview(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts, Alerts $alerts, Deliveries $deliveries, Batches $batches, Thresholds $thresholds, SalesFigures $figures, MoneyGuard $money): Response
     {
         $this->authorize(Permissions::ALL_SITES);
         $filters = $request->validate([
@@ -90,6 +91,7 @@ final class HomeController extends Controller
         $visible = $access->visibleSiteIds($userId);
         $stock = $overview->build($selected !== null ? [$selected] : $visible);
 
+        $siteNames = array_column($sites, null, 'id');
         $productionSites = $selected !== null ? [$selected] : array_column($sites, 'id');
 
         $siteRows = [];
@@ -99,6 +101,14 @@ final class HomeController extends Controller
             }
             $one = $site['has_stock'] ? $overview->build([$site['id']]) : null;
             $siteRows[] = $site + ['below_count' => $one['below_count'] ?? null, 'value' => $one['value'] ?? null];
+        }
+
+        $today = CarbonImmutable::now($tz)->format('Y-m-d');
+        $period = $figures->bySite($productionSites, $from->format('Y-m-d'), $to->format('Y-m-d'));
+        $salesRows = [];
+        foreach ($figures->bySite($productionSites, $today, $today) as $id => $day) {
+            $site = $siteNames[$id];
+            $salesRows[] = ['id' => $id, 'code' => $site['code'], 'name' => $site['name'], 'turnover_today' => $day['turnover']] + $period[$id];
         }
 
         return Inertia::render('overview', $money->filter($userId, [
@@ -114,6 +124,10 @@ final class HomeController extends Controller
             'production' => $batches->yield($productionSites, $from->format('Y-m-d'), $to->format('Y-m-d')) + [
                 'minimum' => $thresholds->for($selected)['min_eps_per_bag'],
                 'rows' => $batches->totals('site', $productionSites, $from->format('Y-m-d'), $to->format('Y-m-d')),
+            ],
+            'sales' => [
+                'turnover' => array_sum(array_column($salesRows, 'turnover')), 'turnover_today' => array_sum(array_column($salesRows, 'turnover_today')),
+                'tickets' => array_sum(array_column($salesRows, 'tickets')), 'rows' => $salesRows,
             ],
             'deliveryChanges' => Gate::allows(Permissions::DELIVERY_CREATE) ? $deliveries->changeRequests($userId) : null,
             'movements' => $history->search($userId, $visible, ['site' => $selected, 'from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')], 1, 10)['rows'],

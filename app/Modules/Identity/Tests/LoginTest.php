@@ -87,7 +87,9 @@ it('oriente le directeur vers le tableau de bord DG, les autres vers l’accueil
         ->component('home')
         ->where('auth.user.role_label', 'Caissière')
         ->where('auth.user.site_name', 'Le Pain Doré Cotonou')
-        ->where('navigation', []));
+        ->has('navigation', 1)
+        ->where('navigation.0.key', 'shop')
+        ->where('navigation.0.screens.0.url', '/shop/register'));
 });
 
 it('construit le menu à partir des permissions', function () {
@@ -101,10 +103,12 @@ it('construit le menu à partir des permissions', function () {
         ->where('navigation.2.key', 'stocks')
         ->where('navigation.2.screens.0.url', '/stocks')
         ->where('navigation.2.screens.1.url', '/stocks/movements')
-        ->where('navigation.3.key', 'admin')
-        ->where('navigation.3.label', 'Administration')
-        ->where('navigation.3.screens.0.url', '/admin/products')
-        ->has('navigation', 4));
+        ->where('navigation.3.key', 'shop')
+        ->where('navigation.3.screens.0.url', '/shop/sales')
+        ->where('navigation.4.key', 'admin')
+        ->where('navigation.4.label', 'Administration')
+        ->where('navigation.4.screens.0.url', '/admin/products')
+        ->has('navigation', 5));
 });
 
 it('redirige la racine et un visiteur vers la connexion', function () {

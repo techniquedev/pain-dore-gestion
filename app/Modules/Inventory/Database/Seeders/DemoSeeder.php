@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Emplacements de démonstration des sites SITE-01 à SITE-03 (maquette §6, sans les
- * caisses qui arrivent en semaine 4). Idempotent : un emplacement existant
+ * caisses, qui ne sont pas des stocks). Idempotent : un emplacement existant
  * (même site, même code) garde son id ; son libellé et son type sont remis à
  * ceux de la maquette. Les sites sont lus par l'interface publique d'Identity.
  */

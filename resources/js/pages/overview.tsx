@@ -28,6 +28,16 @@ interface SiteRow {
     value: number | null;
 }
 
+interface SalesRow {
+    id: string;
+    code: string;
+    name: string;
+    turnover_today: number;
+    turnover: number;
+    tickets: number;
+    cancelled: number;
+}
+
 interface MovementRow extends Omit<MovementQuantity, 'quantity'> {
     id: string;
     occurred_at: string;
@@ -52,6 +62,7 @@ interface Props {
     movements: MovementRow[];
     attention: Attention;
     production: { yield: string | null; bags: string; minimum: string; rows: ProductionTotal[] };
+    sales: { turnover: number; turnover_today: number; tickets: number; rows: SalesRow[] };
     alerts: { open_count: number; latest: AlertRow[] } | null;
     /** Demandes de modification de bons en attente. */
     deliveryChanges: number | null;
@@ -103,6 +114,37 @@ const siteColumns: Column<SiteRow>[] = [
     { key: 'losses', header: 'Pertes boutique', align: 'right', cell: () => dash },
 ];
 
+const salesColumns = (period: string): Column<SalesRow>[] => [
+    {
+        key: 'site',
+        header: 'Site',
+        cell: (s) => (
+            <span className="font-medium">
+                <span className="whitespace-nowrap">{s.code}</span> · {s.name}
+            </span>
+        ),
+    },
+    {
+        key: 'today',
+        header: 'Aujourd’hui',
+        align: 'right',
+        cell: (s) => <span className="whitespace-nowrap tabular-nums">{formatFcfa(s.turnover_today)}</span>,
+    },
+    {
+        key: 'period',
+        header: `Période : ${period}`,
+        align: 'right',
+        cell: (s) => <span className="font-semibold whitespace-nowrap tabular-nums">{formatFcfa(s.turnover)}</span>,
+    },
+    { key: 'tickets', header: 'Tickets de la période', align: 'right', cell: (s) => <span className="tabular-nums">{s.tickets}</span> },
+    {
+        key: 'cancelled',
+        header: 'Tickets annulés',
+        align: 'right',
+        cell: (s) => (s.cancelled > 0 ? <Badge variant="warning">{s.cancelled}</Badge> : <span className="tabular-nums">0</span>),
+    },
+];
+
 const movementColumns: Column<MovementRow>[] = [
     { key: 'date', header: 'Date', cell: (m) => <span className="whitespace-nowrap tabular-nums">{formatDateTime(m.occurred_at)}</span> },
     { key: 'where', header: 'Emplacement', cell: (m) => <span className="whitespace-nowrap">{m.warehouse}</span> },
@@ -139,8 +181,20 @@ function Upcoming({ title, when }: { title: string; when: string }) {
     );
 }
 
-/** Tableau de bord Direction Générale (maquette §3) : stock et production réels, autres indicateurs annoncés par lot. */
-export default function Overview({ period, sites, selectedSite, stock, siteRows, movements, attention, production, alerts, deliveryChanges }: Props) {
+/** Tableau de bord Direction Générale (maquette §3) : stock, production et ventes réels, autres indicateurs annoncés par lot. */
+export default function Overview({
+    period,
+    sites,
+    selectedSite,
+    stock,
+    siteRows,
+    movements,
+    attention,
+    production,
+    sales,
+    alerts,
+    deliveryChanges,
+}: Props) {
     const firstName = usePage<SharedData>().props.auth.user.name.split(' ')[0];
     const stocksHref = route('stocks.index', selectedSite ? { site: selectedSite } : {});
     const cards = compact([belowMinimumCard(stock.below_count, stocksHref), lockedAccountsCard(attention)]);
@@ -189,7 +243,11 @@ export default function Overview({ period, sites, selectedSite, stock, siteRows,
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <KpiCard label="Ventes boutiques" available={false} availableLabel="Disponible en S4" />
+                <KpiCard
+                    label={`Ventes boutiques, ${period.label}`}
+                    value={formatFcfa(sales.turnover)}
+                    sub={`${sales.tickets} ${sales.tickets > 1 ? 'tickets' : 'ticket'} · aujourd’hui ${formatFcfa(sales.turnover_today)}`}
+                />
                 <KpiCard label="Encaissements tournées (espèces / Mobile Money)" available={false} availableLabel="Disponible en S5" />
                 <KpiCard
                     label="Rendement boulangerie"
@@ -244,6 +302,16 @@ export default function Overview({ period, sites, selectedSite, stock, siteRows,
                     }
                 />
             </div>
+
+            <section className="mt-8">
+                <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
+                    <h2 className="text-pd-ink text-base font-semibold">Chiffre d’affaires des boutiques</h2>
+                    <Link href={route('shop.sales.index')} className="text-pd-accent hover:text-pd-accent-strong text-sm font-semibold">
+                        Voir les tickets
+                    </Link>
+                </div>
+                <DataTable columns={salesColumns(period.label)} rows={sales.rows} rowKey={(r) => r.id} empty="Aucun site dans ce périmètre." />
+            </section>
 
             <section className="mt-8">
                 <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">

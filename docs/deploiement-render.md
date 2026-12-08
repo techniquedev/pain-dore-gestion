@@ -26,7 +26,7 @@ docs/serveur-production.md). En attendant, la recette tourne sur Render.
 
 1. `php artisan migrate --force` ;
 2. **DemoSeeder seulement si la base est vide** (aucun utilisateur) : comptes de démo, mot de passe `Demo@2026` ;
-   une démo d'avant le 07/12/2026 (sans agent commercial) est complétée une fois par le même seeder ;
+   une démo d'avant le 08/12/2026 (sans caissière sur SITE-01) est complétée une fois par le même seeder ;
 3. `storage:link`, `config:cache`, `route:cache`, `view:cache`.
 
 Journaux : sur stderr, visibles dans Render → `paindore` → **Logs**. Sessions et cache en base. HTTPS terminé par

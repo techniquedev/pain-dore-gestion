@@ -123,7 +123,7 @@ final class RecordStockMovement
 
                 $current = Quantity::of((string) $level->quantity, 'stock');
                 $next = $current->add($deltas[$i]);
-                if ($next->isNegative() && ! $info->allowNegativeStock) {
+                if ($next->isNegative() && ($line->neverNegative || ! $info->allowNegativeStock)) {
                     // RG-04 : le stock d'un emplacement ne devient jamais négatif.
                     throw new BusinessRuleViolation(sprintf(
                         'Stock insuffisant pour %s : disponible %s, demandé %s.',

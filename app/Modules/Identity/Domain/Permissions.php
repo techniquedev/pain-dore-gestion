@@ -7,7 +7,7 @@ namespace App\Modules\Identity\Domain;
 /**
  * Catalogue des permissions et matrice des rôles par défaut (cahier des charges B.3).
  * Règle : le code vérifie une permission, jamais un nom de rôle.
- * Seules les permissions des modules livrés (Identity, Catalog, Inventory, Production, Sync)
+ * Seules les permissions des modules livrés (Identity, Catalog, Inventory, Production, Sales, Sync)
  * existent : les rôles recevront les autres avec les lots suivants.
  */
 final class Permissions
@@ -98,6 +98,16 @@ final class Permissions
 
     public const THRESHOLD_MANAGE = 'production.threshold.manage';
 
+    // Sales : qui vend tient sa propre caisse
+    public const SALE_CREATE = 'sales.sale.create';
+
+    public const SALE_VIEW = 'sales.sale.view';
+
+    public const SALE_CANCEL = 'sales.sale.cancel';
+
+    /** Montant attendu et écart des sessions de caisse (RG-10 : jamais pour qui tient la caisse). */
+    public const CASH_GAP_VIEW = 'sales.session.view_gaps';
+
     // Sync
     public const CONFLICT_RESOLVE = 'sync.conflict.resolve';
 
@@ -141,6 +151,10 @@ final class Permissions
             self::PASTRY_OPERATE => 'Pâtisserie, yaourts et glaces : réception des matières et production',
             self::PRODUCTION_VIEW => 'Consulter la production de ses sites',
             self::THRESHOLD_MANAGE => 'Modifier les seuils de contrôle de la production',
+            self::SALE_CREATE => 'Tenir sa caisse et vendre sur son site',
+            self::SALE_VIEW => 'Consulter tous les tickets de ses sites',
+            self::SALE_CANCEL => 'Annuler un ticket, avec un motif',
+            self::CASH_GAP_VIEW => 'Voir les sessions de caisse et leurs écarts',
             self::CONFLICT_RESOLVE => 'Résoudre les conflits de synchronisation',
         ];
     }
@@ -148,20 +162,20 @@ final class Permissions
     /** @return array<string, array{label: string, permissions: list<string>}> */
     public static function defaultRoles(): array
     {
-        $productsOnly = [self::PRODUCT_VIEW];
+        $seller = [self::PRODUCT_VIEW, self::SALE_CREATE];
         $storekeeper = [
             self::PRODUCT_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::MOVEMENT_IN, self::MOVEMENT_OUT,
             self::COUNT_MANAGE, self::TRANSFER_MANAGE,
         ];
 
         return [
-            // Tout, sauf la saisie de production (B.3 : lecture et validation).
+            // Tout, sauf la saisie de production et la vente (B.3 : lecture et validation).
             'director' => ['label' => 'Directeur Général', 'permissions' => array_values(array_diff(
-                array_keys(self::all()), [self::BAKERY_OPERATE, self::PASTRY_OPERATE],
+                array_keys(self::all()), [self::BAKERY_OPERATE, self::PASTRY_OPERATE, self::SALE_CREATE],
             ))],
             'manager' => ['label' => 'Gérant', 'permissions' => [
                 self::USER_VIEW, self::SITE_VIEW, self::PRODUCT_VIEW, self::RECIPE_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::PRODUCTION_VIEW,
-                self::EXPIRY_VIEW,
+                self::EXPIRY_VIEW, self::SALE_VIEW, self::SALE_CANCEL,
             ]],
             // Lecture seule des matières premières de tous les sites : ni produits finis, ni bons de livraison.
             'purchasing' => ['label' => 'Responsable Service Achats', 'permissions' => [
@@ -171,16 +185,16 @@ final class Permissions
                 ...$storekeeper, self::PRODUCT_CREATE, self::PRODUCT_UPDATE, self::DELIVERY_SEND, self::DELIVERY_VIEW_SENT,
             ]],
             'site_storekeeper' => ['label' => 'Magasinier de site', 'permissions' => [...$storekeeper, self::ISSUE_CREATE]],
-            // Un ou plusieurs par site : réception à l'aveugle, stock de son site en quantités seulement.
+            // Un ou plusieurs par site : réception à l'aveugle, stock de son site en quantités seulement, vente comme un boutiquier.
             'sales_agent' => ['label' => 'Agent commercial', 'permissions' => [
-                self::PRODUCT_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::DELIVERY_RECEIVE,
+                self::PRODUCT_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::DELIVERY_RECEIVE, self::SALE_CREATE,
             ]],
             // Pétrissée et cuisson : le rôle enfourneur n'existe plus.
             'baker' => ['label' => 'Boulanger', 'permissions' => [self::PRODUCT_VIEW, self::BAKERY_OPERATE]],
             'pastry_operator' => ['label' => 'Pâtissier / Opératrice yaourts-glaces', 'permissions' => [self::PRODUCT_VIEW, self::PASTRY_OPERATE]],
-            'shopkeeper' => ['label' => 'Boutiquier', 'permissions' => $productsOnly],
-            'cashier' => ['label' => 'Caissière', 'permissions' => $productsOnly],
-            'driver' => ['label' => 'Livreur', 'permissions' => $productsOnly],
+            'shopkeeper' => ['label' => 'Boutiquier', 'permissions' => $seller],
+            'cashier' => ['label' => 'Caissière', 'permissions' => $seller],
+            'driver' => ['label' => 'Livreur', 'permissions' => [self::PRODUCT_VIEW]],
         ];
     }
 

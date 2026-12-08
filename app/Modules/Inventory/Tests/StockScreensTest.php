@@ -49,10 +49,11 @@ it('crée les stocks initiaux par des mouvements d’entrée, sans doublon', fun
     test()->seed(DemoSeeder::class);
 
     // Matières, produits finis, bon 1 envoyé puis reçu, bon 2 envoyé ; production : 8 entrées, 5 sorties d'atelier
-    // de 4 matières (2 mouvements chacune), 20 consommations, 5 entrées de produits finis.
-    expect($movements)->toBe(12 + 7 * 3 + 4 + 3 + 5 + 3 + 8 + 5 * 4 * 2 + 20 + 5)
+    // de 4 matières (2 mouvements chacune), 20 consommations, 5 entrées de produits finis ;
+    // caisse : 4 produits mis en rayon (2 mouvements chacun), 7 lignes vendues, 1 annulée.
+    expect($movements)->toBe(12 + 7 * 3 + 4 + 3 + 5 + 3 + 8 + 5 * 4 * 2 + 20 + 5 + 4 * 2 + 7 + 1)
         ->and(DB::table('stock_movements')->count())->toBe($movements)
-        ->and(DB::table('stock_movements')->whereNull('reference_type')->distinct()->pluck('type')->all())->toBe(['in'])
+        ->and(DB::table('stock_movements')->whereNull('reference_type')->where('reason', 'not like', 'Mise en rayon%')->distinct()->pluck('type')->all())->toBe(['in'])
         ->and(levelOf($d['mag_mp'], $d['flour']))->toBe('1350.000')
         ->and(levelOf($d['mag_s1'], $d['flour']))->toBe('976.000');
 });
@@ -133,7 +134,7 @@ it('filtre l’historique des mouvements et donne le solde après chaque mouveme
     expect($result['total'])->toBe(2)
         ->and($result['rows'][0])->toMatchArray(['type' => 'out', 'type_label' => 'Sortie', 'quantity' => '-50', 'balance_after' => '1300', 'author' => 'Magasinier central (démo)'])
         ->and(app(MovementHistory::class)->search($d['director'], [$d['site2']], [])['total'])->toBe(7)
-        ->and(app(MovementHistory::class)->search($d['director'], null, ['type' => 'out'])['total'])->toBe(22);     // dont la perte à réception et 20 consommations d'atelier de la démo
+        ->and(app(MovementHistory::class)->search($d['director'], null, ['type' => 'out'])['total'])->toBe(22 + 4 + 7);     // dont la perte à réception, 20 consommations d'atelier, 4 mises en rayon et 7 ventes de la démo
 });
 
 it('protège les écrans de stock : visiteur, caissière, magasinier, directeur', function () {
@@ -158,7 +159,7 @@ it('protège les écrans de stock : visiteur, caissière, magasinier, directeur'
     $as($d['director']);
     $this->get('/stocks')->assertOk()->assertInertia(fn (Assert $page) => $page->where('consolidated', true)->has('sites', 3)->where('can.minimum', true));
     $this->get("/stocks?site={$d['site2']}")->assertInertia(fn (Assert $page) => $page->where('selectedSite', $d['site2'])->has('overview.central', 0));
-    $this->get('/stocks/movements?type=in')->assertOk()->assertInertia(fn (Assert $page) => $page->component('stocks/movements')->where('history.total', 37 + 8 + 5));
+    $this->get('/stocks/movements?type=in')->assertOk()->assertInertia(fn (Assert $page) => $page->component('stocks/movements')->where('history.total', 37 + 8 + 5 + 4 + 1));
 });
 
 it('ouvre les stocks de tous les sites au Responsable Achats, en lecture seule', function () {

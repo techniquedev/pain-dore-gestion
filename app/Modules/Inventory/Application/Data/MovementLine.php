@@ -16,6 +16,7 @@ use App\Modules\Inventory\Domain\MovementType;
  * à prendre en premier, sinon la date limite la plus proche part d'abord.
  * Toute sortie (livraison, atelier, production, vente) refuse les lots périmés, sauf un
  * rebut ($scrap), qui exige un motif.
+ * $neverNegative (vente) : refuse un stock négatif même si le produit l'autorise.
  */
 final class MovementLine
 {
@@ -37,5 +38,6 @@ final class MovementLine
         public readonly array $lots = [],
         public readonly ?array $firstLot = null,
         public readonly bool $scrap = false,
+        public readonly bool $neverNegative = false,
     ) {}
 }

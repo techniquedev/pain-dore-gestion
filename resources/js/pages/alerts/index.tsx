@@ -60,6 +60,13 @@ export default function AlertsIndex({ alerts, can }: { alerts: AlertRow[]; can: 
                         >
                             {a.subject_number}
                         </Link>
+                    ) : a.subject_type === 'cash_session' ? (
+                        <Link
+                            href={route('shop.sessions.index')}
+                            className="text-pd-accent hover:text-pd-accent-strong font-semibold whitespace-nowrap"
+                        >
+                            {a.subject_number}
+                        </Link>
                     ) : (
                         a.subject_number
                     )}
@@ -116,7 +123,7 @@ export default function AlertsIndex({ alerts, can }: { alerts: AlertRow[]; can: 
                 title="Alertes"
                 subtitle={
                     can.manage
-                        ? 'Livraisons, rendements, rebuts, consommations et péremptions'
+                        ? 'Livraisons, rendements, rebuts, consommations, péremptions et caisses'
                         : 'Lots de votre site proches de leur date limite, traités par la Direction'
                 }
             />
