@@ -10,6 +10,7 @@
 
 - **Langue** : toute l'interface est en français.
 - **Tests** : lancer Pest uniquement sur les fichiers touchés (`vendor/bin/pest chemin/du/Test.php`). La CI lance toute la suite.
+- **Fonctions de test** : pas de fonction globale dans un fichier de test sans un préfixe propre au fichier (`shelfFinished()` dans `ShelfTest.php`). Pest charge tous les fichiers ensemble : deux fonctions du même nom font planter la CI.
 - **Vérification visuelle** : pas de captures d'écran ni de vérification visuelle automatique.
-- **Avant chaque commit** : toujours lancer `npm run format:check` (`npm run format` pour corriger).
+- **Avant chaque commit** : toujours lancer `npm run format:check` (`npm run format` pour corriger). et `vendor/bin/pest --list-tests` (charge tous les tests sans les exécuter, quelques secondes).
 - **Secrets** : jamais de secret dans le dépôt (mot de passe, clé, jeton). Ils restent dans `.env`, ignoré par git, comme `phpunit.xml`.

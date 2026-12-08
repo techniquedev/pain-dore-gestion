@@ -25,7 +25,7 @@ beforeEach(function () {
 });
 
 /** Stock de produits finis de SITE-02. @param list<array{0: string, 1: string, 2: string}> $lots */
-function finished(string $sku, string $quantity, array $lots = []): void
+function shelfFinished(string $sku, string $quantity, array $lots = []): void
 {
     app(RecordStockMovement::class)->handle(saleUser('directeur'), [new MovementLine(shelf('SITE-02-E06'), saleSku($sku), MovementType::In, $quantity,
         lots: array_map(fn (array $l) => ['lot_number' => $l[0], 'expires_on' => $l[1], 'quantity' => $l[2]], $lots))]);
@@ -40,7 +40,7 @@ function postShelf(array $lines, ?string $lotId = null, string $to = 'SITE-02-E0
 }
 
 it('met en rayon en gardant les lots, date limite la plus proche d’abord', function () {
-    finished('PF-0011', '20', [['L-LOIN', inDays(9), '10'], ['L-PROCHE', inDays(3), '10']]);
+    shelfFinished('PF-0011', '20', [['L-LOIN', inDays(9), '10'], ['L-PROCHE', inDays(3), '10']]);
     saleAs('magasinier.site');
     $this->get('/stocks/shelf')->assertInertia(fn (Assert $page) => $page->component('stocks/shelf')->has('form.from', 1)->has('form.to', 1)
         ->where('form.levels.'.shelf('SITE-02-E06').'.'.saleSku('PF-0011'), '20'));
@@ -62,7 +62,7 @@ it('met en rayon en gardant les lots, date limite la plus proche d’abord', fun
 });
 
 it('refuse un lot périmé, même choisi', function () {
-    finished('PF-0011', '15', [['L-PERIME', inDays(-1), '10'], ['L-BON', inDays(4), '5']]);
+    shelfFinished('PF-0011', '15', [['L-PERIME', inDays(-1), '10'], ['L-BON', inDays(4), '5']]);
     $expired = (string) DB::table('stock_lots')->where('lot_number', 'L-PERIME')->value('id');
     saleAs('gerant');
 
@@ -74,8 +74,8 @@ it('refuse un lot périmé, même choisi', function () {
 });
 
 it('refuse tout si un produit manque, une quantité décimale, une matière première ou un autre site', function () {
-    finished('PF-0001', '10');
-    finished('PF-0002', '2');
+    shelfFinished('PF-0001', '10');
+    shelfFinished('PF-0002', '2');
     saleAs('magasinier.site');
 
     postShelf(['PF-0001' => 5, 'PF-0002' => 3])->assertSessionHasErrors('action');
@@ -88,7 +88,7 @@ it('refuse tout si un produit manque, une quantité décimale, une matière prem
 });
 
 it('réserve la mise en rayon au magasinier du site, au gérant du site et à la direction', function () {
-    finished('PF-0001', '10');
+    shelfFinished('PF-0001', '10');
     foreach (['caissiere', 'boutiquier', 'agent.site2', 'magasinier.central', 'achats'] as $name) {
         saleAs($name);
         $this->get('/stocks/shelf')->assertForbidden();
