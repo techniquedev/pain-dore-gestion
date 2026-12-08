@@ -30,11 +30,7 @@ return [
         'max_scrap_percent' => '2',             // rebuts ÷ baguettes façonnées
         'max_recipe_gap_percent' => '10',       // consommé contre recette
         'max_consumption_gap_percent' => '0',   // sorti vers l'atelier contre consommé, par jour
-    ],
-
-    'sales' => [
-        // Écart de caisse toléré à la clôture, en FCFA ; au-delà, alerte à la direction (US-28).
-        'max_cash_gap' => 0,
+        'max_cash_gap' => 0,                    // écart de caisse toléré à la clôture, en FCFA (US-28)
     ],
 
     'security' => [

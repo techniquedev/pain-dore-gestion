@@ -2,14 +2,10 @@
 
 declare(strict_types=1);
 
-use App\Models\User;
 use App\Modules\Catalog\Database\Seeders\DemoSeeder as CatalogDemoSeeder;
 use App\Modules\Identity\Database\Seeders\DemoSeeder as IdentityDemoSeeder;
 use App\Modules\Identity\Database\Seeders\IdentitySeeder;
-use App\Modules\Inventory\Application\Actions\RecordStockMovement;
-use App\Modules\Inventory\Application\Data\MovementLine;
 use App\Modules\Inventory\Database\Seeders\DemoSeeder as InventoryDemoSeeder;
-use App\Modules\Inventory\Domain\MovementType;
 use App\Modules\Sales\Application\Actions\CancelSale;
 use App\Modules\Sales\Application\Actions\OpenCashSession;
 use App\Modules\Sales\Application\Actions\RecordSale;
@@ -19,9 +15,10 @@ use App\Modules\Shared\Domain\Id;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\Fixtures;
+
+require_once dirname(__DIR__, 4).'/tests/Support/sales.php';
 
 uses(RefreshDatabase::class);
 
@@ -29,65 +26,6 @@ beforeEach(function () {
     $this->withoutVite();
     $this->seed([IdentitySeeder::class, IdentityDemoSeeder::class, CatalogDemoSeeder::class, InventoryDemoSeeder::class]);
 });
-
-function saleUser(string $name): string
-{
-    return (string) DB::table('users')->where('email', "{$name}@paindore.demo")->value('id');
-}
-
-function saleAs(string $name): void
-{
-    test()->actingAs(User::query()->findOrFail(saleUser($name)));
-}
-
-function saleSku(string $sku): string
-{
-    return (string) DB::table('products')->where('sku', $sku)->value('id');
-}
-
-/** Stock de vente de SITE-02. */
-function shelf(string $code = 'SITE-02-E07'): string
-{
-    return (string) DB::table('warehouses')->where('code', $code)->value('id');
-}
-
-/** @param list<array{0: string, 1: string, 2: string}> $lots numéro, date limite, quantité */
-function shelve(string $sku, string $quantity, array $lots = []): void
-{
-    app(RecordStockMovement::class)->handle(saleUser('directeur'), [new MovementLine(shelf(), saleSku($sku), MovementType::In, $quantity,
-        lots: array_map(fn (array $l) => ['lot_number' => $l[0], 'expires_on' => $l[1], 'quantity' => $l[2]], $lots))]);
-}
-
-function openRegister(string $name = 'caissiere', int $amount = 10000): void
-{
-    app(OpenCashSession::class)->handle(saleUser($name), shelf(), $amount);
-}
-
-/** Vente en espèces, compte juste, par l'Action. */
-function sellCash(string $sku, int $quantity, int $total, string $name = 'caissiere'): string
-{
-    return app(RecordSale::class)->handle(saleUser($name), Id::generate(), [saleSku($sku) => $quantity], Payment::cash($total), $total)['id'];
-}
-
-/** @param array<string, mixed> $override */
-function postSale(string $sku, int $quantity, int $total, array $override = []): TestResponse
-{
-    return test()->post('/shop/sales', $override + [
-        'request_id' => Id::generate(), 'lines' => [['product_id' => saleSku($sku), 'quantity' => $quantity]],
-        'total' => $total, 'method' => 'cash', 'received' => $total,
-    ]);
-}
-
-function inDays(int $days): string
-{
-    return now('Africa/Porto-Novo')->addDays($days)->format('Y-m-d');
-}
-
-/** @return array<string, string> lot => reste */
-function shelfLots(): array
-{
-    return DB::table('stock_lots')->where('warehouse_id', shelf())->orderBy('lot_number')->pluck('quantity', 'lot_number')->all();
-}
 
 it('vend en espèces : prix du catalogue, monnaie à rendre, stock en baisse, ticket numéroté', function () {
     shelve('PF-0001', '10');
@@ -225,8 +163,12 @@ it('clôture à l’aveugle : l’écart et l’alerte vont à la direction, la 
     $this->get('/alerts')->assertForbidden();
     saleAs('boutiquier');
     $this->get('/shop/sessions')->assertInertia(fn (Assert $page) => $page->has('sessions', 0));
+    // Le gérant voit les caisses de son site, pour les oubliées : ni comptage, ni totaux, ni écart.
     saleAs('gerant');
-    $this->get('/shop/sessions')->assertForbidden();
+    $this->get('/shop/sessions')->assertInertia(fn (Assert $page) => $page->has('sessions', 1)->where('sessions.0.can_print', false)
+        ->where('sessions.0', fn ($s) => array_intersect(array_keys(collect($s)->all()), ['counted_amount', ...$hidden]) === []));
+    saleAs('gerant.site1');
+    $this->get('/shop/sessions')->assertInertia(fn (Assert $page) => $page->has('sessions', 0));
     saleAs('directeur');
     $this->get('/shop/sessions')->assertInertia(fn (Assert $page) => $page->where('sessions.0.gap_amount', -500)->where('sessions.0.expected_amount', 11500));
     $this->get('/alerts')->assertInertia(fn (Assert $page) => $page->where('alerts.0.type_label', 'Écart de caisse'));

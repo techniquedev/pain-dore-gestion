@@ -187,7 +187,11 @@ const ALERTS: HelpSection = {
         { term: 'Écart avec la recette', text: 'La pâtisserie a consommé nettement plus ou moins que la recette.' },
         { term: 'Écart de consommation', text: 'En fin de journée, un atelier n’a pas déclaré ce qu’il a reçu du magasin.' },
         { term: 'Péremption', text: 'Le soir, chaque lot encore en stock est signalé 2 jours avant sa date limite, puis la veille.' },
-        { term: 'Écart de caisse', text: 'Les espèces comptées à la clôture ne correspondent pas au fond de caisse plus les ventes en espèces.' },
+        {
+            term: 'Écart de caisse',
+            text: 'Les espèces comptées à la clôture ne correspondent pas au fond de caisse plus les ventes en espèces, au-delà de la tolérance.',
+        },
+        { term: 'Écart de remise', text: 'Le montant reçu par le gérant ou la Direction n’est pas celui que le vendeur a remis.' },
         { term: 'Traiter', text: 'Indique que vous vous en occupez : l’alerte passe « En cours ».' },
         { term: 'Clôturer', text: 'Termine l’alerte, avec un commentaire obligatoire.' },
     ],
@@ -272,6 +276,30 @@ const CASH_SESSIONS: HelpSection = {
     items: [
         { term: 'Fond', text: 'Les espèces présentes à l’ouverture.' },
         { term: 'Compté', text: 'Les espèces comptées à la clôture, fond compris.' },
+        { term: 'Rapport', text: 'Le résumé de la clôture, à imprimer. Il est réservé à la personne qui a compté et à la Direction.' },
+        {
+            term: 'Clôturer',
+            text: 'Le gérant ou la Direction peut clôturer la caisse oubliée d’un vendeur : comptez vous-même les espèces et donnez un motif.',
+        },
+    ],
+};
+
+const HANDOVERS: HelpSection = {
+    title: 'Remise des recettes',
+    items: [
+        { text: 'La personne qui a compté la caisse remet les espèces, moins le fond qu’elle laisse dans le tiroir.' },
+        { text: 'Le gérant ou la Direction compte l’argent et saisit ce qu’il a vraiment reçu.' },
+        { text: 'On ne confirme pas sa propre remise. Une remise confirmée ne change plus.' },
+        { text: 'Le Mobile Money n’est pas à remettre : il est déjà sur le compte de l’entreprise.' },
+    ],
+};
+
+const SHELF: HelpSection = {
+    title: 'Mise en rayon',
+    items: [
+        { text: 'Les produits passent du stock de produits finis au stock de vente de votre site. La caisse peut alors les vendre.' },
+        { text: 'Le lot dont la date limite est la plus proche est proposé. Vous pouvez en choisir un autre. Les lots suivent les produits.' },
+        { text: 'Un lot périmé ne va pas en rayon : il se met au rebut.' },
     ],
 };
 
@@ -297,6 +325,8 @@ export const HELP_BY_PAGE: Record<string, HelpSection[]> = {
     'shop/register': [REGISTER],
     'shop/sales': [TICKETS],
     'shop/sessions': [CASH_SESSIONS],
+    'shop/handovers': [HANDOVERS],
+    'stocks/shelf': [SHELF],
     'admin/sites/index': [SITES],
     'admin/products/index': [PRODUCTS],
     'admin/products/show': [PRODUCT],

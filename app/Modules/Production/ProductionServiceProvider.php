@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Modules\Production;
 
+use App\Modules\Production\Application\Thresholds;
 use App\Modules\Production\Infrastructure\Console\CheckConsumptionCommand;
+use App\Modules\Shared\Application\Contracts\CashTolerance;
 use App\Modules\Shared\Infrastructure\ModuleServiceProvider;
 use Illuminate\Console\Scheduling\Schedule;
 
@@ -13,6 +15,11 @@ final class ProductionServiceProvider extends ModuleServiceProvider
     protected function modulePath(): string
     {
         return __DIR__;
+    }
+
+    public function register(): void
+    {
+        $this->app->bind(CashTolerance::class, Thresholds::class);
     }
 
     public function boot(): void

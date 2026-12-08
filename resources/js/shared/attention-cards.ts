@@ -1,5 +1,5 @@
 import { type Attention } from '@/types';
-import { ArrowLeftRight, CalendarClock, Flame, LockKeyhole, PackageCheck, TriangleAlert, Truck } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, Flame, HandCoins, LockKeyhole, PackageCheck, TriangleAlert, Truck } from 'lucide-react';
 import { type ActionCardData } from './action-cards';
 import { timeAgo } from './format';
 
@@ -69,6 +69,19 @@ export function expiriesCard(count: number): ActionCardData | null {
         tone: 'warning',
         text: count === 1 ? '1 alerte de péremption est ouverte.' : `${count} alertes de péremption sont ouvertes.`,
         action: { label: 'Voir les alertes', href: route('alerts.index') },
+    };
+}
+
+/** Gérant : recettes remises par les vendeurs, à compter. */
+export function pendingHandoversCard(count: number): ActionCardData | null {
+    if (count <= 0) return null;
+
+    return {
+        key: 'handovers',
+        icon: HandCoins,
+        tone: 'accent',
+        text: count === 1 ? '1 remise de recette est à confirmer.' : `${count} remises de recettes sont à confirmer.`,
+        action: { label: 'Voir les remises', href: route('shop.handovers.index') },
     };
 }
 

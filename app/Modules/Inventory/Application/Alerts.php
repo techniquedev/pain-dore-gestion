@@ -25,7 +25,7 @@ final class Alerts
         'low_yield' => 'Rendement trop bas', 'scrap_rate' => 'Taux de rebut élevé',
         'recipe_gap' => 'Écart avec la recette', 'consumption_gap' => 'Écart de consommation',
         'expiry_j2' => 'Péremption dans 2 jours', 'expiry_j1' => 'Péremption demain',
-        'cash_gap' => 'Écart de caisse',
+        'cash_gap' => 'Écart de caisse', 'handover_gap' => 'Écart de remise des recettes',
     ];
 
     private const EXPIRY = ['expiry_j2', 'expiry_j1'];

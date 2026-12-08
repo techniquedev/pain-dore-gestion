@@ -126,15 +126,15 @@ it('calcule les écrans accessibles de chaque rôle depuis ses permissions', fun
     $screens = collect(app(Accounts::class)->roles())->pluck('screens', 'code');
 
     expect($screens['director'])->toBe([
-        'Pilotage › Tableau de bord', 'Pilotage › Alertes', 'Production › Production', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Sorties vers les ateliers', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Sessions de caisse', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Rôles & droits', 'Administration › Sites & emplacements',
-    ])->and($screens['sales_agent'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Évolution', 'Boutique › Caisse', 'Boutique › Tickets', 'Boutique › Sessions de caisse'])
-        ->and($screens['manager'])->toBe(['Pilotage › Alertes', 'Production › Production', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Évolution', 'Boutique › Tickets', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Sites & emplacements'])
+        'Pilotage › Tableau de bord', 'Pilotage › Alertes', 'Production › Production', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Rôles & droits', 'Administration › Sites & emplacements',
+    ])->and($screens['sales_agent'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Évolution', 'Boutique › Caisse', 'Boutique › Tickets', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes'])
+        ->and($screens['manager'])->toBe(['Pilotage › Alertes', 'Production › Production', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Sites & emplacements'])
         ->and($screens['central_storekeeper'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Évolution', 'Administration › Produits & tarifs'])
-        ->and($screens['site_storekeeper'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Sorties vers les ateliers', 'Stocks › Évolution'])
+        ->and($screens['site_storekeeper'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution'])
         ->and($screens['purchasing'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Évolution'])
         ->and($screens['baker'])->toBe(['Production › Réception des matières', 'Production › Nouvelle pétrissée', 'Production › Cuisson', 'Production › Mes lots', 'Production › Suivi des rebuts', 'Production › Historique et rendement'])
         ->and($screens['pastry_operator'])->toBe(['Production › Réception des matières', 'Production › Nouvelle production', 'Production › Mes lots et péremptions', 'Production › Stocks d’atelier'])
-        ->and($screens['cashier'])->toBe(['Boutique › Caisse', 'Boutique › Tickets', 'Boutique › Sessions de caisse'])
+        ->and($screens['cashier'])->toBe(['Boutique › Caisse', 'Boutique › Tickets', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes'])
         ->and($screens['driver'])->toBe([]);
 });
 
@@ -171,4 +171,15 @@ it('donne les droits de la caisse par migration, sans relancer le seeder', funct
 
     (require base_path('app/Modules/Identity/Database/migrations/2026_12_08_620000_sales_permissions.php'))->up();
     expect(rolePermissions('cashier'))->toContain(Permissions::SALE_CREATE)->and(rolePermissions('manager'))->toContain(Permissions::SALE_CANCEL);
+});
+
+it('donne mise en rayon, caisse oubliée et remise par migration, sans relancer le seeder', function () {
+    (new IdentitySeeder)->run();
+    $new = [Permissions::SHELF_STOCK, Permissions::SESSION_CLOSE, Permissions::HANDOVER_CONFIRM];
+    DB::table('permissions')->whereIn('name', $new)->delete();
+
+    (require base_path('app/Modules/Identity/Database/migrations/2026_12_08_730000_shelf_and_handover_permissions.php'))->up();
+    expect(array_diff($new, rolePermissions('manager')))->toBe([])->and(array_diff($new, rolePermissions('director')))->toBe([])
+        ->and(array_values(array_intersect($new, rolePermissions('site_storekeeper'))))->toBe([Permissions::SHELF_STOCK])
+        ->and(array_intersect($new, rolePermissions('cashier')))->toBe([]);
 });

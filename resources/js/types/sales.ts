@@ -34,7 +34,7 @@ export interface SaleDetail extends Sale {
     lines: { name: string; quantity: number; unit_price: number; line_total: number }[];
 }
 
-/** Les champs « ? » n'arrivent que chez la direction. Les totaux sont null tant que la caisse est ouverte. */
+/** Les champs « ? » n'arrivent que chez la direction, et counted_amount chez qui a compté. Null tant que la caisse est ouverte. */
 export interface CashSession {
     id: string;
     number: string;
@@ -43,12 +43,60 @@ export interface CashSession {
     opened_at: string;
     closed_at: string | null;
     opening_amount: number;
-    counted_amount: number | null;
-    cashier?: string | null;
+    cashier: string | null;
+    /** Caisse oubliée : clôturée par une autre personne. */
+    closed_by: string | null;
+    close_reason: string | null;
+    can_close: boolean;
+    can_print: boolean;
+    counted_amount?: number | null;
     sales_count?: number | null;
     cancelled_count?: number | null;
     cash_total?: number | null;
     mobile_total?: number | null;
     expected_amount?: number | null;
+    gap_amount?: number | null;
+}
+
+export interface CashReport
+    extends Pick<CashSession, 'id' | 'number' | 'site' | 'opened_at' | 'closed_at' | 'opening_amount' | 'cashier' | 'closed_by' | 'close_reason'> {
+    sales_count: number;
+    cancelled_count: number;
+    sales_amount: number;
+    cash_sales: number;
+    mobile_sales: number;
+    operators: { label: string; total: number }[];
+    counted_amount: number;
+    counted: { denomination: number; count: number }[];
+    /** Direction seulement. */
+    expected_amount?: number;
+    gap_amount?: number;
+}
+
+/** Caisse comptée par l'utilisateur, recette à remettre. */
+export interface HandoverSession {
+    id: string;
+    number: string;
+    site: string;
+    closed_at: string;
+    opening_amount: number;
+    counted_amount: number;
+}
+
+/** Montants « ? » : le remis pour qui remet, le reçu pour qui confirme, tout pour la direction. */
+export interface CashHandover {
+    id: string;
+    number: string;
+    session_number: string;
+    status: 'pending' | 'confirmed';
+    site: string;
+    declared_by: string | null;
+    declared_at: string;
+    received_by: string | null;
+    received_at: string | null;
+    can_confirm: boolean;
+    declared_amount?: number;
+    kept_amount?: number;
+    received_amount?: number | null;
     gap_amount?: number | null;
 }

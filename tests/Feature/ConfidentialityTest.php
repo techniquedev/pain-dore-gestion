@@ -62,11 +62,11 @@ it('réserve les montants en FCFA à la direction, sur tous les écrans', functi
         'achats@paindore.demo' => $stocks,
         'gerant@paindore.demo' => [...$stocks, ...$products, '/admin/recipes/REC-0001'],
         'agent.site2@paindore.demo' => [...$stocks, '/stocks/deliveries'],
-        'magasinier.site1@paindore.demo' => [...$stocks, '/stocks/issues'],
-        'gerant.site1@paindore.demo' => ['/production', $batch, '/shop/sales', $ticket],
+        'magasinier.site1@paindore.demo' => [...$stocks, '/stocks/issues', '/stocks/shelf'],
+        'gerant.site1@paindore.demo' => ['/production', $batch, '/stocks/shelf', '/shop/sales', $ticket, '/shop/sessions', '/shop/handovers'],
         'boulanger@paindore.demo' => ['/home', '/production/materials', '/production/kneading', '/production/oven', '/production/my-batches', '/production/scraps', '/production/yields', $batch],
         // La caisse montre prix et totaux des tickets, jamais le chiffre d'affaires ni l'attendu.
-        'caissiere.site1@paindore.demo' => ['/home', '/shop/register', '/shop/sales', $ticket, '/shop/sessions'],
+        'caissiere.site1@paindore.demo' => ['/home', '/shop/register', '/shop/sales', $ticket, '/shop/sessions', '/shop/handovers'],
         'patissiere@paindore.demo' => ['/home', '/production/materials', '/production/run', '/production/expiries', '/production/stock'],
     ];
 
@@ -135,7 +135,7 @@ it('réserve un bon en cours à la direction, au magasinier central et à l’ag
     foreach (['manager', 'site_storekeeper'] as $role) {
         $email = (string) DB::table('users')->where('id', Fixtures::user($role, $site1))->value('email');
         $reasons = collect(propsFor($email, '/stocks/movements?type=transfer_out')['history']['rows'])->pluck('reason')
-            ->reject(fn ($r) => str_contains((string) $r, 'BS-'))->values();       // sorties vers les ateliers : pas des livraisons
+            ->reject(fn ($r) => str_contains((string) $r, 'BS-') || $r === 'Mise en rayon')->values();       // pas des livraisons
         expect($reasons->contains("Envoi {$sent->number}"))->toBeFalse($role)
             ->and($reasons)->toHaveCount(3);       // l'autre bon, réceptionné, quantités masquées
         $this->get("/stocks/deliveries/{$sent->id}")->assertForbidden();
@@ -172,7 +172,7 @@ it('réserve les quantités reçues aux agents du site et à la direction', func
         ->and(forbiddenKeys($bon['history'], ['changes', 'reason', 'comment']))->toBe([]);
 
     $visible = fn (string $email) => collect(propsFor($email, '/stocks/movements?type=transfer_in')['history']['rows'])->whereNotNull('quantity')
-        ->reject(fn ($m) => str_contains((string) $m['reason'], 'BS-'))->count();
+        ->reject(fn ($m) => str_contains((string) $m['reason'], 'BS-') || $m['reason'] === 'Mise en rayon')->count();
     expect($visible('achats@paindore.demo'))->toBe(0)
         ->and($visible('agent.site3@paindore.demo'))->toBe(4)
         ->and($visible($colleague))->toBe(4)

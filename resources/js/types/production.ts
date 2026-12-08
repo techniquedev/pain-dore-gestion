@@ -125,5 +125,5 @@ export interface ProductionTotal {
     others: { category: string; quantity: number }[];
 }
 
-export type ThresholdKey = 'min_eps_per_bag' | 'max_scrap_percent' | 'max_recipe_gap_percent' | 'max_consumption_gap_percent';
+export type ThresholdKey = 'min_eps_per_bag' | 'max_scrap_percent' | 'max_recipe_gap_percent' | 'max_consumption_gap_percent' | 'max_cash_gap';
 export type ThresholdValues = Record<ThresholdKey, string | null>;

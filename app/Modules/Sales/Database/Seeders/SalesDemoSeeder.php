@@ -6,9 +6,8 @@ namespace App\Modules\Sales\Database\Seeders;
 
 use App\Modules\Identity\Application\Accounts;
 use App\Modules\Identity\Application\Sites;
-use App\Modules\Inventory\Application\Actions\RecordStockMovement;
-use App\Modules\Inventory\Application\Data\MovementLine;
-use App\Modules\Inventory\Domain\MovementType;
+use App\Modules\Inventory\Application\Actions\StockShelf;
+use App\Modules\Inventory\Application\Data\DeliveryLine;
 use App\Modules\Sales\Application\Actions\CancelSale;
 use App\Modules\Sales\Application\Actions\OpenCashSession;
 use App\Modules\Sales\Application\Actions\RecordSale;
@@ -38,7 +37,7 @@ final class SalesDemoSeeder extends Seeder
         private readonly Sites $sites,
         private readonly ProductLookup $products,
         private readonly ProductPrices $prices,
-        private readonly RecordStockMovement $movements,
+        private readonly StockShelf $shelf,
         private readonly OpenCashSession $open,
         private readonly RecordSale $sell,
         private readonly CancelSale $cancel,
@@ -68,15 +67,11 @@ final class SalesDemoSeeder extends Seeder
         });
     }
 
-    /** Sortie du stock de produits finis et entrée en rayon, dans les mêmes lots. */
     private function shelve(string $actor, string $from, string $to): void
     {
-        $lines = fn (string $warehouse, MovementType $type, array $lots = []) => array_map(
-            fn (string $sku, int $i) => new MovementLine($warehouse, $this->skus[$sku], $type, (string) self::SHELF[$sku], 'Mise en rayon (démonstration)', lots: $lots[$i] ?? []),
-            array_keys(self::SHELF), array_keys(array_keys(self::SHELF)),
-        );
-        $out = $this->movements->handle($actor, $lines($from, MovementType::Out));
-        $this->movements->handle($actor, $lines($to, MovementType::In, $out->lots));
+        $this->shelf->handle($actor, $from, $to, array_map(
+            fn (string $sku, int $quantity) => new DeliveryLine($this->skus[$sku], (string) $quantity), array_keys(self::SHELF), array_values(self::SHELF),
+        ));
     }
 
     /**

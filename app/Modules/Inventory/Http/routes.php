@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Modules\Inventory\Http\Controllers\AlertController;
 use App\Modules\Inventory\Http\Controllers\DeliveryController;
+use App\Modules\Inventory\Http\Controllers\ShelfController;
 use App\Modules\Inventory\Http\Controllers\StockController;
 use App\Modules\Inventory\Http\Controllers\WarehouseController;
 use App\Modules\Inventory\Http\Controllers\WorkshopIssueController;
@@ -37,6 +38,10 @@ Route::middleware(['web', 'auth'])->group(function () {
     Route::get('production/materials', [WorkshopIssueController::class, 'materials'])->name('production.materials');
     Route::post('production/materials/{issue}/confirm', [WorkshopIssueController::class, 'confirm'])->whereUuid('issue')->name('production.materials.confirm');
     Route::post('production/materials/{issue}/refuse', [WorkshopIssueController::class, 'refuse'])->whereUuid('issue')->name('production.materials.refuse');
+
+    // Stocks › Mise en rayon.
+    Route::get('stocks/shelf', [ShelfController::class, 'index'])->name('stocks.shelf.index');
+    Route::post('stocks/shelf', [ShelfController::class, 'store'])->name('stocks.shelf.store');
 
     // Pilotage › Alertes.
     Route::get('alerts', [AlertController::class, 'index'])->name('alerts.index');

@@ -12,7 +12,7 @@ interface AlertBook
 {
     /**
      * @param  string|null  $actorId  null : contrôle planifié
-     * @param  string  $type  gap, damage, low_yield, scrap_rate, recipe_gap, consumption_gap, expiry_j2, expiry_j1 ou cash_gap
+     * @param  string  $type  gap, damage, low_yield, scrap_rate, recipe_gap, consumption_gap, expiry_j2, expiry_j1, cash_gap ou handover_gap
      * @param  array{type: string, id: string, number: string}  $subject  bon, lot de production, journée d'atelier, lot en stock ou session de caisse
      */
     public function open(?string $actorId, string $type, string $severity, string $siteId, string $detail, array $subject): void;

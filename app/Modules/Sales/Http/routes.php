@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Modules\Sales\Http\Controllers\RegisterController;
 use App\Modules\Sales\Http\Controllers\SaleController;
+use App\Modules\Sales\Http\Controllers\SessionController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['web', 'auth'])->prefix('shop')->name('shop.')->group(function () {
@@ -16,5 +17,13 @@ Route::middleware(['web', 'auth'])->prefix('shop')->name('shop.')->group(functio
     Route::get('sales', [SaleController::class, 'index'])->name('sales.index');
     Route::get('sales/{sale}', [SaleController::class, 'show'])->whereUuid('sale')->name('sales.show');
     Route::post('sales/{sale}/cancel', [SaleController::class, 'cancel'])->whereUuid('sale')->name('sales.cancel');
-    Route::get('sessions', [SaleController::class, 'sessions'])->name('sessions.index');
+
+    Route::get('sessions', [SessionController::class, 'index'])->name('sessions.index');
+    Route::get('sessions/{session}/report', [SessionController::class, 'report'])->whereUuid('session')->name('sessions.report');
+    Route::post('sessions/{session}/close', [SessionController::class, 'close'])->whereUuid('session')->name('sessions.close');
+
+    // Remise des recettes : qui a compté remet, le gérant ou la direction confirme.
+    Route::get('handovers', [SessionController::class, 'handovers'])->name('handovers.index');
+    Route::post('sessions/{session}/handover', [SessionController::class, 'declare'])->whereUuid('session')->name('handovers.store');
+    Route::post('handovers/{handover}/confirm', [SessionController::class, 'confirm'])->whereUuid('handover')->name('handovers.confirm');
 });

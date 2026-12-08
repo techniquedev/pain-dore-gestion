@@ -38,8 +38,8 @@ final class SaveThresholds
         foreach (Thresholds::KEYS as $key) {
             $value = trim((string) ($values[$key] ?? ''));
             $clean[$key] = $value === '' ? null : Decimal::normalize($value);
-            if ($clean[$key] !== null && (Decimal::compare($clean[$key], '0') < 0 || ($key !== 'min_eps_per_bag' && Decimal::compare($clean[$key], '100') > 0))) {
-                throw new BusinessRuleViolation('Un seuil en pourcentage est compris entre 0 et 100.');
+            if ($clean[$key] !== null && (Decimal::compare($clean[$key], '0') < 0 || (str_ends_with($key, '_percent') && Decimal::compare($clean[$key], '100') > 0))) {
+                throw new BusinessRuleViolation('Un seuil n’est pas négatif, et un pourcentage ne dépasse pas 100.');
             }
         }
 

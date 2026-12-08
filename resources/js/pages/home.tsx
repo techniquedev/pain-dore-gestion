@@ -12,6 +12,7 @@ import {
     lockedAccountsCard,
     ovenCard,
     pendingDeliveriesCard,
+    pendingHandoversCard,
     pendingIssuesCard,
 } from '@/shared/attention-cards';
 import { Card } from '@/shared/card';
@@ -30,12 +31,13 @@ interface Props {
     attention: Attention;
     pendingDeliveries: number;
     pendingIssues: number;
+    pendingHandovers: number;
     ovenBatches: number;
     openExpiries: number;
 }
 
 /** Accueil des rôles hors Direction : poste, site et raccourcis vers leurs écrans. */
-export default function Home({ stock, attention, pendingDeliveries, pendingIssues, ovenBatches, openExpiries }: Props) {
+export default function Home({ stock, attention, pendingDeliveries, pendingIssues, pendingHandovers, ovenBatches, openExpiries }: Props) {
     const { auth, navigation } = usePage<SharedData>().props;
     const [moving, setMoving] = useState(false);
     const firstName = auth.user.name.split(' ')[0];
@@ -45,6 +47,7 @@ export default function Home({ stock, attention, pendingDeliveries, pendingIssue
         pendingDeliveriesCard(pendingDeliveries),
         pendingIssuesCard(pendingIssues),
         ovenCard(ovenBatches),
+        pendingHandoversCard(pendingHandovers),
         expiriesCard(openExpiries),
         stock ? belowMinimumCard(stock.overview.below_count, route('stocks.index')) : null,
         stock?.movementForm ? lastMovementCard(attention, () => setMoving(true)) : null,

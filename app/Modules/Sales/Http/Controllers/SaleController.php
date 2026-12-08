@@ -7,7 +7,6 @@ namespace App\Modules\Sales\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Sales\Application\Actions\CancelSale;
-use App\Modules\Sales\Application\CashSessions;
 use App\Modules\Sales\Application\SalesAccess;
 use App\Modules\Sales\Application\SalesHistory;
 use Illuminate\Http\RedirectResponse;
@@ -16,7 +15,7 @@ use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Tickets (liste, impression, annulation) et sessions de caisse. */
+/** Tickets : liste, impression, annulation. */
 final class SaleController extends Controller
 {
     public function index(Request $request, SalesHistory $history, SalesAccess $access): Response
@@ -51,15 +50,6 @@ final class SaleController extends Controller
         $number = $action->handle($this->currentUser($request)->id, $sale, (string) $data['reason']);
 
         return back()->with('success', "Ticket {$number} annulé : les articles sont revenus en stock.");
-    }
-
-    public function sessions(Request $request, CashSessions $sessions): Response
-    {
-        $this->authorizeAny([Permissions::SALE_CREATE, Permissions::CASH_GAP_VIEW]);
-        $userId = $this->currentUser($request)->id;
-        $gaps = Gate::allows(Permissions::CASH_GAP_VIEW);
-
-        return Inertia::render('shop/sessions', ['sessions' => $gaps ? $sessions->all($userId) : $sessions->mine($userId), 'can' => ['view_gaps' => $gaps]]);
     }
 
     /** @param list<string> $permissions */

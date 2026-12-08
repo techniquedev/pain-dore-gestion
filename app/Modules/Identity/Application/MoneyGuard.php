@@ -11,8 +11,9 @@ use App\Modules\Identity\Domain\Permissions;
  * réservées à la direction (catalog.value.view). Pour les autres, les champs sont
  * retirés côté serveur, à toute profondeur : la réponse ne les contient pas.
  *
- * Un nouveau champ en FCFA envoyé à un écran s'ajoute à FIELDS. Exception : les prix et totaux
- * d'un ticket (unit_price, line_total, total_amount…), que la caisse montre au client.
+ * Un nouveau champ en FCFA envoyé à un écran s'ajoute à FIELDS. Exceptions : les prix et totaux
+ * d'un ticket (unit_price, line_total, total_amount…), que la caisse montre au client, et les
+ * montants d'une clôture ou d'une remise (cash_sales, counted_amount…) pour qui l'a comptée.
  */
 final class MoneyGuard
 {

@@ -4,18 +4,19 @@ declare(strict_types=1);
 
 namespace App\Modules\Production\Application;
 
+use App\Modules\Shared\Application\Contracts\CashTolerance;
 use App\Modules\Shared\Domain\Decimal;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Seuils de contrôle de la production. Ordre : valeur du site, valeur globale,
+ * Seuils de contrôle de la production, et tolérance d'écart de caisse (réglée au même endroit). Ordre : valeur du site, valeur globale,
  * valeur par défaut (config/pain_dore.php).
  */
-final class Thresholds
+final class Thresholds implements CashTolerance
 {
-    public const KEYS = ['min_eps_per_bag', 'max_scrap_percent', 'max_recipe_gap_percent', 'max_consumption_gap_percent'];
+    public const KEYS = ['min_eps_per_bag', 'max_scrap_percent', 'max_recipe_gap_percent', 'max_consumption_gap_percent', 'max_cash_gap'];
 
-    /** @return array{min_eps_per_bag: string, max_scrap_percent: string, max_recipe_gap_percent: string, max_consumption_gap_percent: string} */
+    /** @return array{min_eps_per_bag: string, max_scrap_percent: string, max_recipe_gap_percent: string, max_consumption_gap_percent: string, max_cash_gap: string} */
     public function for(?string $siteId): array
     {
         $own = $siteId === null ? [] : $this->row($siteId);
@@ -28,7 +29,13 @@ final class Thresholds
             'max_scrap_percent' => $value('max_scrap_percent'),
             'max_recipe_gap_percent' => $value('max_recipe_gap_percent'),
             'max_consumption_gap_percent' => $value('max_consumption_gap_percent'),
+            'max_cash_gap' => $value('max_cash_gap'),
         ];
+    }
+
+    public function maxCashGap(string $siteId): int
+    {
+        return (int) $this->for($siteId)['max_cash_gap'];
     }
 
     /** @return array<string, string|null> valeurs propres à un site, ou globales (null) */

@@ -71,9 +71,10 @@ final class ProductionController extends Controller
         $data = $request->validate([
             'site_id' => ['nullable', 'uuid'], 'min_eps_per_bag' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'max_scrap_percent' => $percent, 'max_recipe_gap_percent' => $percent, 'max_consumption_gap_percent' => $percent,
+            'max_cash_gap' => ['nullable', 'integer', 'min:0', 'max:100000000'],
         ], [], [
             'min_eps_per_bag' => 'rendement minimum', 'max_scrap_percent' => 'taux de rebut', 'max_recipe_gap_percent' => 'écart avec la recette',
-            'max_consumption_gap_percent' => 'écart de consommation',
+            'max_consumption_gap_percent' => 'écart de consommation', 'max_cash_gap' => 'écart de caisse',
         ]);
         $action->handle($this->currentUser($request)->id, $data['site_id'] ?? null, array_map(
             fn ($v) => $v === null ? null : (string) $v, array_diff_key($data, ['site_id' => true]),

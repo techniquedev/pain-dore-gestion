@@ -147,6 +147,11 @@ const FIELDS: { key: ThresholdKey; label: string; hint: string }[] = [
     { key: 'max_scrap_percent', label: 'Taux de rebut maximum (%)', hint: 'Alerte au-dessus, par lot.' },
     { key: 'max_recipe_gap_percent', label: 'Écart maximum avec la recette (%)', hint: 'Pâtisserie, yaourts et glaces, par matière.' },
     { key: 'max_consumption_gap_percent', label: 'Écart maximum sorti / consommé (%)', hint: 'Contrôle de fin de journée, par matière.' },
+    {
+        key: 'max_cash_gap',
+        label: 'Écart de caisse toléré (FCFA)',
+        hint: 'À la clôture d’une caisse. Alerte au-dessus, en manquant comme en excédent.',
+    },
 ];
 
 function ThresholdDialog({ data: thresholds, sites, onClose }: { data: ThresholdData; sites: SiteOption[]; onClose: () => void }) {
@@ -170,7 +175,7 @@ function ThresholdDialog({ data: thresholds, sites, onClose }: { data: Threshold
                     <DialogHeader>
                         <DialogTitle>Seuils de contrôle</DialogTitle>
                         <DialogDescription>
-                            Un champ vide reprend la valeur indiquée en gris. Les lots déjà enregistrés ne changent pas.
+                            Un champ vide reprend la valeur indiquée en gris. Les lots et les caisses déjà enregistrés ne changent pas.
                         </DialogDescription>
                     </DialogHeader>
                     <OnlineFieldset>

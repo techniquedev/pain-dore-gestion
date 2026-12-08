@@ -115,3 +115,17 @@ Choix faits en l'absence de réponse de la cliente (**à confirmer**) :
 - **Un seul mode de paiement par ticket** : ni carte, ni paiement mixte. Une référence Mobile Money ne paie qu'un ticket ; elle n'est pas vérifiée auprès de l'opérateur.
 - **Stock** : la vente sort du « Stock de vente » choisi à l'ouverture, à la pièce entière. Elle est refusée sous zéro même pour un produit dont le stock peut être négatif : la dérogation de RG-04 ne vaut pas en caisse.
 - **Chiffre d'affaires** : tickets non annulés, au jour de la vente (heure de Porto-Novo).
+
+## 08/12/2026 : compléments de la semaine 4
+
+**Demandé** : mise en rayon, remise des recettes (US-30), clôture d'une caisse oubliée, rapport de clôture en 80 mm, tolérance d'écart réglable. Cette section l'emporte sur la précédente.
+
+Choix faits en l'absence de réponse de la cliente (**à confirmer**) :
+
+- **Remise** : compté = fond laissé dans le tiroir + montant remis. Une seule remise par session, par la personne qui a compté, confirmée par une autre (gérant du site ou direction).
+- **Confirmation à l'aveugle** : le gérant saisit ce qu'il reçoit sans voir le montant remis. Tout écart ouvre une alerte à la direction ; la tolérance ne vaut que pour la clôture.
+- **Caisse oubliée** : motif obligatoire, signé par la personne qui compte. Si c'est le gérant, il remet ensuite la recette à une autre personne habilitée. Si c'est la direction, elle a déjà tout l'argent, fond compris : la remise est confirmée d'office.
+- **Rapport de clôture** : pour la direction et la personne qui a compté. Il montre les ventes, les espèces et le Mobile Money, ce qui remplace « aucun total de ses ventes, avant comme après la clôture ». La clôture reste à l'aveugle. **Risque** : une fois la caisse clôturée, la caissière peut calculer son écart.
+- **Gérant** : il voit les sessions de son site et leur fond, pour clôturer une caisse oubliée. Il ne voit ni les totaux, ni l'écart, ni le comptage d'un autre.
+- **Tolérance** : colonne `max_cash_gap` de `production_thresholds`, pour tous les sites ou par site. Sales la lit par le contrat `CashTolerance`.
+- **Mise en rayon** : immédiate, sans double validation, à la pièce entière. Elle ne compte ni en entrée ni en sortie dans l'évolution du stock d'un site.

@@ -25,6 +25,17 @@ use Inertia\Response;
 /** Écran de caisse : ouverture, vente, clôture. */
 final class RegisterController extends Controller
 {
+    public const COUNT_NAMES = ['counts' => 'comptage', 'counts.*' => 'nombre'];
+
+    /** @return array<string, list<string>> comptage par coupure */
+    public static function countRules(): array
+    {
+        return [
+            'counts' => ['required', 'array:'.implode(',', CashCount::DENOMINATIONS)],
+            'counts.*' => ['nullable', 'integer', 'min:0', 'max:100000'],
+        ];
+    }
+
     public function show(Request $request, Register $register, SalesAccess $access, SalesHistory $history): Response
     {
         $this->authorize(Permissions::SALE_CREATE);
@@ -86,10 +97,7 @@ final class RegisterController extends Controller
     public function close(Request $request, CloseCashSession $action): RedirectResponse
     {
         $this->authorize(Permissions::SALE_CREATE);
-        $data = $request->validate([
-            'counts' => ['required', 'array:'.implode(',', CashCount::DENOMINATIONS)],
-            'counts.*' => ['nullable', 'integer', 'min:0', 'max:100000'],
-        ], [], ['counts' => 'comptage', 'counts.*' => 'nombre']);
+        $data = $request->validate(self::countRules(), [], self::COUNT_NAMES);
         $action->handle($this->currentUser($request)->id, CashCount::of(array_map(intval(...), (array) $data['counts'])));
 
         // Même message quel que soit l'écart : il est réservé à la direction.

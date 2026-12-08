@@ -1,0 +1,63 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Sales\Application\Actions;
+
+use App\Modules\Identity\Application\Authorizer;
+use App\Modules\Identity\Domain\Permissions;
+use App\Modules\Sales\Application\CashBook;
+use App\Modules\Shared\Application\CodeGenerator;
+use App\Modules\Shared\Application\Transaction;
+use App\Modules\Shared\Domain\BusinessRuleViolation;
+use App\Modules\Shared\Domain\Id;
+use App\Modules\Shared\Domain\Money;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Remise des recettes, première étape (US-30) : la personne qui a compté la caisse remet
+ * les espèces, moins le fond qu'elle laisse dans le tiroir. Une seule remise par session.
+ */
+final class DeclareHandover
+{
+    public function __construct(
+        private readonly Authorizer $authorizer,
+        private readonly CodeGenerator $codes,
+        private readonly CashBook $book,
+    ) {}
+
+    /** @return string numéro du bordereau */
+    public function handle(string $actorId, string $sessionId, int $keptAmount): string
+    {
+        $this->codes->ensureAvailable();
+
+        return Transaction::run(function () use ($actorId, $sessionId, $keptAmount) {
+            $session = DB::table('cash_sessions')->where('id', $sessionId)->lockForUpdate()->first() ?? throw new BusinessRuleViolation('Session de caisse introuvable.');
+            if ($session->status !== 'closed') {
+                throw new BusinessRuleViolation('La caisse doit être clôturée avant la remise des recettes.');
+            }
+            $siteId = (string) $session->site_id;
+            if ((string) $session->closed_by !== $actorId || ! ($this->authorizer->allows($actorId, Permissions::SALE_CREATE, $siteId) || $this->authorizer->allows($actorId, Permissions::SESSION_CLOSE, $siteId))) {
+                throw new AuthorizationException('La recette est remise par la personne qui a compté la caisse.');
+            }
+            if (DB::table('cash_handovers')->where('session_id', $sessionId)->exists()) {
+                throw new BusinessRuleViolation('La recette de cette caisse est déjà remise.');
+            }
+            $counted = (int) $session->counted_amount;
+            if ($keptAmount < 0 || $keptAmount > $counted) {
+                throw new BusinessRuleViolation('Le fond laissé dans le tiroir est compris entre 0 et le montant compté ('.Money::fcfa($counted)->format().').');
+            }
+            $number = $this->codes->handover();
+            $id = Id::generate();
+            $values = [
+                'number' => $number, 'session_id' => $sessionId, 'status' => 'pending', 'kept_amount' => $keptAmount, 'declared_amount' => $counted - $keptAmount,
+                'declared_by' => $actorId, 'declared_at' => now('UTC')->format('Y-m-d H:i:s.u'),
+            ];
+            DB::table('cash_handovers')->insert($values + ['id' => $id, 'site_id' => $siteId] + $this->book->common($actorId));
+            $this->book->trace($actorId, 'sales.handover.declared', 'cash_handovers', $id, 1, $siteId, null, $values);
+
+            return $number;
+        });
+    }
+}

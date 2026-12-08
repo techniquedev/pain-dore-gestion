@@ -1,12 +1,16 @@
 import { SCREEN_ICONS } from '@/components/app/navigation';
+import { CloseDialog } from '@/components/shop/close-dialog';
+import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { Badge } from '@/shared/badge';
 import { type Column, DataTable } from '@/shared/data-table';
 import { EmptyState } from '@/shared/empty-state';
 import { formatDateTime, formatFcfa } from '@/shared/format';
+import { OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { type CashSession } from '@/types/sales';
-import { Banknote } from 'lucide-react';
+import { Banknote, Printer } from 'lucide-react';
+import { useState } from 'react';
 
 const amount = (value: number | null | undefined) => (
     <span className="whitespace-nowrap tabular-nums">{value === null || value === undefined ? '—' : formatFcfa(value)}</span>
@@ -45,11 +49,21 @@ const dates: Column<CashSession>[] = [
 const opening: Column<CashSession> = { key: 'opening', header: 'Fond', align: 'right', cell: (s) => amount(s.opening_amount) };
 const counted: Column<CashSession> = { key: 'counted', header: 'Compté', align: 'right', cell: (s) => amount(s.counted_amount) };
 
-const mine: Column<CashSession>[] = [session, ...dates, opening, counted];
-const all: Column<CashSession>[] = [
-    session,
-    { key: 'cashier', header: 'Tenue par', cell: (s) => s.cashier ?? '—' },
-    ...dates,
+const cashier: Column<CashSession> = {
+    key: 'cashier',
+    header: 'Tenue par',
+    cell: (s) => (
+        <span>
+            {s.cashier ?? '—'}
+            {s.close_reason && (
+                <span className="text-pd-muted block text-xs">
+                    Clôturée par {s.closed_by ?? '—'} : « {s.close_reason} »
+                </span>
+            )}
+        </span>
+    ),
+};
+const direction: Column<CashSession>[] = [
     {
         key: 'tickets',
         header: 'Tickets (annulés)',
@@ -68,24 +82,58 @@ const all: Column<CashSession>[] = [
     { key: 'gap', header: 'Écart', align: 'right', cell: (s) => gap(s.gap_amount) },
 ];
 
-/** Boutique › Sessions de caisse : écarts pour la direction ; chaque vendeur ne voit que ses comptages. */
-export default function Sessions({ sessions, can }: { sessions: CashSession[]; can: { view_gaps: boolean } }) {
+interface Props {
+    sessions: CashSession[];
+    denominations: number[];
+    can: { view_gaps: boolean; close: boolean };
+}
+
+/** Boutique › Sessions de caisse : écarts pour la direction, caisses oubliées pour le gérant, comptages pour chaque vendeur. */
+export default function Sessions({ sessions, denominations, can }: Props) {
+    const [closing, setClosing] = useState<CashSession | null>(null);
+    const actions: Column<CashSession> = {
+        key: 'actions',
+        header: <span className="sr-only">Actions</span>,
+        align: 'right',
+        cell: (s) =>
+            s.can_close ? (
+                <OnlineOnly>
+                    <Button size="sm" variant="outline" onClick={() => setClosing(s)}>
+                        Clôturer
+                    </Button>
+                </OnlineOnly>
+            ) : (
+                s.can_print && (
+                    <Button asChild size="sm" variant="outline">
+                        <a href={route('shop.sessions.report', s.id)} target="_blank" rel="noreferrer">
+                            <Printer className="size-4" /> Rapport
+                        </a>
+                    </Button>
+                )
+            ),
+    };
+
     return (
         <AppLayout title="Sessions de caisse">
             <PageHeader
                 icon={SCREEN_ICONS.cash_sessions}
                 title="Sessions de caisse"
                 subtitle={
-                    can.view_gaps ? 'Attendu = fond de caisse + ventes en espèces. Écart = compté − attendu.' : 'Vos ouvertures et vos comptages'
+                    can.view_gaps
+                        ? 'Attendu = fond de caisse + ventes en espèces. Écart = compté − attendu.'
+                        : can.close
+                          ? 'Caisses de votre site. Clôturez celle d’un vendeur qui l’a oubliée.'
+                          : 'Vos ouvertures et vos comptages'
                 }
             />
             <DataTable
-                columns={can.view_gaps ? all : mine}
+                columns={[session, cashier, ...dates, ...(can.view_gaps ? direction : [opening, counted]), actions]}
                 rows={sessions}
                 rowKey={(s) => s.id}
                 rowTone={(s) => (s.gap_amount ? 'danger' : null)}
                 empty={<EmptyState icon={Banknote}>Aucune session de caisse.</EmptyState>}
             />
+            {closing && <CloseDialog denominations={denominations} session={closing} onClose={() => setClosing(null)} />}
         </AppLayout>
     );
 }

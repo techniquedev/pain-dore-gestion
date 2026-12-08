@@ -89,6 +89,9 @@ final class Permissions
     /** Sorties de matières du magasin vers les ateliers du site (US-20). */
     public const ISSUE_CREATE = 'inventory.issue.create';
 
+    /** Mise en rayon : du stock de produits finis au stock de vente du site. */
+    public const SHELF_STOCK = 'inventory.shelf.stock';
+
     // Production : qui opère un atelier confirme aussi ses bons de sortie
     public const BAKERY_OPERATE = 'production.bakery.operate';
 
@@ -107,6 +110,11 @@ final class Permissions
 
     /** Montant attendu et écart des sessions de caisse (RG-10 : jamais pour qui tient la caisse). */
     public const CASH_GAP_VIEW = 'sales.session.view_gaps';
+
+    /** Caisse oubliée : clôturer celle d'un autre vendeur. */
+    public const SESSION_CLOSE = 'sales.session.close_other';
+
+    public const HANDOVER_CONFIRM = 'sales.handover.confirm';
 
     // Sync
     public const CONFLICT_RESOLVE = 'sync.conflict.resolve';
@@ -147,14 +155,17 @@ final class Permissions
             self::ALERT_MANAGE => 'Voir les écarts et traiter les alertes',
             self::EXPIRY_VIEW => 'Voir les alertes de péremption de ses sites',
             self::ISSUE_CREATE => 'Sortir des matières vers les ateliers',
+            self::SHELF_STOCK => 'Mettre en rayon les produits finis du site',
             self::BAKERY_OPERATE => 'Boulangerie : réception des matières, pétrissées et cuissons',
             self::PASTRY_OPERATE => 'Pâtisserie, yaourts et glaces : réception des matières et production',
             self::PRODUCTION_VIEW => 'Consulter la production de ses sites',
-            self::THRESHOLD_MANAGE => 'Modifier les seuils de contrôle de la production',
+            self::THRESHOLD_MANAGE => 'Modifier les seuils de contrôle (production, caisse)',
             self::SALE_CREATE => 'Tenir sa caisse et vendre sur son site',
             self::SALE_VIEW => 'Consulter tous les tickets de ses sites',
             self::SALE_CANCEL => 'Annuler un ticket, avec un motif',
             self::CASH_GAP_VIEW => 'Voir les sessions de caisse et leurs écarts',
+            self::SESSION_CLOSE => 'Clôturer la caisse d’un autre vendeur, avec un motif',
+            self::HANDOVER_CONFIRM => 'Recevoir et confirmer les remises de recettes',
             self::CONFLICT_RESOLVE => 'Résoudre les conflits de synchronisation',
         ];
     }
@@ -175,7 +186,7 @@ final class Permissions
             ))],
             'manager' => ['label' => 'Gérant', 'permissions' => [
                 self::USER_VIEW, self::SITE_VIEW, self::PRODUCT_VIEW, self::RECIPE_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::PRODUCTION_VIEW,
-                self::EXPIRY_VIEW, self::SALE_VIEW, self::SALE_CANCEL,
+                self::EXPIRY_VIEW, self::SHELF_STOCK, self::SALE_VIEW, self::SALE_CANCEL, self::SESSION_CLOSE, self::HANDOVER_CONFIRM,
             ]],
             // Lecture seule des matières premières de tous les sites : ni produits finis, ni bons de livraison.
             'purchasing' => ['label' => 'Responsable Service Achats', 'permissions' => [
@@ -184,7 +195,7 @@ final class Permissions
             'central_storekeeper' => ['label' => 'Magasinier central', 'permissions' => [
                 ...$storekeeper, self::PRODUCT_CREATE, self::PRODUCT_UPDATE, self::DELIVERY_SEND, self::DELIVERY_VIEW_SENT,
             ]],
-            'site_storekeeper' => ['label' => 'Magasinier de site', 'permissions' => [...$storekeeper, self::ISSUE_CREATE]],
+            'site_storekeeper' => ['label' => 'Magasinier de site', 'permissions' => [...$storekeeper, self::ISSUE_CREATE, self::SHELF_STOCK]],
             // Un ou plusieurs par site : réception à l'aveugle, stock de son site en quantités seulement, vente comme un boutiquier.
             'sales_agent' => ['label' => 'Agent commercial', 'permissions' => [
                 self::PRODUCT_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::DELIVERY_RECEIVE, self::SALE_CREATE,
