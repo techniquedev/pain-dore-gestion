@@ -18,6 +18,8 @@ interface ProductSheet {
     minimum: string;
     minimum_purchase: string | null;
     is_perishable: boolean;
+    shelf_life_days: number | null;
+    is_flour: boolean;
     has_photo: boolean;
     is_active: boolean;
     version: number;

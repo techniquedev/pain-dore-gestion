@@ -14,7 +14,11 @@ use stdClass;
 /** Lecture des alertes. Réservée à la direction : l'appelant vérifie inventory.alert.manage. */
 final class Alerts
 {
-    private const TYPES = ['gap' => 'Écart de livraison', 'damage' => 'Articles abîmés'];
+    private const TYPES = [
+        'gap' => 'Écart de livraison', 'damage' => 'Articles abîmés',
+        'low_yield' => 'Rendement trop bas', 'scrap_rate' => 'Taux de rebut élevé',
+        'recipe_gap' => 'Écart avec la recette', 'consumption_gap' => 'Écart de consommation',
+    ];
 
     private const SEVERITIES = ['high' => 'Élevée', 'medium' => 'Moyenne'];
 
@@ -29,10 +33,10 @@ final class Alerts
     /** @return list<array<string, mixed>> de la plus récente à la plus ancienne */
     public function list(bool $openOnly = false, ?string $siteId = null, int $limit = 200): array
     {
-        $rows = DB::table('alerts as a')->join('stock_transfers as t', 't.id', '=', 'a.transfer_id')
+        $rows = DB::table('alerts as a')
             ->when($openOnly, fn ($q) => $q->where('a.status', '<>', AlertStatus::Closed->value))
             ->when($siteId !== null, fn ($q) => $q->where('a.site_id', $siteId))
-            ->orderByDesc('a.created_at')->orderByDesc('a.number')->limit($limit)->get(['a.*', 't.number as delivery_number']);
+            ->orderByDesc('a.created_at')->orderByDesc('a.number')->limit($limit)->get();
         $names = $this->accounts->names(array_values(array_unique($rows->pluck('handled_by')->filter()->map(fn ($id) => (string) $id)->all())));
         $sites = array_column($this->sites->all(), null, 'id');
 
@@ -44,8 +48,9 @@ final class Alerts
             'severity_label' => self::SEVERITIES[$a->severity] ?? (string) $a->severity,
             'status' => (string) $a->status,
             'status_label' => AlertStatus::from((string) $a->status)->label(),
-            'delivery_id' => (string) $a->transfer_id,
-            'delivery_number' => (string) $a->delivery_number,
+            'subject_type' => (string) $a->subject_type,   // transfer, production_batch ou workshop_day
+            'subject_id' => (string) $a->subject_id,
+            'subject_number' => (string) $a->subject_number,
             'site' => isset($sites[$a->site_id]) ? "{$sites[$a->site_id]['code']} · {$sites[$a->site_id]['name']}" : '',
             'detail' => (string) $a->detail,
             'closing_comment' => $a->closing_comment,

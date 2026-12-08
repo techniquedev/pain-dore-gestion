@@ -74,6 +74,12 @@ final class DemoSeeder extends Seeder
     /** Lot et DLC demandés à la réception : levure, œufs, margarine. Les produits finis le sont tous. */
     public const PERISHABLE_MATERIALS = ['MP-0002', 'MP-0006', 'MP-0007'];
 
+    /** Ateliers des catégories ; les autres se font en pâtisserie. */
+    public const LINES = ['Boulangerie' => 'bakery', 'Yaourt' => 'dairy', 'Glace' => 'dairy'];
+
+    /** catégorie => durée de conservation en jours (valeurs de démonstration, à confirmer) */
+    public const SHELF_LIFE = ['Boulangerie' => 2, 'Viennoiserie' => 2, 'Pâtisserie' => 3, 'Yaourt' => 21, 'Glace' => 180];
+
     /** sku => [nom, catégorie, format, grammage, prix détail, prix gros, fiche technique] */
     public const FINISHED_PRODUCTS = [
         'PF-0001' => ['Pain standard', 'Boulangerie', '150 g', '150', 150, 130, 'REC-0001'],
@@ -130,7 +136,7 @@ final class DemoSeeder extends Seeder
             foreach (array_keys(self::CATEGORIES) as $i => $name) {
                 if ($this->existingId($this->categoryQuery($name)) === null) {
                     DB::table('product_categories')->insert(['id' => Id::generate(), 'code' => CodeGenerator::CATEGORY.sprintf('%04d', $i + 1),
-                        'name' => $name, 'kind' => self::CATEGORIES[$name]] + $common);
+                        'name' => $name, 'kind' => self::CATEGORIES[$name], 'production_line' => self::LINES[$name] ?? 'pastry'] + $common);
                 }
             }
             CodeGenerator::reserve(CodeGenerator::CATEGORY, count(self::CATEGORIES));
@@ -143,6 +149,7 @@ final class DemoSeeder extends Seeder
                     'name' => $name, 'type' => 'raw', 'category_id' => $this->categoryId('Matières premières'),
                     'stock_unit_id' => $this->unitId($unit), 'purchase_unit_id' => $this->unitId($purchaseUnit),
                     'alert_threshold' => $minimum, 'is_perishable' => in_array($sku, self::PERISHABLE_MATERIALS, true),
+                    'is_flour' => $sku === 'MP-0001',
                 ], $common);
                 if (! DB::table('product_costs')->where('product_id', $id)->whereNull('valid_to')->exists()) {
                     DB::table('product_costs')->insert(['id' => Id::generate(), 'product_id' => $id, 'amount' => $cost, 'valid_from' => $now] + $common);
@@ -158,7 +165,9 @@ final class DemoSeeder extends Seeder
                     'name' => $name, 'type' => 'finished', 'category_id' => $this->categoryId($category),
                     'stock_unit_id' => $this->unitId('pc'), 'format' => $format, 'unit_weight_grams' => $weight,
                     'recipe_code' => $recipe, 'alert_threshold' => '0', 'is_perishable' => true,
+                    'shelf_life_days' => self::SHELF_LIFE[$category],
                 ], $common);
+                DB::table('products')->where('id', $id)->whereNull('shelf_life_days')->update(['shelf_life_days' => self::SHELF_LIFE[$category]]);
                 foreach (['retail' => $retail, 'wholesale' => $wholesale] as $type => $amount) {
                     $exists = DB::table('product_prices')->where('product_id', $id)->where('price_type', $type)->whereNull('site_id')->exists();
                     if ($amount !== null && ! $exists) {

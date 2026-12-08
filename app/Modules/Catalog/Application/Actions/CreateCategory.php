@@ -24,7 +24,7 @@ final class CreateCategory
         private readonly CodeGenerator $codes,
     ) {}
 
-    public function handle(string $actorId, string $name, string $kind = 'finished'): string
+    public function handle(string $actorId, string $name, string $kind = 'finished', string $line = 'pastry'): string
     {
         $this->authorizer->ensure($actorId, Permissions::CATEGORY_MANAGE);
         $name = trim($name);
@@ -35,14 +35,18 @@ final class CreateCategory
             throw new BusinessRuleViolation('Type de catégorie invalide.');
         }
 
-        return Transaction::run(function () use ($actorId, $name, $kind) {
+        if (! in_array($line, ['bakery', 'pastry', 'dairy'], true)) {
+            throw new BusinessRuleViolation('Atelier de production invalide.');
+        }
+
+        return Transaction::run(function () use ($actorId, $name, $kind, $line) {
             $exists = DB::table('product_categories')->whereNull('deleted_at')
                 ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->lockForUpdate()->exists();
             if ($exists) {
                 throw new BusinessRuleViolation("La catégorie « {$name} » existe déjà.");
             }
             $id = Id::generate();
-            $values = ['code' => $this->codes->category(), 'name' => $name, 'kind' => $kind];
+            $values = ['code' => $this->codes->category(), 'name' => $name, 'kind' => $kind, 'production_line' => $line];
             $now = now('UTC');
             DB::table('product_categories')->insert([
                 'id' => $id, 'version' => 1, 'created_at' => $now, 'updated_at' => $now, 'created_by' => $actorId,

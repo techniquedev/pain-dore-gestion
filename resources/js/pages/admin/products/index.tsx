@@ -9,7 +9,7 @@ import { CostHeader } from '@/shared/cost-header';
 import { type Column, DataTable } from '@/shared/data-table';
 import { EmptyState } from '@/shared/empty-state';
 import { FilterTabs } from '@/shared/filter-tabs';
-import { Field } from '@/shared/form';
+import { Field, NativeSelect } from '@/shared/form';
 import { formatFcfa, formatUnits } from '@/shared/format';
 import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
@@ -268,7 +268,7 @@ export default function ProductsIndex({ tab, products, materials, categories, un
 }
 
 function CategoryDialog({ kind, onClose }: { kind: ProductType; onClose: () => void }) {
-    const { data, setData, post, processing, errors } = useForm({ name: '', kind });
+    const { data, setData, post, processing, errors } = useForm({ name: '', kind, production_line: 'pastry' });
     const formErrors = errors as Partial<Record<'name' | 'action', string>>;
 
     const submit: FormEventHandler = (e) => {
@@ -289,6 +289,19 @@ function CategoryDialog({ kind, onClose }: { kind: ProductType; onClose: () => v
                         <Field id="category-name" label="Nom" error={formErrors.name}>
                             <Input id="category-name" value={data.name} onChange={(e) => setData('name', e.target.value)} required maxLength={100} />
                         </Field>
+                        {kind === 'finished' && (
+                            <Field id="category-line" label="Atelier de fabrication">
+                                <NativeSelect
+                                    id="category-line"
+                                    value={data.production_line}
+                                    onChange={(e) => setData('production_line', e.target.value)}
+                                >
+                                    <option value="bakery">Atelier boulangerie</option>
+                                    <option value="pastry">Atelier pâtisserie</option>
+                                    <option value="dairy">Atelier yaourts et glaces</option>
+                                </NativeSelect>
+                            </Field>
+                        )}
                     </OnlineFieldset>
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" onClick={onClose}>

@@ -1,0 +1,73 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Inventory\Infrastructure;
+
+use App\Modules\Inventory\Application\Actions\RecordStockMovement;
+use App\Modules\Inventory\Application\Data\MovementLine;
+use App\Modules\Inventory\Domain\IssueStatus;
+use App\Modules\Inventory\Domain\MovementType;
+use App\Modules\Inventory\Domain\WarehouseType;
+use App\Modules\Shared\Application\Contracts\StockMove;
+use App\Modules\Shared\Application\Contracts\WorkshopStock;
+use App\Modules\Shared\Domain\Decimal;
+use Carbon\CarbonImmutable;
+use DateTimeInterface;
+use Illuminate\Support\Facades\DB;
+
+final class DatabaseWorkshopStock implements WorkshopStock
+{
+    public function __construct(private readonly RecordStockMovement $movements) {}
+
+    public function workshops(array $siteIds, array $lines): array
+    {
+        $types = array_filter(WarehouseType::cases(), fn (WarehouseType $t) => in_array($t->line(), $lines, true));
+
+        return array_values(DB::table('warehouses')->whereIn('site_id', $siteIds)->whereIn('type', array_column($types, 'value'))
+            ->where('is_active', true)->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name', 'site_id', 'type'])
+            ->map(fn (object $w) => [
+                'id' => (string) $w->id, 'code' => (string) $w->code, 'name' => (string) $w->name, 'site_id' => (string) $w->site_id, 'line' => (string) WarehouseType::from((string) $w->type)->line(),
+            ])->all());
+    }
+
+    public function finishedGoods(string $siteId): ?string
+    {
+        $id = DB::table('warehouses')->where('site_id', $siteId)->where('type', WarehouseType::FinishedGoods->value)
+            ->where('is_active', true)->whereNull('deleted_at')->orderBy('code')->value('id');
+
+        return $id === null ? null : (string) $id;
+    }
+
+    public function levels(string $warehouseId): array
+    {
+        $levels = [];
+        foreach (DB::table('stock_levels')->where('warehouse_id', $warehouseId)->where('quantity', '>', 0)->get(['product_id', 'quantity']) as $l) {
+            $levels[(string) $l->product_id] = Decimal::trim((string) $l->quantity);
+        }
+
+        return $levels;
+    }
+
+    public function move(string $actorId, string $permission, array $moves, array $reference): void
+    {
+        $this->movements->handle($actorId, array_map(fn (StockMove $m) => new MovementLine(
+            $m->warehouseId, $m->productId, $m->incoming ? MovementType::In : MovementType::Out, $m->quantity, $m->reason,
+        ), $moves), $reference, null, $permission);
+    }
+
+    public function issued(string $workshopId, DateTimeInterface $from, DateTimeInterface $to): array
+    {
+        $utc = fn (DateTimeInterface $d) => CarbonImmutable::instance($d)->utc()->format('Y-m-d H:i:s.u');
+        $rows = DB::table('workshop_issue_lines as l')->join('workshop_issues as i', 'i.id', '=', 'l.issue_id')
+            ->where('i.workshop_id', $workshopId)->where('i.status', IssueStatus::Confirmed->value)
+            ->where('i.decided_at', '>=', $utc($from))->where('i.decided_at', '<', $utc($to))
+            ->groupBy('l.product_id')->selectRaw('l.product_id, SUM(l.quantity) AS quantity')->get();
+        $issued = [];
+        foreach ($rows as $row) {
+            $issued[(string) $row->product_id] = (string) $row->quantity;
+        }
+
+        return $issued;
+    }
+}

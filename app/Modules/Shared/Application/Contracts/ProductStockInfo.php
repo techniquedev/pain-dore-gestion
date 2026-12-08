@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace App\Modules\Shared\Application\Contracts;
 
+use App\Modules\Shared\Domain\BusinessRuleViolation;
+use App\Modules\Shared\Domain\Decimal;
+use App\Modules\Shared\Domain\Quantity;
+use InvalidArgumentException;
+
 /**
  * Ce qu'un autre module (Inventory…) peut savoir d'un produit, sans lire les tables du Catalogue.
  * Quantités et facteurs en chaînes décimales, montants en FCFA entiers.
@@ -27,5 +32,45 @@ final class ProductStockInfo
         public readonly ?string $purchaseFactor = null,   // unités de stock par unité d'achat : « 50 »
         public readonly ?int $referenceCost = null,       // FCFA par unité d'achat (ou de stock sans unité d'achat)
         public readonly bool $isPerishable = false,       // lot et DLC demandés à la réception
+        public readonly ?string $categoryId = null,
+        public readonly ?string $category = null,
+        public readonly ?string $productionLine = null,   // produit fini : bakery, pastry ou dairy
+        public readonly ?string $format = null,
+        public readonly ?string $unitWeightGrams = null,
+        public readonly ?int $shelfLifeDays = null,
+        public readonly bool $isFlour = false,            // comptée en sacs dans le rendement (RG-01)
     ) {}
+
+    /** « Pain standard 150 g ». */
+    public function title(): string
+    {
+        return $this->format === null ? $this->name : "{$this->name} {$this->format}";
+    }
+
+    /** Quantité saisie en unité de stock ou d'achat (stock|purchase), convertie exactement en unité de stock. */
+    public function toStock(string $quantity, string $unit): Quantity
+    {
+        try {
+            $value = Decimal::normalize($quantity);
+            if ($unit !== 'stock') {
+                if ($unit !== 'purchase' || $this->purchaseFactor === null) {
+                    throw new BusinessRuleViolation("{$this->name} n’a pas d’unité d’achat : saisir la quantité en {$this->stockUnitCode}.");
+                }
+                $value = Decimal::round(Decimal::mul($value, $this->purchaseFactor), 3);
+            }
+
+            return Quantity::of($value, 'stock');
+        } catch (InvalidArgumentException) {
+            throw new BusinessRuleViolation("Quantité invalide pour {$this->name} (3 décimales au plus).");
+        }
+    }
+
+    /** Quantité en unité de stock : « 15 kg », « 2,5 kg », « 12 unités ». */
+    public function display(string $quantity): string
+    {
+        $value = Decimal::trim(Decimal::round($quantity, 3));
+        $unit = Decimal::compare(ltrim($value, '-'), '2') >= 0 ? $this->stockUnitPlural : $this->stockUnitShort;
+
+        return str_replace('.', ',', $value).' '.($unit !== '' ? $unit : $this->stockUnitCode);
+    }
 }

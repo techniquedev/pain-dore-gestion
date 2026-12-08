@@ -29,6 +29,8 @@ final class SaveProductRequest extends FormRequest
             'packaging_quantity' => ['nullable', $decimal, 'required_with:packaging_name'],
             'minimum' => ['nullable', $decimal],
             'is_perishable' => ['boolean'],
+            'shelf_life_days' => ['nullable', 'integer', 'min:0', 'max:3650'],
+            'is_flour' => ['boolean'],
             'photo' => PhotoStore::RULES,
             'format' => ['nullable', 'string', 'max:30'],
             'unit_weight_grams' => ['nullable', $decimal],
@@ -56,7 +58,7 @@ final class SaveProductRequest extends FormRequest
         return [
             'name' => 'nom', 'description' => 'description', 'category_id' => 'catégorie', 'stock_unit_id' => 'unité de stock',
             'purchase_unit_id' => 'unité d’achat', 'packaging_name' => 'conditionnement', 'packaging_quantity' => 'quantité par conditionnement',
-            'minimum' => 'stock minimum', 'is_perishable' => 'périssable', 'photo' => 'photo', 'format' => 'format',
+            'minimum' => 'stock minimum', 'is_perishable' => 'périssable', 'shelf_life_days' => 'durée de conservation', 'is_flour' => 'farine', 'photo' => 'photo', 'format' => 'format',
             'unit_weight_grams' => 'grammage', 'recipe_code' => 'fiche technique', 'retail_price' => 'prix détail',
             'wholesale_price' => 'prix gros', 'reference_cost' => 'coût de référence',
         ];

@@ -20,6 +20,8 @@ final class ProductSheet
         public readonly ?string $format = null,            // produit fini : 150 g, pot 125 ml
         public readonly ?string $unitWeightGrams = null,   // produit fini : grammage (recette EPS)
         public readonly ?string $recipeCode = null,        // produit fini : fiche technique
+        public readonly ?int $shelfLifeDays = null,        // périssable : durée de conservation
+        public readonly bool $isFlour = false,             // matière : comptée en sacs dans le rendement (RG-01)
     ) {}
 
     /** @param array<string, mixed> $input données validées par la FormRequest */
@@ -40,6 +42,8 @@ final class ProductSheet
             format: $optional('format'),
             unitWeightGrams: $optional('unit_weight_grams'),
             recipeCode: $optional('recipe_code'),
+            shelfLifeDays: $optional('shelf_life_days') === null ? null : (int) $input['shelf_life_days'],
+            isFlour: (bool) ($input['is_flour'] ?? false),
         );
     }
 }

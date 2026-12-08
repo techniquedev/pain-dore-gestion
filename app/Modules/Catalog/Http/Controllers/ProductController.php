@@ -109,8 +109,10 @@ final class ProductController extends Controller
     public function storeCategory(Request $request, CreateCategory $action): RedirectResponse
     {
         $this->authorize(Permissions::CATEGORY_MANAGE);
-        $data = $request->validate(['name' => ['required', 'string', 'max:100'], 'kind' => ['nullable', 'in:finished,raw']], [], ['name' => 'nom']);
-        $action->handle($this->currentUser($request)->id, (string) $data['name'], (string) ($data['kind'] ?? 'finished'));
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:100'], 'kind' => ['nullable', 'in:finished,raw'], 'production_line' => ['nullable', 'in:bakery,pastry,dairy'],
+        ], [], ['name' => 'nom', 'production_line' => 'atelier']);
+        $action->handle($this->currentUser($request)->id, (string) $data['name'], (string) ($data['kind'] ?? 'finished'), (string) ($data['production_line'] ?? 'pastry'));
 
         return back()->with('success', 'Catégorie ajoutée.');
     }

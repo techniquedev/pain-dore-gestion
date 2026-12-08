@@ -83,8 +83,10 @@ export interface AlertRow {
     severity_label: string;
     status: 'new' | 'in_progress' | 'closed';
     status_label: string;
-    delivery_id: string | null;
-    delivery_number: string | null;
+    /** Bon de livraison, lot de production ou journée d'un atelier. */
+    subject_type: 'transfer' | 'production_batch' | 'workshop_day';
+    subject_id: string;
+    subject_number: string;
     site: string;
     detail: string;
     closing_comment: string | null;

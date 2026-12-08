@@ -6,6 +6,7 @@ use App\Modules\Inventory\Http\Controllers\AlertController;
 use App\Modules\Inventory\Http\Controllers\DeliveryController;
 use App\Modules\Inventory\Http\Controllers\StockController;
 use App\Modules\Inventory\Http\Controllers\WarehouseController;
+use App\Modules\Inventory\Http\Controllers\WorkshopIssueController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['web', 'auth'])->group(function () {
@@ -29,6 +30,13 @@ Route::middleware(['web', 'auth'])->group(function () {
     Route::post('stocks/deliveries/{delivery}/cancel', [DeliveryController::class, 'cancel'])->whereUuid('delivery')->name('stocks.deliveries.cancel');
     Route::post('stocks/deliveries/{delivery}/receive', [DeliveryController::class, 'receive'])->whereUuid('delivery')->name('stocks.deliveries.receive');
     Route::get('stocks/deliveries/{delivery}/lines/{line}/photo', [DeliveryController::class, 'photo'])->whereUuid(['delivery', 'line'])->name('stocks.deliveries.photo');
+
+    // Sorties vers les ateliers : émission (magasin), confirmation ou refus (atelier).
+    Route::get('stocks/issues', [WorkshopIssueController::class, 'index'])->name('stocks.issues.index');
+    Route::post('stocks/issues', [WorkshopIssueController::class, 'store'])->name('stocks.issues.store');
+    Route::get('production/materials', [WorkshopIssueController::class, 'materials'])->name('production.materials');
+    Route::post('production/materials/{issue}/confirm', [WorkshopIssueController::class, 'confirm'])->whereUuid('issue')->name('production.materials.confirm');
+    Route::post('production/materials/{issue}/refuse', [WorkshopIssueController::class, 'refuse'])->whereUuid('issue')->name('production.materials.refuse');
 
     // Pilotage › Alertes.
     Route::get('alerts', [AlertController::class, 'index'])->name('alerts.index');

@@ -7,7 +7,7 @@ namespace App\Modules\Identity\Domain;
 /**
  * Catalogue des permissions et matrice des rôles par défaut (cahier des charges B.3).
  * Règle : le code vérifie une permission, jamais un nom de rôle.
- * Seules les permissions des modules livrés (Identity, Catalog, Inventory, Sync)
+ * Seules les permissions des modules livrés (Identity, Catalog, Inventory, Production, Sync)
  * existent : les rôles recevront les autres avec les lots suivants.
  */
 final class Permissions
@@ -83,6 +83,18 @@ final class Permissions
     /** Écarts et alertes. */
     public const ALERT_MANAGE = 'inventory.alert.manage';
 
+    /** Sorties de matières du magasin vers les ateliers du site (US-20). */
+    public const ISSUE_CREATE = 'inventory.issue.create';
+
+    // Production : qui opère un atelier confirme aussi ses bons de sortie
+    public const BAKERY_OPERATE = 'production.bakery.operate';
+
+    public const PASTRY_OPERATE = 'production.pastry.operate';
+
+    public const PRODUCTION_VIEW = 'production.batch.view';
+
+    public const THRESHOLD_MANAGE = 'production.threshold.manage';
+
     // Sync
     public const CONFLICT_RESOLVE = 'sync.conflict.resolve';
 
@@ -120,6 +132,11 @@ final class Permissions
             self::DELIVERY_VIEW_SENT => 'Voir les quantités envoyées',
             self::DELIVERY_VIEW_RECEIVED => 'Voir les quantités reçues de tous les sites',
             self::ALERT_MANAGE => 'Voir les écarts et traiter les alertes',
+            self::ISSUE_CREATE => 'Sortir des matières vers les ateliers',
+            self::BAKERY_OPERATE => 'Boulangerie : réception des matières, pétrissées et cuissons',
+            self::PASTRY_OPERATE => 'Pâtisserie, yaourts et glaces : réception des matières et production',
+            self::PRODUCTION_VIEW => 'Consulter la production de ses sites',
+            self::THRESHOLD_MANAGE => 'Modifier les seuils de contrôle de la production',
             self::CONFLICT_RESOLVE => 'Résoudre les conflits de synchronisation',
         ];
     }
@@ -134,9 +151,12 @@ final class Permissions
         ];
 
         return [
-            'director' => ['label' => 'Directeur Général', 'permissions' => array_keys(self::all())],
+            // Tout, sauf la saisie de production (B.3 : lecture et validation).
+            'director' => ['label' => 'Directeur Général', 'permissions' => array_values(array_diff(
+                array_keys(self::all()), [self::BAKERY_OPERATE, self::PASTRY_OPERATE],
+            ))],
             'manager' => ['label' => 'Gérant', 'permissions' => [
-                self::USER_VIEW, self::SITE_VIEW, self::PRODUCT_VIEW, self::RECIPE_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED,
+                self::USER_VIEW, self::SITE_VIEW, self::PRODUCT_VIEW, self::RECIPE_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::PRODUCTION_VIEW,
             ]],
             // Lecture seule des matières premières de tous les sites : ni produits finis, ni bons de livraison.
             'purchasing' => ['label' => 'Responsable Service Achats', 'permissions' => [
@@ -145,14 +165,14 @@ final class Permissions
             'central_storekeeper' => ['label' => 'Magasinier central', 'permissions' => [
                 ...$storekeeper, self::PRODUCT_CREATE, self::PRODUCT_UPDATE, self::DELIVERY_SEND, self::DELIVERY_VIEW_SENT,
             ]],
-            'site_storekeeper' => ['label' => 'Magasinier de site', 'permissions' => $storekeeper],
+            'site_storekeeper' => ['label' => 'Magasinier de site', 'permissions' => [...$storekeeper, self::ISSUE_CREATE]],
             // Un ou plusieurs par site : réception à l'aveugle, stock de son site en quantités seulement.
             'sales_agent' => ['label' => 'Agent commercial', 'permissions' => [
                 self::PRODUCT_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::DELIVERY_RECEIVE,
             ]],
-            'baker' => ['label' => 'Boulanger', 'permissions' => $productsOnly],
-            'oven_operator' => ['label' => 'Enfourneur', 'permissions' => $productsOnly],
-            'pastry_operator' => ['label' => 'Pâtissier / Opératrice yaourts-glaces', 'permissions' => $productsOnly],
+            // Pétrissée et cuisson : le rôle enfourneur n'existe plus.
+            'baker' => ['label' => 'Boulanger', 'permissions' => [self::PRODUCT_VIEW, self::BAKERY_OPERATE]],
+            'pastry_operator' => ['label' => 'Pâtissier / Opératrice yaourts-glaces', 'permissions' => [self::PRODUCT_VIEW, self::PASTRY_OPERATE]],
             'shopkeeper' => ['label' => 'Boutiquier', 'permissions' => $productsOnly],
             'cashier' => ['label' => 'Caissière', 'permissions' => $productsOnly],
             'driver' => ['label' => 'Livreur', 'permissions' => $productsOnly],

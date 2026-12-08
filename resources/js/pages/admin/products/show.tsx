@@ -122,6 +122,8 @@ function ProductForm({
         packaging_quantity: '',
         minimum: product.minimum,
         is_perishable: product.is_perishable,
+        shelf_life_days: product.shelf_life_days === null ? '' : String(product.shelf_life_days),
+        is_flour: product.is_flour,
         photo: null as File | null,
         format: product.type === 'finished' ? (product.format ?? '') : '',
         unit_weight_grams: product.type === 'finished' ? (product.unit_weight_grams ?? '') : '',

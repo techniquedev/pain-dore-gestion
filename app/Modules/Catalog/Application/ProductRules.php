@@ -40,6 +40,10 @@ final class ProductRules
             throw new BusinessRuleViolation('Le grammage doit être positif.');
         }
 
+        if ($sheet->shelfLifeDays !== null && $sheet->shelfLifeDays < 0) {
+            throw new BusinessRuleViolation('La durée de conservation ne peut pas être négative.');
+        }
+
         $values = [
             'name' => $name,
             'description' => $sheet->description === null ? null : trim($sheet->description),
@@ -47,6 +51,8 @@ final class ProductRules
             'purchase_unit_id' => $this->purchaseUnit($actorId, $sheet, $stockUnitId),
             'alert_threshold' => $minimum->toDecimal(),
             'is_perishable' => $sheet->isPerishable,
+            'shelf_life_days' => $sheet->isPerishable ? $sheet->shelfLifeDays : null,
+            'is_flour' => $type === 'raw' && $sheet->isFlour,
         ];
         if ($sheet->photoPath !== null) {
             $values['photo_path'] = $sheet->photoPath;

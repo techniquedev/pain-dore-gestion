@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Inventory\Domain;
 
+use App\Modules\Identity\Domain\Permissions;
+
 /** Type d'emplacement de stockage (table warehouses). */
 enum WarehouseType: string
 {
@@ -15,6 +17,27 @@ enum WarehouseType: string
     case WorkshopDairy = 'workshop_dairy';
     case FinishedGoods = 'finished_goods';
     case SalesStock = 'sales_stock';
+
+    /** Ligne de production de l'atelier, null pour les autres emplacements. */
+    public function line(): ?string
+    {
+        return match ($this) {
+            self::WorkshopBakery => 'bakery',
+            self::WorkshopPastry => 'pastry',
+            self::WorkshopDairy => 'dairy',
+            default => null,
+        };
+    }
+
+    /** Droit de la personne responsable de l'atelier. */
+    public function operator(): ?string
+    {
+        return match ($this) {
+            self::WorkshopBakery => Permissions::BAKERY_OPERATE,
+            self::WorkshopPastry, self::WorkshopDairy => Permissions::PASTRY_OPERATE,
+            default => null,
+        };
+    }
 
     public function label(): string
     {

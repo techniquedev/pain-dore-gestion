@@ -12,15 +12,16 @@ interface Props {
     products: ProductOption[];
     errors: Record<string, string | undefined>;
     onChange: (lines: EditableLine[]) => void;
+    label?: string;
 }
 
-/** Articles et quantités demandées d'un bon (création et modification par la direction). */
-export function LinesEditor({ lines, products, errors, onChange }: Props) {
+/** Articles et quantités d'un bon (livraison : création et modification ; sortie vers un atelier). */
+export function LinesEditor({ lines, products, errors, onChange, label = 'Articles et quantités demandées' }: Props) {
     const setLine = (i: number, patch: Partial<EditableLine>) => onChange(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
 
     return (
         <div className="grid gap-3">
-            <span className="text-pd-neutral text-[13px] font-medium">Articles et quantités demandées</span>
+            <span className="text-pd-neutral text-[13px] font-medium">{label}</span>
             {lines.map((line, i) => {
                 const product = products.find((p) => p.id === line.product_id);
                 const error = errors[`lines.${i}.product_id`] ?? errors[`lines.${i}.quantity`] ?? errors[`lines.${i}.unit`];
@@ -38,7 +39,7 @@ export function LinesEditor({ lines, products, errors, onChange }: Props) {
                                 <ProductOptions products={products} />
                             </NativeSelect>
                             <Input
-                                aria-label={`Quantité demandée ligne ${i + 1}`}
+                                aria-label={`Quantité ligne ${i + 1}`}
                                 inputMode="decimal"
                                 placeholder="Quantité"
                                 required

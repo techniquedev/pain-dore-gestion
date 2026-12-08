@@ -129,6 +129,8 @@ final class CatalogQueries
             'purchase_unit_short' => $p->purchase_short === null ? null : (string) $p->purchase_short,
             'purchase_unit_plural' => $p->purchase_plural === null ? null : (string) $p->purchase_plural,
             'is_perishable' => (bool) $p->is_perishable,
+            'shelf_life_days' => $p->shelf_life_days === null ? null : (int) $p->shelf_life_days,
+            'is_flour' => (bool) $p->is_flour,
             'has_photo' => $p->photo_path !== null,
             'is_active' => (bool) $p->is_active,
             'version' => (int) $p->version,
@@ -277,6 +279,39 @@ final class CatalogQueries
         );
 
         return $this->costPerPiece($recipe, $product->unit_weight_grams === null ? null : (string) $product->unit_weight_grams);
+    }
+
+    /**
+     * Matières théoriques de plusieurs produits d'après leur recette actuelle, en unité
+     * de stock. Null si un produit n'a pas de recette utilisable.
+     *
+     * @param  array<string, int>  $pieces  produit => pièces
+     * @return array<string, string>|null matière => quantité
+     */
+    public function recipeNeeds(array $pieces): ?array
+    {
+        $stockFactors = DB::table('products as p')->join('units as u', 'u.id', '=', 'p.stock_unit_id')->where('p.type', 'raw')->pluck('u.factor_to_base', 'p.id');
+        $needs = [];
+        foreach ($pieces as $productId => $count) {
+            $product = DB::table('products')->where('id', $productId)->first(['recipe_code', 'unit_weight_grams']);
+            $recipe = $product === null || $product->recipe_code === null ? null : $this->currentRecipe((string) $product->recipe_code);
+            if ($product === null || $recipe === null || ($recipe['kind'] === 'eps' && $product->unit_weight_grams === null)) {
+                return null;
+            }
+            // Nombre d'unités de production (fournée, cuve…) que représentent ces pièces.
+            $batches = $recipe['kind'] === 'eps'
+                ? Decimal::div(Decimal::mul($count, (string) $product->unit_weight_grams), (string) $recipe['dough_weight_grams'])
+                : Decimal::div($count, (string) $recipe['yield']);
+            /** @var list<array{ingredient_id: string, cost_input: array{quantity: string, unit_factor: string}}> $lines */
+            $lines = $recipe['lines'];
+            foreach ($lines as $line) {
+                $id = $line['ingredient_id'];
+                $quantity = Decimal::div(Decimal::mul($line['cost_input']['quantity'], $line['cost_input']['unit_factor']), (string) $stockFactors[$id]);
+                $needs[$id] = Decimal::add($needs[$id] ?? '0', Decimal::mul($quantity, $batches));
+            }
+        }
+
+        return array_map(fn (string $q) => Decimal::round($q, 3), $needs);
     }
 
     /**

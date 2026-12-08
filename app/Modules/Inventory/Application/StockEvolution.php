@@ -123,6 +123,8 @@ final class StockEvolution
             ->where('m.product_id', $productId)
             ->when($siteIds !== null, fn (Builder $q) => $q->whereIn('m.site_id', $siteIds ?? []))
             ->when($warehouseId !== null, fn (Builder $q) => $q->where('m.warehouse_id', $warehouseId))
+            // Magasin vers atelier du même site : ni entrée ni sortie, sauf pour un emplacement choisi.
+            ->when($warehouseId === null, fn (Builder $q) => $q->whereRaw('m.reference_type IS DISTINCT FROM ?', [WorkshopIssues::REFERENCE]))
             ->whereRaw("(NOT COALESCE({$internal}, FALSE) OR t.status = ?)", [...$bindings, DeliveryStatus::Received->value])
             ->select('m.quantity')
             ->selectRaw("CASE WHEN {$internal} THEN t.received_at ELSE m.occurred_at END AS at", $bindings)

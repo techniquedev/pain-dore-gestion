@@ -49,19 +49,19 @@ export default function AlertsIndex({ alerts }: { alerts: AlertRow[] }) {
             ),
         },
         {
-            key: 'delivery',
-            header: 'Bon concerné',
+            key: 'subject',
+            header: 'Concerne',
             cell: (a) => (
                 <span>
-                    {a.delivery_id ? (
+                    {a.subject_type !== 'workshop_day' ? (
                         <Link
-                            href={route('stocks.deliveries.show', a.delivery_id)}
+                            href={route(a.subject_type === 'transfer' ? 'stocks.deliveries.show' : 'production.batches.show', a.subject_id)}
                             className="text-pd-accent hover:text-pd-accent-strong font-semibold whitespace-nowrap"
                         >
-                            {a.delivery_number}
+                            {a.subject_number}
                         </Link>
                     ) : (
-                        '—'
+                        a.subject_number
                     )}
                     <span className="text-pd-muted block text-xs">{a.site}</span>
                 </span>
@@ -113,7 +113,7 @@ export default function AlertsIndex({ alerts }: { alerts: AlertRow[] }) {
             <PageHeader
                 icon={SCREEN_ICONS.alerts}
                 title="Alertes"
-                subtitle="Écarts et articles abîmés à la réception — visibles par la Direction seulement"
+                subtitle="Livraisons, rendements, rebuts et consommations — visibles par la Direction seulement"
             />
             {errors.action && !closing && (
                 <p role="alert" className="bg-pd-danger-soft text-pd-danger mb-4 rounded-[10px] px-4 py-2.5 text-sm font-medium">

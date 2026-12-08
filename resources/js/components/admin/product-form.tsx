@@ -19,6 +19,8 @@ export type SheetData = {
     packaging_quantity: string;
     minimum: string;
     is_perishable: boolean;
+    shelf_life_days: string;
+    is_flour: boolean;
     photo: File | null;
     format: string;
     unit_weight_grams: string;
@@ -28,12 +30,13 @@ export type SheetData = {
 export const NEW_PACKAGING = 'new';
 
 /** Données envoyées : une unité existante ou un nouveau conditionnement, jamais les deux ; booléens lisibles en multipart. */
-export function sheetPayload<T extends SheetData>(data: T): Omit<T, 'is_perishable'> & { is_perishable: 0 | 1 } {
+export function sheetPayload<T extends SheetData>(data: T): Omit<T, 'is_perishable' | 'is_flour'> & { is_perishable: 0 | 1; is_flour: 0 | 1 } {
     const creating = data.purchase_unit_id === NEW_PACKAGING;
 
     return {
         ...data,
         is_perishable: data.is_perishable ? 1 : 0,
+        is_flour: data.is_flour ? 1 : 0,
         purchase_unit_id: creating ? '' : data.purchase_unit_id,
         packaging_name: creating ? data.packaging_name : '',
         packaging_quantity: creating ? data.packaging_quantity : '',
@@ -164,6 +167,33 @@ export function ProductSheetFields({ type, data, set, errors, stockUnit, units, 
                 />
                 Périssable (lot et DLC demandés à la réception)
             </label>
+            {data.is_perishable && (
+                <Field
+                    id="shelf-life"
+                    label="Durée de conservation (jours)"
+                    hint={type === 'finished' ? 'Donne la date limite des lots fabriqués.' : undefined}
+                    error={errors.shelf_life_days}
+                >
+                    <Input
+                        id="shelf-life"
+                        inputMode="numeric"
+                        value={data.shelf_life_days}
+                        onChange={(e) => set('shelf_life_days', e.target.value.replace(/\D/g, ''))}
+                        className="w-32"
+                    />
+                </Field>
+            )}
+            {type === 'raw' && (
+                <label className="flex items-center gap-2.5 text-sm">
+                    <input
+                        type="checkbox"
+                        checked={data.is_flour}
+                        onChange={(e) => set('is_flour', e.target.checked)}
+                        className="accent-pd-accent size-4"
+                    />
+                    Farine (comptée en sacs de 50 kg dans le rendement)
+                </label>
+            )}
         </>
     );
 }
@@ -194,6 +224,8 @@ export function ProductDialog({ type, units, categories, recipes, canPrice, onCl
         packaging_quantity: '',
         minimum: '',
         is_perishable: finished,
+        shelf_life_days: '',
+        is_flour: false,
         photo: null as File | null,
         format: '',
         unit_weight_grams: '',

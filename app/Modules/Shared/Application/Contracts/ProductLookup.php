@@ -47,4 +47,13 @@ interface ProductLookup
      * @return array<string, string> clé => montant décimal ; un instant sans coût connu est absent
      */
     public function unitCostsAt(string $productId, array $instants): array;
+
+    /**
+     * Matières théoriques d'une production d'après les recettes actuelles, en unité de
+     * stock. Null si un des produits n'a pas de recette.
+     *
+     * @param  array<string, int>  $pieces  produit => pièces
+     * @return array<string, string>|null matière => quantité
+     */
+    public function recipeNeeds(array $pieces): ?array;
 }

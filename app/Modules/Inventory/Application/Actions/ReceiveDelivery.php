@@ -13,17 +13,15 @@ use App\Modules\Inventory\Application\Data\ReceptionLine;
 use App\Modules\Inventory\Application\DeliveryJournal;
 use App\Modules\Inventory\Application\DeliveryRules;
 use App\Modules\Inventory\Application\StockUnits;
-use App\Modules\Inventory\Domain\AlertStatus;
 use App\Modules\Inventory\Domain\DeliveryEventType;
 use App\Modules\Inventory\Domain\DeliveryStatus;
 use App\Modules\Inventory\Domain\MovementType;
-use App\Modules\Shared\Application\CodeGenerator;
+use App\Modules\Shared\Application\Contracts\AlertBook;
 use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
 use App\Modules\Shared\Application\Contracts\ProductStockInfo;
 use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
-use App\Modules\Shared\Domain\Id;
 use App\Modules\Shared\Domain\Quantity;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -49,7 +47,7 @@ final class ReceiveDelivery
         private readonly RecordStockMovement $movements,
         private readonly DeliveryRules $rules,
         private readonly DeliveryJournal $journal,
-        private readonly CodeGenerator $codes,
+        private readonly AlertBook $alerts,
     ) {}
 
     public function handle(string $actorId, string $deliveryId, ReceptionData $data): void
@@ -176,22 +174,11 @@ final class ReceiveDelivery
      */
     private function openAlert(string $actorId, stdClass $delivery, array $gaps, array $damages): void
     {
-        $id = Id::generate();
-        $now = now('UTC');
-        $siteId = (string) $delivery->to_site_id;
-        $values = [
-            'number' => $this->codes->alert(),
-            'type' => $gaps !== [] ? 'gap' : 'damage',
-            'severity' => $gaps !== [] ? 'high' : 'medium',
-            'status' => AlertStatus::New->value,
-            'transfer_id' => (string) $delivery->id,
-            'detail' => implode("\n", [...$gaps, ...$damages]),
-        ];
-        DB::table('alerts')->insert($values + [
-            'id' => $id, 'site_id' => $siteId, 'version' => 1, 'created_at' => $now, 'updated_at' => $now, 'created_by' => $actorId,
-        ]);
-        $this->audit->record($actorId, 'inventory.alert.opened', 'alerts', $id, $siteId, null, $values);
-        $this->outbox->record('inventory.alert.opened', 'alerts', $id, 1, $values, $siteId);
+        $this->alerts->open(
+            $actorId, $gaps !== [] ? 'gap' : 'damage', $gaps !== [] ? 'high' : 'medium', (string) $delivery->to_site_id,
+            implode("\n", [...$gaps, ...$damages]),
+            ['type' => 'transfer', 'id' => (string) $delivery->id, 'number' => (string) $delivery->number],
+        );
     }
 
     private static function optional(?string $value, int $max): ?string
