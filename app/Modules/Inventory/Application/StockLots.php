@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace App\Modules\Inventory\Application;
 
+use App\Modules\Shared\Application\Contracts\ProductStockInfo;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
 use App\Modules\Shared\Domain\Decimal;
 use App\Modules\Shared\Domain\Id;
 use App\Modules\Shared\Domain\Quantity;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use stdClass;
 
 /**
- * Lots datés par emplacement (US-23) : la date limite la plus proche part d'abord.
+ * Lots datés par emplacement (US-23) : la date limite la plus proche part d'abord,
+ * et un lot périmé ne sort qu'au rebut.
  * Seul le stock entré avec un lot et une date limite est suivi ; le reste est « sans lot ».
  *
  * put() et take() sont appelées par RecordStockMovement, qui tient déjà le verrou du
@@ -23,18 +26,19 @@ use stdClass;
  */
 final class StockLots
 {
+    private const SCRAP_ONLY = 'Un lot périmé ne peut sortir qu’au rebut, avec un motif.';
+
     /**
-     * Lots en stock, dans l'ordre proposé.
+     * Lots en stock, par date limite, périmés compris (« expired ») : l'écran ne les propose que pour un rebut.
      *
      * @param  list<string>  $warehouseIds
-     * @param  bool  $shipping  expédition : les lots périmés sont proposés en dernier
      * @return array<string, array<string, list<LotOption>>> emplacement => produit => lots
      */
-    public function available(array $warehouseIds, bool $shipping = true): array
+    public function available(array $warehouseIds): array
     {
         $result = [];
-        foreach ($this->ordered(DB::table('stock_lots')->whereIn('warehouse_id', $warehouseIds)->where('quantity', '>', 0)
-            ->orderBy('expires_on')->orderBy('lot_number')->get()->all(), $shipping) as $lot) {
+        foreach (DB::table('stock_lots')->whereIn('warehouse_id', $warehouseIds)->where('quantity', '>', 0)
+            ->orderBy('expires_on')->orderBy('lot_number')->get() as $lot) {
             $result[(string) $lot->warehouse_id][(string) $lot->product_id][] = [
                 'id' => (string) $lot->id, 'lot_number' => (string) $lot->lot_number, 'expires_on' => (string) $lot->expires_on,
                 'quantity' => Decimal::trim((string) $lot->quantity), 'expired' => $this->expired($lot),
@@ -93,30 +97,46 @@ final class StockLots
     }
 
     /**
-     * Sortie : le lot choisi d'abord, puis les dates limites les plus proches, puis le stock
-     * sans lot. Pour une expédition, un lot périmé non choisi ne part qu'en dernier recours.
+     * Un lot périmé ne sort qu'au rebut : refuse la sortie si elle le désigne, ou si le
+     * stock hors lots périmés ne suffit pas.
      *
-     * @param  Quantity  $stock  stock avant la sortie
+     * @param  Quantity  $stock  stock de l'emplacement avant la sortie
      * @param  array{lot_number: string, expires_on: string}|null  $first
+     */
+    public function ensureNotExpired(string $warehouseId, ProductStockInfo $info, Quantity $stock, Quantity $out, ?array $first): void
+    {
+        $blocked = Quantity::zero('stock');
+        $labels = [];
+        foreach ($this->inStock($warehouseId, $info->id) as $lot) {
+            if (! $this->expired($lot)) {
+                continue;
+            }
+            $label = "{$lot->lot_number} (date limite ".CarbonImmutable::parse((string) $lot->expires_on)->format('d/m/Y').')';
+            if (self::same($lot, $first)) {
+                throw new BusinessRuleViolation("{$info->title()} : le lot {$label} est périmé. ".self::SCRAP_ONLY);
+            }
+            $blocked = $blocked->add(Quantity::of((string) $lot->quantity, 'stock'));
+            $labels[] = $label;
+        }
+        $usable = $stock->subtract($blocked);
+        if ($labels !== [] && $usable->subtract($out)->isNegative()) {
+            throw new BusinessRuleViolation(sprintf('Stock insuffisant pour %s hors lots périmés : disponible %s, demandé %s. Périmé : %s. %s',
+                $info->title(), StockUnits::display($usable, $info), StockUnits::display($out, $info), implode(', ', $labels), self::SCRAP_ONLY));
+        }
+    }
+
+    /**
+     * Sortie : le lot choisi d'abord, puis les dates limites les plus proches, puis le stock sans lot.
+     *
+     * @param  array{lot_number: string, expires_on: string}|null  $first
+     * @param  bool  $withExpired  rebut ou correction de stock ; sinon, les lots périmés ne bougent pas (voir ensureNotExpired)
      * @return list<Lot> lots sortis ; leur total est inférieur à $out si du stock sans lot est parti
      */
-    public function take(string $warehouseId, string $productId, Quantity $stock, Quantity $out, ?array $first, bool $shipping): array
+    public function take(string $warehouseId, string $productId, Quantity $out, ?array $first, bool $withExpired): array
     {
-        $rows = $this->ordered(DB::table('stock_lots')->where('warehouse_id', $warehouseId)->where('product_id', $productId)->where('quantity', '>', 0)
-            ->orderBy('expires_on')->orderBy('lot_number')->get()->all(), $shipping);
-        $untracked = $stock;
-        foreach ($rows as $row) {
-            $untracked = $untracked->subtract(Quantity::of((string) $row->quantity, 'stock'));
-        }
-        $isFirst = fn (stdClass $l) => $first !== null && $l->lot_number === $first['lot_number'] && $l->expires_on === $first['expires_on'];
-        $rows = [...array_filter($rows, $isFirst), ...array_filter($rows, fn (stdClass $l) => ! $isFirst($l))];
-
+        $rows = array_filter($this->inStock($warehouseId, $productId), fn (stdClass $l) => $withExpired || ! $this->expired($l));
         $taken = [];
-        foreach ($rows as $row) {
-            if ($shipping && $this->expired($row) && ! $isFirst($row) && $untracked->isPositive()) {
-                $out = $out->subtract(self::min($out, $untracked));
-                $untracked = Quantity::zero('stock');
-            }
+        foreach ([...array_filter($rows, fn (stdClass $l) => self::same($l, $first)), ...array_filter($rows, fn (stdClass $l) => ! self::same($l, $first))] as $row) {
             $available = Quantity::of((string) $row->quantity, 'stock');
             $quantity = self::min($available, $out);
             if (! $quantity->isPositive()) {
@@ -146,15 +166,17 @@ final class StockLots
         return $result;
     }
 
-    /**
-     * @param  array<int, stdClass>  $lots  par date limite
-     * @return list<stdClass>
-     */
-    private function ordered(array $lots, bool $shipping): array
+    /** @return array<int, stdClass> par date limite */
+    private function inStock(string $warehouseId, string $productId): array
     {
-        return $shipping
-            ? [...array_filter($lots, fn (stdClass $l) => ! $this->expired($l)), ...array_filter($lots, fn (stdClass $l) => $this->expired($l))]
-            : array_values($lots);
+        return DB::table('stock_lots')->where('warehouse_id', $warehouseId)->where('product_id', $productId)->where('quantity', '>', 0)
+            ->orderBy('expires_on')->orderBy('lot_number')->get()->all();
+    }
+
+    /** @param array{lot_number: string, expires_on: string}|null $lot */
+    private static function same(stdClass $row, ?array $lot): bool
+    {
+        return $lot !== null && $row->lot_number === $lot['lot_number'] && $row->expires_on === $lot['expires_on'];
     }
 
     private function expired(stdClass $lot): bool

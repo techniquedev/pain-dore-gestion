@@ -12,9 +12,9 @@ import { Plus, Trash2 } from 'lucide-react';
 import { type FormEventHandler } from 'react';
 
 type Line = { product_id: string; quantity: string; unit: 'stock' | 'purchase'; lot_id: string };
-type Data = { warehouse_id: string; type: 'in' | 'out' | 'adjustment'; reason: string; lines: Line[] };
+type Data = { warehouse_id: string; type: MovementForm['types'][number]['value']; reason: string; lines: Line[] };
 
-/** Entrée, sortie ou ajustement sur un emplacement, en une ou plusieurs lignes (RecordStockMovement). */
+/** Entrée, sortie, rebut ou ajustement sur un emplacement, en une ou plusieurs lignes (RecordStockMovement). */
 export function MovementDialog({ form, onClose }: { form: MovementForm; onClose: () => void }) {
     const { data, setData, post, processing, errors } = useForm<Data>({
         warehouse_id: form.warehouses[0]?.id ?? '',
@@ -30,7 +30,7 @@ export function MovementDialog({ form, onClose }: { form: MovementForm; onClose:
         );
     const lineError = (i: number) =>
         formErrors[`lines.${i}.product_id`] ?? formErrors[`lines.${i}.quantity`] ?? formErrors[`lines.${i}.unit`] ?? formErrors[`lines.${i}.lot_id`];
-    const lots = data.type === 'out' ? form.lots[data.warehouse_id] : undefined;
+    const lots = data.type === 'out' || data.type === 'scrap' ? form.lots[data.warehouse_id] : undefined;
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
@@ -50,7 +50,7 @@ export function MovementDialog({ form, onClose }: { form: MovementForm; onClose:
                             label="Type de mouvement"
                             options={form.types}
                             value={data.type}
-                            onChange={(type) => setData('type', type)}
+                            onChange={(type) => setData({ ...data, type, lines: data.lines.map((l) => ({ ...l, lot_id: '' })) })}
                         />
 
                         <Field id="mv-warehouse" label="Emplacement" error={formErrors.warehouse_id}>
@@ -124,6 +124,7 @@ export function MovementDialog({ form, onClose }: { form: MovementForm; onClose:
                                         {material && (
                                             <LotSelect
                                                 lots={lots?.[material.id]}
+                                                scrap={data.type === 'scrap'}
                                                 value={line.lot_id}
                                                 onChange={(lot_id) => setLine(i, { lot_id })}
                                                 label={`Lot ligne ${i + 1}`}
@@ -150,11 +151,11 @@ export function MovementDialog({ form, onClose }: { form: MovementForm; onClose:
 
                         <Field
                             id="mv-reason"
-                            label={data.type === 'adjustment' ? 'Motif (obligatoire)' : 'Motif ou référence (facultatif)'}
+                            label={data.type === 'adjustment' || data.type === 'scrap' ? 'Motif (obligatoire)' : 'Motif ou référence (facultatif)'}
                             hint={data.type === 'in' ? 'ex. numéro de facture fournisseur' : undefined}
                             error={formErrors.reason}
                         >
-                            <Input id="mv-reason" value={data.reason} onChange={(e) => setData('reason', e.target.value)} maxLength={255} />
+                            <Input id="mv-reason" value={data.reason} onChange={(e) => setData('reason', e.target.value)} maxLength={240} />
                         </Field>
 
                         {(formErrors.action || formErrors.lines) && (

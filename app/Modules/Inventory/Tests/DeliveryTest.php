@@ -444,8 +444,8 @@ it('propose et envoie d’abord les lots dont la date limite est la plus proche 
 
     deliveryAs($d['storekeeper']);
     $this->get("/stocks/deliveries/{$id}")->assertInertia(fn (Assert $p) => $p->where('delivery.lines.0.lots', [])
-        ->where('delivery.lines.1.lots.0.lot_number', 'PROCHE')->where('delivery.lines.1.lots.1.lot_number', 'LOIN')
-        ->where('delivery.lines.1.lots.2.lot_number', 'PERIME')->where('delivery.lines.1.lots.2.expired', true));
+        ->where('delivery.lines.1.lots.0.lot_number', 'PERIME')->where('delivery.lines.1.lots.0.expired', true)
+        ->where('delivery.lines.1.lots.1.lot_number', 'PROCHE')->where('delivery.lines.1.lots.1.expired', false)->where('delivery.lines.1.lots.2.lot_number', 'LOIN'));
     sendDelivery($d, $id);
     expect(lotsAt($d['from'], $d['yeast']))->toBe(['LOIN' => '2.000', 'PERIME' => '6.000', 'PROCHE' => '0.000']);
     $this->get("/stocks/deliveries/{$id}")->assertInertia(fn (Assert $p) => $p->where('delivery.lines.1.sent_lots.0.lot_number', 'PROCHE')
@@ -478,14 +478,50 @@ it('laisse le magasinier choisir un autre lot, et suit le lot reçu sans les ab�
     expect(lotsAt($d['to'], $d['yeast']))->toBe(['L1' => '4.000']);
 });
 
-it('ne prend un lot périmé non choisi qu’après le stock sans lot', function () {
+it('interdit l’envoi d’un lot périmé, choisi ou nécessaire pour compléter', function () {
     $d = deliveryDemo();
     yeastLots($d);
-    $untracked = bcsub(stockAt($d['from'], $d['yeast']), '13', 3);
-    $send = fn (string $quantity) => app(RecordStockMovement::class)->handle($d['director'], [new MovementLine($d['from'], $d['yeast'], MovementType::TransferOut, $quantity)]);
+    $id = newDelivery($d);
+    [, $yeast] = lineIds($id);
+    deliveryAs($d['storekeeper']);
+    deliveryPost($id, 'send', ['lots' => [$yeast => (string) DB::table('stock_lots')->where('lot_number', 'PERIME')->value('id')]])->assertSessionHasErrors('action');
+    expect(session('errors')->first('action'))->toContain('PERIME', 'est périmé', 'rebut')->and(deliveryStatus($id))->toBe('to_prepare');
 
-    $send(bcadd($untracked, '7', 3));
+    // Hors lots périmés, il reste 4 kg pour 5 demandés.
+    $usable = bcsub(stockAt($d['from'], $d['yeast']), '6', 3);
+    $out = fn (MovementType $type, string $quantity) => app(RecordStockMovement::class)->handle($d['director'], [new MovementLine($d['from'], $d['yeast'], $type, $quantity)]);
+    $out(MovementType::TransferOut, bcsub($usable, '4', 3));
+    deliveryPost($id, 'send')->assertSessionHasErrors('action');
+    expect(session('errors')->first('action'))->toContain('hors lots périmés', 'disponible 4 kg')
+        ->and(fn () => $out(MovementType::Out, '5'))->toThrow(BusinessRuleViolation::class, 'rebut');   // sortie simple : vente, production
+    $out(MovementType::Out, '4');
     expect(lotsAt($d['from'], $d['yeast']))->toBe(['LOIN' => '0.000', 'PERIME' => '6.000', 'PROCHE' => '0.000']);
-    $send('1');
-    expect(lotsAt($d['from'], $d['yeast'])['PERIME'])->toBe('5.000');
+});
+
+it('met un lot périmé au rebut, avec un motif obligatoire', function () {
+    $d = deliveryDemo();
+    yeastLots($d);
+    $move = fn (string $type, ?string $reason) => $this->post('/stocks/movements', ['warehouse_id' => $d['from'], 'type' => $type, 'reason' => $reason, 'lines' => [
+        ['product_id' => $d['yeast'], 'quantity' => '6', 'unit' => 'stock', 'lot_id' => (string) DB::table('stock_lots')->where('lot_number', 'PERIME')->value('id')],
+    ]]);
+    deliveryAs($d['storekeeper']);
+    $move('out', 'Sortie')->assertSessionHasErrors('action');
+    $move('scrap', null)->assertSessionHasErrors('reason');
+    expect(lotsAt($d['from'], $d['yeast'])['PERIME'])->toBe('6.000');
+    $move('scrap', 'Date dépassée')->assertSessionHasNoErrors();
+    expect(lotsAt($d['from'], $d['yeast']))->toBe(['LOIN' => '4.000', 'PERIME' => '0.000', 'PROCHE' => '3.000'])
+        ->and(DB::table('stock_movements')->where('reason', 'Rebut : Date dépassée')->value('type'))->toBe('out');
+});
+
+it('ne suit pas la péremption du pain reçu', function () {
+    $d = deliveryDemo();
+    $bread = (string) DB::table('products')->where('sku', 'PF-0001')->value('id');
+    expect(DB::table('stock_transfer_lines')->where('transfer_id', $d['received'])->where('product_id', $bread)->value('expires_on'))->not->toBeNull()
+        ->and(DB::table('stock_lots')->where('product_id', $bread)->exists())->toBeFalse();
+
+    // La reprise par la migration l'ignore aussi.
+    DB::table('stock_lots')->delete();
+    $migration = require base_path('app/Modules/Inventory/Database/migrations/2026_12_08_500000_stock_lots_and_expiry_alerts.php');
+    (new ReflectionMethod($migration, 'backfill'))->invoke($migration);
+    expect(DB::table('stock_lots')->where('product_id', $bread)->exists())->toBeFalse();
 });

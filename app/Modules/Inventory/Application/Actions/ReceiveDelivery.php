@@ -92,7 +92,8 @@ final class ReceiveDelivery
                     'received_quantity' => $received->toDecimal(), 'damaged_quantity' => $damaged->toDecimal(),
                     'damage_reason' => $reason, 'photo_path' => $entry->photoPath,
                 ] + ($trace = $this->traceability($entry, $info, $received));
-                $lot = $trace['lot_number'] === null || $trace['expires_on'] === null ? null : ['lot_number' => $trace['lot_number'], 'expires_on' => $trace['expires_on']];
+                // Pain : lot et DLC restent sur le bon, mais sa péremption n'est pas suivie en stock (décision du 08/12/2026).
+                $lot = $info->productionLine === 'bakery' || $trace['lot_number'] === null || $trace['expires_on'] === null ? null : ['lot_number' => $trace['lot_number'], 'expires_on' => $trace['expires_on']];
                 $lots = fn (Quantity $quantity) => $lot === null ? [] : [$lot + ['quantity' => $quantity->toDecimal()]];
                 DB::table('stock_transfer_lines')->where('id', $line->id)->update($values + ['version' => (int) $line->version + 1, 'updated_at' => $now]);
                 $recorded[] = ['line_id' => (string) $line->id, 'product_id' => $info->id] + $values;
@@ -103,7 +104,7 @@ final class ReceiveDelivery
                 }
                 if ($damaged->isPositive()) {
                     $movements[] = new MovementLine($warehouse, $info->id, MovementType::TransferIn, $damaged->toDecimal(), "Réception {$delivery->number}, abîmés", lots: $lots($damaged));
-                    $movements[] = new MovementLine($warehouse, $info->id, MovementType::Out, $damaged->toDecimal(), "Perte à réception : {$reason}", firstLot: $lot);
+                    $movements[] = new MovementLine($warehouse, $info->id, MovementType::Out, $damaged->toDecimal(), "Perte à réception : {$reason}", firstLot: $lot, scrap: true);
                     $damages[] = sprintf('%s : abîmés %s (%s)', $info->name, StockUnits::display($damaged, $info), $reason);
                 }
                 $gap = $sent->subtract($received);

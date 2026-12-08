@@ -74,11 +74,11 @@ export interface LotOption {
     expired: boolean;
 }
 
-/** Emplacement => produit => lots, dans l'ordre proposé. */
+/** Emplacement => produit => lots, par date limite, périmés compris. */
 export type LotsByWarehouse = Partial<Record<string, Partial<Record<string, LotOption[]>>>>;
 
 export interface MovementForm {
-    types: { value: 'in' | 'out' | 'adjustment'; label: string }[];
+    types: { value: 'in' | 'out' | 'scrap' | 'adjustment'; label: string }[];
     warehouses: Warehouse[];
     products: ProductOption[];
     lots: LotsByWarehouse;

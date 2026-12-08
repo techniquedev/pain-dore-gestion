@@ -82,8 +82,9 @@ final class IssueMaterials
                     $info->name, StockUnits::display($inStock, $info), StockUnits::display($quantity, $info)));
             }
             $quantities[$info->id] = $quantity->toDecimal();
-            $this->lots->chosen($line->lotId, $fromWarehouseId, $info->id);
-            $lots[$info->id] = $line->lotId ?? $available[$info->id][0]['id'] ?? null;
+            $this->lots->ensureNotExpired($fromWarehouseId, $info, $inStock, $quantity, $this->lots->chosen($line->lotId, $fromWarehouseId, $info->id));
+            $fresh = array_values(array_filter($available[$info->id] ?? [], fn (array $lot) => ! $lot['expired']));
+            $lots[$info->id] = $line->lotId ?? $fresh[0]['id'] ?? null;
         }
 
         return Transaction::run(function () use ($actorId, $siteId, $fromWarehouseId, $workshopId, $quantities, $lots) {

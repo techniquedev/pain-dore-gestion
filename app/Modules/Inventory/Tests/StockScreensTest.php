@@ -152,7 +152,7 @@ it('protège les écrans de stock : visiteur, caissière, magasinier, directeur'
     $as($d['site_storekeeper']);
     $this->get('/stocks')->assertOk()->assertInertia(fn (Assert $page) => $page
         ->component('stocks/index')->has('overview.central', 0)->where('overview.sites.0.code', 'SITE-02')->has('overview.sites', 1)
-        ->where('consolidated', false)->where('movementForm.types', [['value' => 'in', 'label' => 'Entrée'], ['value' => 'out', 'label' => 'Sortie']]));
+        ->where('consolidated', false)->where('movementForm.types', [['value' => 'in', 'label' => 'Entrée'], ['value' => 'out', 'label' => 'Sortie'], ['value' => 'scrap', 'label' => 'Rebut']]));
     $this->get('/home')->assertInertia(fn (Assert $page) => $page->has('stock.overview.below')->missing('stock.overview.value')->has('stock.movementForm'));
 
     $as($d['director']);
@@ -198,7 +198,7 @@ it('enregistre un mouvement depuis l’écran et affiche l’erreur métier sous
     ])->assertRedirect('/stocks')->assertSessionHasErrors(['action' => 'Stock insuffisant pour Levure boulangère : disponible 15 kg, demandé 100 kg.']);
 
     $this->post('/stocks/movements', ['warehouse_id' => $d['mag_mp'], 'type' => 'adjustment', 'lines' => [['product_id' => $d['yeast'], 'quantity' => '-1', 'unit' => 'stock']]])
-        ->assertSessionHasErrors(['reason' => 'Le motif est obligatoire pour un ajustement.']);
+        ->assertSessionHasErrors(['reason' => 'Le motif est obligatoire pour un ajustement ou un rebut.']);
 
     expect(levelOf($d['mag_mp'], $d['flour']))->toBe('1300.000');
 });

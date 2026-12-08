@@ -127,7 +127,7 @@ it('calcule les écrans accessibles de chaque rôle depuis ses permissions', fun
     expect($screens['director'])->toBe([
         'Pilotage › Tableau de bord', 'Pilotage › Alertes', 'Production › Production', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Sorties vers les ateliers', 'Stocks › Évolution', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Rôles & droits', 'Administration › Sites & emplacements',
     ])->and($screens['sales_agent'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Évolution'])
-        ->and($screens['manager'])->toBe(['Production › Production', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Évolution', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Sites & emplacements'])
+        ->and($screens['manager'])->toBe(['Pilotage › Alertes', 'Production › Production', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Évolution', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Sites & emplacements'])
         ->and($screens['central_storekeeper'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Évolution', 'Administration › Produits & tarifs'])
         ->and($screens['site_storekeeper'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Sorties vers les ateliers', 'Stocks › Évolution'])
         ->and($screens['purchasing'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Évolution'])
@@ -152,4 +152,13 @@ it('rend Magasin & stocks et Mouvements au Responsable Achats d’une base seed�
     expect(rolePermissions('purchasing'))->toEqualCanonicalizing([Permissions::PRODUCT_VIEW, Permissions::STOCK_VIEW, Permissions::STOCK_VIEW_ALL_SITES])
         ->and(collect(app(Accounts::class)->roles())->firstWhere('code', 'purchasing')['screens'])
         ->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Évolution']);
+});
+
+it('donne au gérant les alertes de péremption par migration, sans relancer le seeder', function () {
+    (new IdentitySeeder)->run();
+    DB::table('permissions')->where('name', Permissions::EXPIRY_VIEW)->delete();
+    expect(rolePermissions('manager'))->not->toContain(Permissions::EXPIRY_VIEW);
+
+    (require base_path('app/Modules/Identity/Database/migrations/2026_12_08_510000_expiry_view_permission.php'))->up();
+    expect(rolePermissions('manager'))->toContain(Permissions::EXPIRY_VIEW)->and(rolePermissions('director'))->toContain(Permissions::EXPIRY_VIEW);
 });

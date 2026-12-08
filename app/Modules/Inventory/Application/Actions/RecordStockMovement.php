@@ -73,6 +73,10 @@ final class RecordStockMovement
                 throw new BusinessRuleViolation("Le motif est obligatoire pour un ajustement ({$info->name}).");
             }
 
+            if ($line->scrap && ($line->type !== MovementType::Out || trim((string) $line->reason) === '')) {
+                throw new BusinessRuleViolation("Le motif est obligatoire pour un rebut ({$info->name}).");
+            }
+
             $qty = StockUnits::toStock($line->quantity, $line->unit, $info);
             if ($qty->isZero()) {
                 throw new BusinessRuleViolation('Une quantité nulle ne crée pas de mouvement.');
@@ -127,8 +131,13 @@ final class RecordStockMovement
                     ));
                 }
 
+                // Rebut, ou correction après comptage (signe libre) : seuls à pouvoir toucher un lot périmé.
+                $withExpired = $line->scrap || $line->type->sign() === 0;
+                if ($deltas[$i]->isNegative() && ! $withExpired) {
+                    $this->lots->ensureNotExpired($warehouseId, $info, $current, $deltas[$i]->negate(), $line->firstLot);
+                }
                 $lots[$i] = $deltas[$i]->isNegative()
-                    ? $this->lots->take($warehouseId, $productId, $current, $deltas[$i]->negate(), $line->firstLot, $line->type === MovementType::TransferOut)
+                    ? $this->lots->take($warehouseId, $productId, $deltas[$i]->negate(), $line->firstLot, $withExpired)
                     : $this->lots->put($actorId, $siteId, $warehouseId, $productId, $line->lots, $next);
 
                 $movementId = Id::generate();

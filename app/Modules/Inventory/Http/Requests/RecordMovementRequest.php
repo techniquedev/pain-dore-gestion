@@ -21,8 +21,8 @@ final class RecordMovementRequest extends FormRequest
     {
         return [
             'warehouse_id' => ['required', 'uuid'],
-            'type' => ['required', 'in:in,out,adjustment'],
-            'reason' => ['required_if:type,adjustment', 'nullable', 'string', 'max:255'],
+            'type' => ['required', 'in:in,out,scrap,adjustment'],
+            'reason' => ['required_if:type,adjustment,scrap', 'nullable', 'string', 'max:240'],
             'lines' => ['required', 'array', 'min:1', 'max:50'],
             'lines.*.product_id' => ['required', 'uuid'],
             'lines.*.quantity' => ['required', 'regex:/^-?\d+([.,]\d{1,3})?$/'],
@@ -43,6 +43,6 @@ final class RecordMovementRequest extends FormRequest
     /** @return array<string, string> */
     public function messages(): array
     {
-        return ['reason.required_if' => 'Le motif est obligatoire pour un ajustement.'];
+        return ['reason.required_if' => 'Le motif est obligatoire pour un ajustement ou un rebut.'];
     }
 }

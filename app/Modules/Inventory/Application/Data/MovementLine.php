@@ -14,6 +14,8 @@ use App\Modules\Inventory\Domain\MovementType;
  *
  * Lots (US-23) : une entrée peut donner ses lots datés ; une sortie peut désigner le lot
  * à prendre en premier, sinon la date limite la plus proche part d'abord.
+ * Toute sortie (livraison, atelier, production, vente) refuse les lots périmés, sauf un
+ * rebut ($scrap), qui exige un motif.
  */
 final class MovementLine
 {
@@ -34,5 +36,6 @@ final class MovementLine
         public readonly string $unit = self::UNIT_STOCK,
         public readonly array $lots = [],
         public readonly ?array $firstLot = null,
+        public readonly bool $scrap = false,
     ) {}
 }

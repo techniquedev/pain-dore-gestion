@@ -92,8 +92,10 @@ Choix de mise en œuvre :
 
 Choix de mise en œuvre :
 
-- `stock_lots` garde le reste de chaque lot daté, par emplacement. Un lot y entre par la production (si elle a une date limite) ou par la réception d'un bon. Le stock sans date limite connue reste « sans lot » : pain, entrées manuelles, stock de départ.
+- `stock_lots` garde le reste de chaque lot daté, par emplacement. Un lot y entre par la production (si elle a une date limite) ou par la réception d'un bon. Le stock sans date limite connue reste « sans lot » : entrées manuelles, stock de départ.
+- **Pain : pas de suivi de péremption** (conservation 2 jours). Ni lot daté en stock, ni alerte, ni blocage, à la production comme à la réception ; le lot et la DLC saisis à la réception restent sur le bon.
 - L'utilisateur choisit le lot à prendre en premier. S'il ne suffit pas, les suivants complètent par date limite, puis le stock sans lot.
-- Bon de livraison et sortie vers un atelier : un lot périmé est proposé en dernier, avec la mention « périmé », sans être bloqué. Sortie manuelle (perte, casse) : il garde son rang.
+- **Lot périmé bloqué (à confirmer par la cliente)** : interdit pour un bon de livraison, une sortie vers un atelier et une vente. Sa seule sortie est le rebut, avec motif (« Nouveau mouvement », type Rebut). Périmé = lendemain de la date limite.
+- Le blocage est dans `RecordStockMovement` : il vaut aussi pour la consommation en production et la sortie manuelle, et vaudra pour la caisse. L'ajustement de la direction, avec motif, reste possible : il corrige un comptage.
 - Une alerte par lot, par emplacement et par échéance : J-2 moyenne, J-1 élevée.
 - Le gérant lit les péremptions de ses sites (`inventory.expiry.view`) et aucune autre alerte. La direction seule les traite.

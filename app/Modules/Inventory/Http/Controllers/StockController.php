@@ -107,15 +107,17 @@ final class StockController extends Controller
     public function store(RecordMovementRequest $request, RecordStockMovement $action, StockLots $lots): RedirectResponse
     {
         $data = $request->validated();
-        $type = MovementType::from((string) $data['type']);
+        $scrap = $data['type'] === 'scrap';
+        $type = $scrap ? MovementType::Out : MovementType::from((string) $data['type']);
         $lines = array_map(fn (array $line) => new MovementLine(
             warehouseId: (string) $data['warehouse_id'],
             productId: (string) $line['product_id'],
             type: $type,
             quantity: (string) $line['quantity'],
-            reason: isset($data['reason']) ? (string) $data['reason'] : null,
+            reason: isset($data['reason']) ? ($scrap ? 'Rebut : ' : '').$data['reason'] : null,
             unit: (string) $line['unit'],
             firstLot: $type === MovementType::Out ? $lots->chosen($line['lot_id'] ?? null, (string) $data['warehouse_id'], (string) $line['product_id']) : null,
+            scrap: $scrap,
         ), array_values((array) $data['lines']));
 
         $action->handle($this->currentUser($request)->id, $lines);

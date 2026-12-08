@@ -74,7 +74,7 @@ return new class extends Migration
     /**
      * Lots déjà entrés (production, réceptions). Les sorties passées n'ont pas de lot : on
      * suppose que les dates les plus proches sont parties, et le stock restant est
-     * attribué aux lots les plus récents.
+     * attribué aux lots les plus récents. Le pain n'est pas suivi.
      */
     private function backfill(): void
     {
@@ -90,6 +90,9 @@ return new class extends Migration
                 WHERE t.status = 'received' AND s.lot_number IS NOT NULL AND s.expires_on IS NOT NULL
             ) e
             JOIN stock_levels l ON l.warehouse_id = e.warehouse_id AND l.product_id = e.product_id
+            WHERE NOT EXISTS (
+                SELECT 1 FROM products p JOIN product_categories c ON c.id = p.category_id WHERE p.id = e.product_id AND c.production_line = 'bakery' AND p.type = 'finished'
+            )
             GROUP BY e.warehouse_id, e.product_id, e.lot_number, e.expires_on, l.site_id, l.quantity
             ORDER BY e.expires_on DESC, e.lot_number DESC
             SQL);

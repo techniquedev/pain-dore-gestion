@@ -55,7 +55,8 @@ const NEW_MOVEMENT: HelpSection = {
     intro: 'Chaque entrée ou sortie de marchandise s’enregistre ici. Le stock ne peut jamais devenir négatif.',
     items: [
         { term: 'Entrée', text: 'De la marchandise arrive dans l’emplacement (livraison, achat) : le stock augmente.' },
-        { term: 'Sortie', text: 'De la marchandise quitte l’emplacement (fabrication, perte…) : le stock diminue.' },
+        { term: 'Sortie', text: 'De la marchandise quitte l’emplacement (fabrication…) : le stock diminue. Un lot périmé est refusé.' },
+        { term: 'Rebut', text: 'Marchandise perdue, cassée ou périmée : elle sort du stock. Le motif est obligatoire.' },
         { term: 'Ajustement', text: 'Corrige le stock après un comptage : -2 pour retirer, 3 pour ajouter. Le motif est obligatoire.' },
     ],
 };
@@ -150,7 +151,9 @@ const DELIVERIES: HelpSection = {
         },
         { term: 'Annulé', text: 'Le bon est arrêté. S’il était déjà parti, ses quantités sont revenues au magasin central.' },
         { text: 'À la réception, comptez tout ce qui arrive. Les articles abîmés sont compris dans la quantité reçue, puis indiqués à part.' },
-        { text: 'À l’envoi, le lot dont la date limite est la plus proche est proposé. Le magasinier central peut en choisir un autre.' },
+        {
+            text: 'À l’envoi, le lot dont la date limite est la plus proche est proposé. Le magasinier central peut en choisir un autre. Un lot périmé ne part pas : il se met au rebut.',
+        },
         {
             text: 'Pour un produit périssable, le numéro de lot et la DLC sont obligatoires. Si plusieurs lots arrivent, indiquez la DLC la plus proche.',
         },
@@ -191,7 +194,9 @@ const ISSUES: HelpSection = {
     title: 'Sorties vers les ateliers',
     intro: 'Les matières passent du magasin du site à un atelier en deux validations.',
     items: [
-        { text: 'Le lot dont la date limite est la plus proche est proposé. Le magasinier peut en choisir un autre.' },
+        {
+            text: 'Le lot dont la date limite est la plus proche est proposé. Le magasinier peut en choisir un autre. Un lot périmé ne part pas : il se met au rebut.',
+        },
         { term: 'Émis', text: 'Le magasinier a préparé le bon. Le stock n’a pas encore bougé.' },
         { term: 'Confirmé', text: 'L’atelier a vérifié et reçu les matières : elles passent dans son stock.' },
         { term: 'Refusé', text: 'L’atelier a refusé, avec un motif. Le stock n’a pas changé : il faut refaire un bon.' },

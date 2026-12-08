@@ -103,6 +103,9 @@ final class StockAccess
         foreach (self::MANUAL_TYPES as $type) {
             if ($this->authorizer->allows($userId, $type->permission())) {
                 $types[] = ['value' => $type->value, 'label' => $type->label()];
+                if ($type === MovementType::Out) {
+                    $types[] = ['value' => 'scrap', 'label' => 'Rebut'];   // sortie avec motif, seule possible pour un lot périmé
+                }
             }
         }
         if ($types === []) {
@@ -113,8 +116,7 @@ final class StockAccess
 
         return [
             'types' => $types, 'warehouses' => $warehouses, 'products' => $this->productOptions($userId),
-            // Sortie manuelle (perte, casse…) : un lot périmé est proposé comme les autres, à sa date.
-            'lots' => $this->authorizer->allows($userId, Permissions::MOVEMENT_OUT) ? $this->lots->available(array_column($warehouses, 'id'), false) : [],
+            'lots' => $this->authorizer->allows($userId, Permissions::MOVEMENT_OUT) ? $this->lots->available(array_column($warehouses, 'id')) : [],
         ];
     }
 

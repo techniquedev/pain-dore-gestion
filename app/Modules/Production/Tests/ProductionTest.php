@@ -372,6 +372,15 @@ it('propose le lot de la date limite la plus proche pour une sortie, et le suit 
     $confirm();
     expect($left('E02'))->toBe(['A' => '3.000', 'B' => '3.000'])->and($left('E04'))->toBe(['A' => '2.000', 'B' => '2.000']);
 
+    // Lot périmé : refusé à l'émission, puis à la confirmation s'il se périme entre-temps.
+    prodAs('magasinier.site1');
+    $issue(['lot_id' => $lot('A')])->assertSessionHasNoErrors();
+    DB::table('stock_lots')->where('id', $lot('A'))->update(['expires_on' => '2020-01-01']);
+    $issue(['lot_id' => $lot('A')])->assertSessionHasErrors('action');
+    prodAs('boulanger');
+    $this->post('/production/materials/'.DB::table('workshop_issues')->where('status', 'issued')->value('id').'/confirm')->assertSessionHasErrors('action');
+    expect($left('E02'))->toBe(['A' => '3.000', 'B' => '3.000']);
+
     // Sortie manuelle d'un lot choisi.
     prodAs('magasinier.site1');
     $this->post('/stocks/movements', ['warehouse_id' => prodWarehouse('E02'), 'type' => 'out', 'reason' => 'Perte', 'lines' => [
