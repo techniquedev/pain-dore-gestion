@@ -128,7 +128,7 @@ it('déroule un bon conforme : création, envoi, réception, sans alerte', funct
     expect(stockAt($d['to'], $d['flour']))->toBe('512.500')
         ->and(stockAt($d['to'], $d['yeast']))->toBe('17.400')
         ->and(DB::table('stock_transfers')->where('id', $id)->first())->status->toBe('received')->driver_name->toBe('Koffi')
-        ->and(DB::table('alerts')->where('transfer_id', $id)->exists())->toBeFalse()
+        ->and(DB::table('alerts')->where('subject_id', $id)->exists())->toBeFalse()
         ->and(DB::table('audit_logs')->where('entity_id', $id)->pluck('action')->all())
         ->toBe(['inventory.delivery.created', 'inventory.delivery.sent', 'inventory.delivery.received'])
         ->and(DB::table('sync_outbox')->where('type', 'inventory.delivery.received')->count())->toBe(2);
@@ -145,7 +145,7 @@ it('calcule l’écart, sort les abîmés en perte et ouvre une alerte, sans rie
         ['received' => '90', 'damaged' => '10', 'damage_reason' => 'Sac percé', 'photo' => UploadedFile::fake()->image('sac.jpg')],
     ))->assertSessionHasNoErrors()->assertSessionHas('success', 'Réception enregistrée.');     // même message qu'un bon conforme
 
-    $alert = DB::table('alerts')->where('transfer_id', $id)->first();
+    $alert = DB::table('alerts')->where('subject_id', $id)->first();
     expect(stockAt($d['to'], $d['flour']))->toBe('492.500')            // 412,5 + 80 en bon état
         ->and($alert)->type->toBe('gap')->severity->toBe('high')->status->toBe('new')
         ->and($alert->detail)->toContain('envoyé 100 kg, reçu 90 kg, écart 10 kg')->toContain('abîmés 10 kg (Sac percé)')
@@ -165,7 +165,7 @@ it('ouvre une alerte moyenne pour des abîmés sans écart', function () {
     deliveryAs($d['agent2']);
     $this->post("/stocks/deliveries/{$id}/receive", reception($id, ['damaged' => '1', 'damage_reason' => 'Humide']))->assertSessionHasNoErrors();
 
-    expect(DB::table('alerts')->where('transfer_id', $id)->first())->type->toBe('damage')->severity->toBe('medium');
+    expect(DB::table('alerts')->where('subject_id', $id)->first())->type->toBe('damage')->severity->toBe('medium');
 });
 
 it('refuse une réception incomplète et n’écrit rien', function (array $change, string $message) {
@@ -400,19 +400,19 @@ it('imprime le bon du livreur sans quantités ni prix, même pour la direction',
 
 it('traite une alerte : prise en charge puis clôture commentée, direction seulement', function () {
     $d = deliveryDemo();
-    $alert = (string) DB::table('alerts')->value('id');
+    $alert = (string) DB::table('alerts')->where('subject_type', 'transfer')->value('id');
 
     deliveryAs($d['agent3']);
     $this->get('/alerts')->assertForbidden();
     $this->post("/alerts/{$alert}/close", ['comment' => 'x'])->assertForbidden();
 
     deliveryAs($d['director']);
-    $this->get('/alerts')->assertOk()->assertInertia(fn (Assert $page) => $page->component('alerts/index')->has('alerts', 1)->where('alerts.0.status_label', 'Nouvelle'));
+    $this->get('/alerts')->assertOk()->assertInertia(fn (Assert $page) => $page->component('alerts/index')->has('alerts', 3)->where('alerts.0.status_label', 'Nouvelle'));
     $this->post("/alerts/{$alert}/take")->assertSessionHas('success');
     $this->post("/alerts/{$alert}/close", ['comment' => ''])->assertSessionHasErrors('comment');
     $this->post("/alerts/{$alert}/close", ['comment' => 'Bac retrouvé.'])->assertSessionHas('success', 'Alerte close.');
     $this->post("/alerts/{$alert}/take")->assertSessionHasErrors('action');
 
-    expect(DB::table('alerts')->first())->status->toBe('closed')->closing_comment->toBe('Bac retrouvé.')->handled_by->toBe($d['director']);
-    $this->get('/overview')->assertInertia(fn (Assert $page) => $page->where('alerts.open_count', 0)->has('alerts.latest', 0));
+    expect(DB::table('alerts')->where('id', $alert)->first())->status->toBe('closed')->closing_comment->toBe('Bac retrouvé.')->handled_by->toBe($d['director']);
+    $this->get('/overview')->assertInertia(fn (Assert $page) => $page->where('alerts.open_count', 2)->has('alerts.latest', 2));
 });

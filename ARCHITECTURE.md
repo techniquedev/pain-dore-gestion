@@ -29,14 +29,15 @@ vendor/bin/phpstan analyse && vendor/bin/pint --test
 | **Shared** | `Id` (UUIDv7, type natif `uuid` de PostgreSQL, manipulé en texte sans conversion), `Money` (F CFA entiers), `Quantity` (millièmes, jamais de float), `Decimal` (calculs exacts avec l'extension PHP `bcmath`, déclarée `ext-bcmath` dans `composer.json`), `Transaction` (3 tentatives en cas d'interblocage ou d'échec de sérialisation, SQLSTATE 40P01 / 40001), trait `UsesUuid` (clé UUIDv7 générée par l'application), `SiteScope` (filtre `site_id` implicite), macros de migration `uuidPrimary()`, `uuidRef()` et `commonColumns()`, contrats `Outbox` et `ProductLookup`, `CodeGenerator` (codes automatiques, table `code_sequences`), `PhotoStore` (photos privées) |
 | **Identity** | Tables `sites`, `users`, `roles`, `permissions`, `role_permission`, `user_site_roles`, `audit_logs` ; catalogue des permissions et matrice des rôles (`Permissions.php`, voir « Rôles et confidentialité ») ; `MoneyGuard` (retire les montants des réponses) ; `Gate::before` (chaque permission est une *ability* : `$this->authorize('inventory.movement.in')`) ; `Authorizer` pour revérifier dans les Actions ; Action `AssignRole` (central uniquement) ; seeder idempotent |
 | **Catalog** | Tables `units`, `product_categories`, `products`, `product_prices`, `recipes`, `recipe_lines` avec contraintes CHECK ; Action `CreateProduct` (produit + prix + audit + outbox dans une transaction) ; `DatabaseProductLookup` |
-| **Inventory** | Tables `warehouses`, `stock_movements` (journal en ajout seul), `stock_levels` (CHECK : jamais négatif sauf autorisation), `stock_counts`, `stock_count_lines`, `stock_transfers` (bons de livraison), `stock_transfer_lines`, `stock_transfer_events` (historique des bons, en ajout seul), `alerts` ; Action `RecordStockMovement` (verrou `FOR UPDATE` ordonné, invariants, alerte de seuil) ; `CreateDelivery`, `UpdateDelivery`, `RequestDeliveryChange`, `DecideDeliveryChange`, `SendDelivery`, `CancelDelivery`, `ReceiveDelivery` (transitions : voir docs/decisions.md), `HandleAlert` ; `StockEvolution` (par mois) ; commande `inventory:verify` planifiée chaque nuit à 02:30 sur les sites |
+| **Inventory** | Tables `warehouses`, `stock_movements` (journal en ajout seul), `stock_levels` (CHECK : jamais négatif sauf autorisation), `stock_counts`, `stock_count_lines`, `stock_transfers` (bons de livraison), `stock_transfer_lines`, `stock_transfer_events` (historique des bons, en ajout seul), `workshop_issues` et ses lignes (sorties vers les ateliers), `alerts` (sujet : bon, lot ou journée d'atelier) ; Action `RecordStockMovement` (verrou `FOR UPDATE` ordonné, invariants, alerte de seuil) ; `CreateDelivery`, `UpdateDelivery`, `RequestDeliveryChange`, `DecideDeliveryChange`, `SendDelivery`, `CancelDelivery`, `ReceiveDelivery` (transitions : voir docs/decisions.md), `HandleAlert` ; `IssueMaterials`, `DecideIssue` (double validation des sorties vers les ateliers) ; `StockEvolution` (par mois) ; commande `inventory:verify` planifiée chaque nuit à 02:30 sur les sites |
+| **Production** | Tables `production_runs` (pétrissée ou fabrication, rendement), `production_run_inputs` (matières consommées), `production_batches` (lots ; CHECK : façonnées = conformes + rebuts), `production_batch_lines`, `production_scraps` (motif, photo), `production_thresholds` ; Actions `RecordKneading`, `SendToOven`, `RecordBaking`, `RecordWorkshopProduction`, `SaveThresholds` ; commande `production:check-consumption` planifiée chaque jour à 23:30 (Porto-Novo) sur le central. Dépend d'Identity et de Shared : stock et alertes passent par les contrats `WorkshopStock` et `AlertBook`, implémentés par Inventory |
 | **Sync** | Tables `sync_outbox`, `sync_inbox`, `sync_changes` (journal `server_seq` du central), `sync_cursors`, `sync_conflicts` ; `DatabaseOutbox` (refuse d'écrire hors transaction) |
 | **Tests** | Tests d'architecture (dépendances entre modules, `DB::` cantonné, domaine sans Laravel) ; `RecordStockMovement` : cas nominal, refus de droit, invariant, atomicité, seuil ; **concurrence** : 25 sorties simultanées dans 25 processus pour un stock de 20 (20 réussissent, 5 sont refusées, niveau final 0) |
 | **Qualité** | PHPStan niveau 8 (Larastan), Pint (strict_types), GitHub Actions avec un service PostgreSQL 16 (style, analyse, migrations aller-retour, tests, build front) |
 
 ## Rôles et confidentialité
 
-Rôles (`Permissions::defaultRoles()`) : direction, gérant, achats, magasinier central, magasinier de site, **agent commercial** (`sales_agent`, un ou plusieurs par site), boulanger, enfourneur, pâtissier, boutiquier, caissier, livreur. Le rôle contrôleur central est supprimé depuis le 07/12/2026.
+Rôles (`Permissions::defaultRoles()`) : direction, gérant, achats, magasinier central, magasinier de site, **agent commercial** (`sales_agent`, un ou plusieurs par site), boulanger (pétrissée et cuisson), pâtissier, boutiquier, caissier, livreur. Les rôles contrôleur central et enfourneur sont supprimés depuis le 07/12/2026.
 
 | Donnée | Qui la reçoit | Permission |
 |---|---|---|
@@ -45,13 +46,15 @@ Rôles (`Permissions::defaultRoles()`) : direction, gérant, achats, magasinier 
 | Quantités reçues, abîmés | après réception : agents commerciaux du site, direction | `inventory.delivery.receive` (son site), `inventory.delivery.view_received` |
 | Bon en cours de livraison | direction, magasinier central, agent du site destinataire (sans quantités) | `inventory.delivery.*` |
 | Produits finis et mouvements des bons dans les écrans de stock | tous les rôles du stock, sauf les achats | `inventory.level.view_finished` |
-| Écarts et alertes | direction | `inventory.alert.manage` |
+| Écarts, alertes, dépassements de seuil de production | direction | `inventory.alert.manage` |
+| Seuils de production | direction | `production.threshold.manage` |
+| Lots et rendements | direction, gérant (son site), opérateurs de la ligne sur leur site | `production.batch.view`, `production.*.operate` |
 
 La règle s'applique **côté serveur** : le champ est absent de la réponse Inertia ou JSON (ou `null` dans le journal des mouvements), pas seulement masqué. Tout nouveau champ monétaire s'ajoute à `MoneyGuard::FIELDS`, et tout nouvel écran à `tests/Feature/ConfidentialityTest.php`.
 
 ## Codes automatiques
 
-Jamais saisis, immuables, jamais réutilisés : `PF-0001`, `MP-0001`, `CAT-0001`, `REC-0001`, `SITE-01`, `SITE-01-E01` (emplacement), `BL-2026-0001` (bon), `AL-2026-0001` (alerte). `CodeGenerator` verrouille la ligne de la séquence dans la transaction de l'Action. L'attribution se fait sur le central.
+Jamais saisis, immuables, jamais réutilisés : `PF-0001`, `MP-0001`, `CAT-0001`, `REC-0001`, `SITE-01`, `SITE-01-E01` (emplacement), `BL-2026-0001` (bon), `AL-2026-0001` (alerte), `BS-2026-0001` (sortie vers un atelier), `LOT-2026-0001` (lot de production). `CodeGenerator` verrouille la ligne de la séquence dans la transaction de l'Action. L'attribution se fait sur le central.
 
 ## Comment écrire une nouvelle fonctionnalité
 
@@ -64,7 +67,7 @@ Jamais saisis, immuables, jamais réutilisés : `PF-0001`, `MP-0001`, `CAT-0001`
    `FormRequest` → `$this->authorize('perm')` → Action → réponse Inertia ou JSON.
 5. **Permission** ajoutée dans `Identity/Domain/Permissions.php`, puis relancer le seeder.
 6. **Test Pest** dans `app/Modules/<Module>/Tests` : cas nominal, refus de droit, invariant violé.
-7. **Module transverse** (Production, Caisse…) : si un module a besoin des données d'un autre, ajouter un contrat dans `Shared/Application/Contracts`, implémenté par le module propriétaire. Pas d'accès direct à ses tables.
+7. **Module transverse** (Caisse…) : si un module a besoin des données d'un autre, ajouter un contrat dans `Shared/Application/Contracts`, implémenté par le module propriétaire. Pas d'accès direct à ses tables.
 
 ## Choix pris en écrivant le socle (écarts avec le document ou précisions)
 

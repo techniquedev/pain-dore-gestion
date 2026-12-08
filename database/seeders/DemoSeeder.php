@@ -10,6 +10,7 @@ use App\Modules\Identity\Database\Seeders\IdentitySeeder;
 use App\Modules\Inventory\Database\Seeders\DeliveryDemoSeeder;
 use App\Modules\Inventory\Database\Seeders\DemoSeeder as InventoryDemoSeeder;
 use App\Modules\Inventory\Database\Seeders\StockDemoSeeder;
+use App\Modules\Production\Database\Seeders\ProductionDemoSeeder;
 use Illuminate\Database\Seeder;
 
 /**
@@ -17,8 +18,8 @@ use Illuminate\Database\Seeder;
  *   php artisan db:seed --class="Database\Seeders\DemoSeeder"
  * Sites (SITE-01 à SITE-04), un compte par rôle et un agent commercial par
  * boutique (mot de passe Demo@2026, PIN 2026), catalogue de la maquette,
- * emplacements des sites 1 à 3, stocks initiaux (par mouvements d'entrée) et
- * deux bons de livraison (un en cours, un reçu avec écart).
+ * emplacements des sites 1 à 3, stocks initiaux (par mouvements d'entrée), deux
+ * bons de livraison (un en cours, un reçu avec écart) et trois jours de production.
  */
 final class DemoSeeder extends Seeder
 {
@@ -31,6 +32,7 @@ final class DemoSeeder extends Seeder
             InventoryDemoSeeder::class,
             StockDemoSeeder::class,
             DeliveryDemoSeeder::class,
+            ProductionDemoSeeder::class,
         ]);
     }
 }

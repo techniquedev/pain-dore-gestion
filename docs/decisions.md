@@ -71,3 +71,17 @@ Ces décisions complètent la section précédente et l'emportent sur elle.
 - Valeurs, direction seulement : chaque mois au coût de référence en vigueur à la fin du mois (`product_costs`). Produit fini : recette actuelle, aux coûts des matières de cette date. Un mois sans coût connu n'a pas de montant.
 - Vue consolidée : les transferts entre sites sont neutralisés. La marchandise en route reste dans le stock, qui peut donc dépasser la somme des niveaux des sites ; à la réception, seul l'écart compte, en sortie ou en entrée.
 - Vue d'un site : colonnes « Reçu du magasin central » et « Envoyé aux boutiques » (net des annulations). La seconde est réservée à qui voit les quantités envoyées, et les achats n'ont aucune des deux ; pour eux, ces quantités restent dans les entrées et sorties.
+
+## 07/12/2026 : semaine 3, production et rendement
+
+- **Vocabulaire** : à l'écran, le « pâton » du cahier des charges devient « baguette » : « baguettes façonnées » avant cuisson, « baguettes cuites » après.
+- **Enfourneur supprimé** (`oven_operator` : rôle, permissions, compte de démo) : le boulanger fait la pétrissée et la cuisson. Compensation du contrôle perdu : photo obligatoire pour tout rebut et alerte sur le taux de rebut ; le contrôle aval reste la réception à l'aveugle des bons de livraison.
+- **Achats** : la direction peut faire tout ce que fait le responsable achats. Le rôle `purchasing` pourra être retiré si la cliente ne le retient pas.
+
+Choix de mise en œuvre :
+
+- La direction lit la production et règle les seuils, mais ne saisit ni pétrissée, ni cuisson, ni production (B.3).
+- Bon de sortie (`BS-`) : le stock bouge à la confirmation seulement, et l'émetteur ne peut pas confirmer son propre bon.
+- Farine comptée en sacs de 50 kg : deux sacs de 25 kg valent un sac.
+- Seuils par site, sinon tous sites, sinon `config/pain_dore.php`. Écart sorti / consommé : 0 % par défaut, donc tout écart ouvre une alerte (à confirmer).
+- Comparaison à la recette seulement si tous les produits de la fabrication en ont une. Un périssable sans durée de conservation est refusé.

@@ -52,6 +52,7 @@ it('réserve les montants en FCFA à la direction, sur tous les écrans', functi
     $this->seed(DemoSeeder::class);
     $bread = (string) DB::table('products')->where('sku', 'PF-0001')->value('id');
     $flour = (string) DB::table('products')->where('sku', 'MP-0001')->value('id');
+    $batch = '/production/batches/'.DB::table('production_batches')->where('line', 'bakery')->orderBy('number')->value('id');
     $stocks = ['/home', '/stocks', '/stocks?tab=finished', '/stocks/evolution', '/stocks/evolution?type=finished'];
     $products = ['/admin/products', "/admin/products/{$bread}", "/admin/products/{$flour}"];
     $screens = [
@@ -60,6 +61,10 @@ it('réserve les montants en FCFA à la direction, sur tous les écrans', functi
         'achats@paindore.demo' => $stocks,
         'gerant@paindore.demo' => [...$stocks, ...$products, '/admin/recipes/REC-0001'],
         'agent.site2@paindore.demo' => [...$stocks, '/stocks/deliveries'],
+        'magasinier.site1@paindore.demo' => [...$stocks, '/stocks/issues'],
+        'gerant.site1@paindore.demo' => ['/production', $batch],
+        'boulanger@paindore.demo' => ['/home', '/production/materials', '/production/kneading', '/production/oven', '/production/my-batches', '/production/scraps', '/production/yields', $batch],
+        'patissiere@paindore.demo' => ['/home', '/production/materials', '/production/run', '/production/expiries', '/production/stock'],
     ];
 
     foreach ($screens as $email => $urls) {
@@ -107,7 +112,7 @@ it('limite les achats aux matières premières, sans bons de livraison', functio
         ->and($movements['history']['total'])->toBeGreaterThan(0)
         ->and(collect($movements['history']['rows'])->pluck('sku')->filter(fn ($sku) => ! str_starts_with($sku, 'MP-'))->all())->toBe([])
         ->and(propsFor($achats, "/stocks/movements?product={$bread}")['history']['total'])->toBe(0)
-        ->and(propsFor($achats, '/stocks/movements?type=transfer_out')['history']['total'])->toBe(0);
+        ->and(collect(propsFor($achats, '/stocks/movements?type=transfer_out')['history']['rows'])->pluck('reason')->reject(fn ($r) => str_contains((string) $r, 'BS-'))->all())->toBe([]);
     $this->get('/stocks/deliveries')->assertForbidden();
     $this->get('/stocks/deliveries/'.DB::table('stock_transfers')->where('status', 'sent')->value('id'))->assertForbidden();
     // Pas de colonnes de livraison non plus en vue d'un site.
@@ -124,7 +129,8 @@ it('réserve un bon en cours à la direction, au magasinier central et à l’ag
     $site1 = (string) $sent->site_id;
     foreach (['manager', 'site_storekeeper'] as $role) {
         $email = (string) DB::table('users')->where('id', Fixtures::user($role, $site1))->value('email');
-        $reasons = collect(propsFor($email, '/stocks/movements?type=transfer_out')['history']['rows'])->pluck('reason');
+        $reasons = collect(propsFor($email, '/stocks/movements?type=transfer_out')['history']['rows'])->pluck('reason')
+            ->reject(fn ($r) => str_contains((string) $r, 'BS-'))->values();       // sorties vers les ateliers : pas des livraisons
         expect($reasons->contains("Envoi {$sent->number}"))->toBeFalse($role)
             ->and($reasons)->toHaveCount(3);       // l'autre bon, réceptionné, quantités masquées
         $this->get("/stocks/deliveries/{$sent->id}")->assertForbidden();
@@ -160,7 +166,8 @@ it('réserve les quantités reçues aux agents du site et à la direction', func
         ->and(forbiddenKeys($bon['lines'], ['requested', 'sent', 'gap']))->toBe([])
         ->and(forbiddenKeys($bon['history'], ['changes', 'reason', 'comment']))->toBe([]);
 
-    $visible = fn (string $email) => collect(propsFor($email, '/stocks/movements?type=transfer_in')['history']['rows'])->whereNotNull('quantity')->count();
+    $visible = fn (string $email) => collect(propsFor($email, '/stocks/movements?type=transfer_in')['history']['rows'])->whereNotNull('quantity')
+        ->reject(fn ($m) => str_contains((string) $m['reason'], 'BS-'))->count();
     expect($visible('achats@paindore.demo'))->toBe(0)
         ->and($visible('agent.site3@paindore.demo'))->toBe(4)
         ->and($visible($colleague))->toBe(4)
@@ -179,8 +186,21 @@ it('réserve les écarts et les alertes à la direction', function () {
         $this->get('/alerts')->assertForbidden();
         $this->get('/overview')->assertForbidden();
     }
-    foreach (['gerant', 'achats', 'magasinier.site', 'caissiere'] as $name) {
+    foreach (['gerant', 'gerant.site1', 'achats', 'magasinier.site', 'magasinier.site1', 'boulanger', 'patissiere', 'caissiere'] as $name) {
         $this->actingAs(User::query()->where('email', "{$name}@paindore.demo")->firstOrFail())->get('/alerts')->assertForbidden();
     }
-    expect(propsFor('directeur@paindore.demo', '/alerts')['alerts'])->toHaveCount(1);
+    expect(propsFor('directeur@paindore.demo', '/alerts')['alerts'])->toHaveCount(3);
+});
+
+it('réserve à la direction les seuils et les dépassements de production', function () {
+    $this->seed(DemoSeeder::class);
+    $low = DB::table('alerts')->where('type', 'low_yield')->value('subject_id');
+    $private = ['low_yield', 'high_scrap', 'minimum', 'min_yield', 'expected', 'defaults', 'min_eps_per_bag'];
+
+    foreach (['boulanger' => ['/production/yields', '/production/my-batches'], 'gerant.site1' => ['/production']] as $name => $urls) {
+        foreach ([...$urls, "/production/batches/{$low}"] as $url) {
+            expect(forbiddenKeys(propsFor("{$name}@paindore.demo", $url), $private))->toBe([], "{$name} {$url}");
+        }
+    }
+    expect(propsFor('directeur@paindore.demo', "/production/batches/{$low}")['batch']['low_yield'])->toBeTrue();
 });
