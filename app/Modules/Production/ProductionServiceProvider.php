@@ -1,0 +1,34 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Production;
+
+use App\Modules\Production\Infrastructure\Console\CheckConsumptionCommand;
+use App\Modules\Shared\Infrastructure\ModuleServiceProvider;
+use Illuminate\Console\Scheduling\Schedule;
+
+final class ProductionServiceProvider extends ModuleServiceProvider
+{
+    protected function modulePath(): string
+    {
+        return __DIR__;
+    }
+
+    public function boot(): void
+    {
+        parent::boot();
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([CheckConsumptionCommand::class]);
+        }
+
+        // Fin de journée, là où les bons et les lots reçoivent leur numéro : le central.
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
+            if (config('pain_dore.role') === 'central' || config('pain_dore.site_id') === null) {
+                $schedule->command('production:check-consumption')->dailyAt('23:30')
+                    ->timezone((string) config('pain_dore.timezone_display', 'Africa/Porto-Novo'))->withoutOverlapping();
+            }
+        });
+    }
+}

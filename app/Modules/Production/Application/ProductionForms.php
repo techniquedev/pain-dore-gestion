@@ -1,0 +1,77 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Production\Application;
+
+use App\Modules\Production\Domain\ProductionLine;
+use App\Modules\Shared\Application\Contracts\ProductLookup;
+use App\Modules\Shared\Application\Contracts\ProductStockInfo;
+use App\Modules\Shared\Application\Contracts\WorkshopStock;
+use App\Modules\Shared\Domain\Decimal;
+
+/** Données des formulaires d'atelier : ateliers, matières présentes, produits fabriqués. Aucun montant. */
+final class ProductionForms
+{
+    public function __construct(
+        private readonly ProductionBook $book,
+        private readonly WorkshopStock $stock,
+        private readonly ProductLookup $products,
+    ) {}
+
+    /**
+     * @param  list<ProductionLine>  $lines
+     * @return array{workshops: list<array<string, mixed>>, products: list<array<string, mixed>>}
+     */
+    public function build(string $userId, array $lines): array
+    {
+        $materials = $this->products->rawMaterials();
+        $workshops = array_map(function (array $w) use ($materials) {
+            $levels = $this->stock->levels($w['id']);
+
+            return $w + ['materials' => array_values(array_map(fn (ProductStockInfo $m) => [
+                'id' => $m->id, 'name' => $m->name, 'stock' => $levels[$m->id], 'stock_label' => $m->display($levels[$m->id]), 'is_flour' => $m->isFlour,
+                'stock_unit_code' => $m->stockUnitCode, 'stock_unit_plural' => $m->stockUnitPlural,
+                'purchase_unit_label' => $m->purchaseUnitLabel, 'purchase_unit_plural' => $m->purchaseUnitPlural, 'purchase_factor' => $m->purchaseFactor,
+            ], array_filter($materials, fn (ProductStockInfo $m) => isset($levels[$m->id]))))];
+        }, $this->book->workshops($userId, $lines));
+        $values = array_map(fn (ProductionLine $l) => $l->value, $lines);
+
+        return [
+            'workshops' => $workshops,
+            'products' => array_values(array_map(fn (ProductStockInfo $p) => [
+                'id' => $p->id, 'title' => $p->title(), 'line' => $p->productionLine, 'category_id' => $p->categoryId, 'category' => $p->category,
+                'grams' => $p->unitWeightGrams === null ? null : Decimal::trim($p->unitWeightGrams), 'shelf_life_days' => $p->shelfLifeDays,
+            ], array_filter($this->products->finishedProducts(), fn (ProductStockInfo $p) => in_array($p->productionLine, $values, true)))),
+        ];
+    }
+
+    /** @return list<array<string, mixed>> stock de chaque atelier et produits finis du site */
+    public function stock(string $userId): array
+    {
+        $result = [];
+        foreach ($this->book->workshops($userId, [ProductionLine::Pastry, ProductionLine::Dairy]) as $w) {
+            $result[] = ['id' => $w['id'], 'name' => $w['name'], 'kind' => 'raw', 'rows' => $this->levels($w['id'], null)];
+        }
+        foreach ($this->book->sitesWith($userId, ProductionLine::Pastry->permission()) as $siteId) {
+            $finished = $this->stock->finishedGoods($siteId);
+            if ($finished !== null) {
+                $result[] = ['id' => $finished, 'name' => 'Stock produits finis', 'kind' => 'finished', 'rows' => $this->levels($finished, ['pastry', 'dairy'])];
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param  list<string>|null  $lines
+     * @return list<array{id: string, sku: string, name: string, quantity: string}>
+     */
+    private function levels(string $warehouseId, ?array $lines): array
+    {
+        $levels = $this->stock->levels($warehouseId);
+        $infos = array_filter($this->products->stockInfos(array_keys($levels)), fn (ProductStockInfo $i) => $lines === null || in_array($i->productionLine, $lines, true));
+
+        return array_values(array_map(fn (ProductStockInfo $i) => ['id' => $i->id, 'sku' => $i->sku, 'name' => $i->title(), 'quantity' => $i->display($levels[$i->id])], $infos));
+    }
+}

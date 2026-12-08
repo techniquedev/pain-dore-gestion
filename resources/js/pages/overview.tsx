@@ -1,4 +1,5 @@
 import { SCREEN_ICONS } from '@/components/app/navigation';
+import { totalColumns } from '@/components/production/batch-parts';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
 import { ActionCards } from '@/shared/action-cards';
@@ -6,12 +7,13 @@ import { belowMinimumCard, compact, lockedAccountsCard } from '@/shared/attentio
 import { Badge, type BadgeVariant } from '@/shared/badge';
 import { Card } from '@/shared/card';
 import { type Column, DataTable } from '@/shared/data-table';
-import { formatDateTime, formatFcfa, formatMovementQuantity, formatUnits, greeting, type MovementQuantity } from '@/shared/format';
+import { formatDateTime, formatFcfa, formatMovementQuantity, formatQuantity, formatUnits, greeting, type MovementQuantity } from '@/shared/format';
 import { KpiCard } from '@/shared/kpi-card';
 import { PageHeader } from '@/shared/page-header';
 import { SegmentedControl } from '@/shared/segmented-control';
 import { type Attention, type SharedData } from '@/types';
 import { type AlertRow } from '@/types/delivery';
+import { type ProductionTotal } from '@/types/production';
 import { Link, router, usePage } from '@inertiajs/react';
 
 type Mode = 'day' | 'month' | 'year';
@@ -49,11 +51,13 @@ interface Props {
     siteRows: SiteRow[];
     movements: MovementRow[];
     attention: Attention;
+    production: { yield: string | null; bags: string; minimum: string; rows: ProductionTotal[] };
     alerts: { open_count: number; latest: AlertRow[] } | null;
     /** Demandes de modification de bons en attente. */
     deliveryChanges: number | null;
 }
 
+const productionColumns = totalColumns('Site');
 const dash = <span className="text-pd-muted">—</span>;
 const typeVariant: Record<string, BadgeVariant> = { in: 'success', out: 'neutral', adjustment: 'warning' };
 
@@ -127,17 +131,16 @@ const movementColumns: Column<MovementRow>[] = [
     { key: 'author', header: 'Par', cell: (m) => m.author ?? '—' },
 ];
 
-function Upcoming({ title, subtitle, when }: { title: string; subtitle?: string; when: string }) {
+function Upcoming({ title, when }: { title: string; when: string }) {
     return (
         <Card className="bg-pd-head" title={<span className="text-pd-muted">{title}</span>}>
-            {subtitle && <p className="text-pd-muted -mt-2 mb-2 text-[13px]">{subtitle}</p>}
             <p className="text-pd-muted text-sm font-medium">{when}</p>
         </Card>
     );
 }
 
-/** Tableau de bord Direction Générale (maquette §3) : stock réel, autres indicateurs annoncés par lot. */
-export default function Overview({ period, sites, selectedSite, stock, siteRows, movements, attention, alerts, deliveryChanges }: Props) {
+/** Tableau de bord Direction Générale (maquette §3) : stock et production réels, autres indicateurs annoncés par lot. */
+export default function Overview({ period, sites, selectedSite, stock, siteRows, movements, attention, production, alerts, deliveryChanges }: Props) {
     const firstName = usePage<SharedData>().props.auth.user.name.split(' ')[0];
     const stocksHref = route('stocks.index', selectedSite ? { site: selectedSite } : {});
     const cards = compact([belowMinimumCard(stock.below_count, stocksHref), lockedAccountsCard(attention)]);
@@ -188,7 +191,16 @@ export default function Overview({ period, sites, selectedSite, stock, siteRows,
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <KpiCard label="Ventes boutiques" available={false} availableLabel="Disponible en S4" />
                 <KpiCard label="Encaissements tournées (espèces / Mobile Money)" available={false} availableLabel="Disponible en S5" />
-                <KpiCard label="Rendement boulangerie" available={false} availableLabel="Disponible en S3" />
+                <KpiCard
+                    label="Rendement boulangerie"
+                    value={production.yield === null ? '—' : formatQuantity(production.yield)}
+                    unit={production.yield === null ? undefined : 'EPS/sac'}
+                    sub={
+                        production.yield === null
+                            ? 'Aucune pétrissée sur la période'
+                            : `${formatUnits(production.bags, 'sac', 'sacs')} · seuil ${production.minimum}`
+                    }
+                />
                 {alerts && (
                     <KpiCard
                         label="Alertes ouvertes"
@@ -234,7 +246,13 @@ export default function Overview({ period, sites, selectedSite, stock, siteRows,
             </div>
 
             <section className="mt-8">
-                <Upcoming title="Production" subtitle="Boulangerie, pâtisserie, yaourts et crèmes glacées" when="Disponible en S3" />
+                <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
+                    <h2 className="text-pd-ink text-base font-semibold">Production</h2>
+                    <Link href={route('production.index')} className="text-pd-accent hover:text-pd-accent-strong text-sm font-semibold">
+                        Voir les lots
+                    </Link>
+                </div>
+                <DataTable columns={productionColumns} rows={production.rows} rowKey={(r) => r.key} empty="Aucun site dans ce périmètre." />
             </section>
 
             <section className="mt-8">
@@ -264,7 +282,7 @@ export default function Overview({ period, sites, selectedSite, stock, siteRows,
                                                 <Badge variant={a.severity === 'high' ? 'danger' : 'warning'}>{a.severity_label}</Badge>
                                                 <span className="text-pd-muted text-xs">{formatDateTime(a.created_at)}</span>
                                             </span>
-                                            {a.type_label} — {a.delivery_number} ({a.site})
+                                            {a.type_label} — {a.subject_number} ({a.site})
                                         </Link>
                                     </li>
                                 ))}

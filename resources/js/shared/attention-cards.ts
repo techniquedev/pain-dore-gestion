@@ -1,5 +1,5 @@
 import { type Attention } from '@/types';
-import { ArrowLeftRight, LockKeyhole, TriangleAlert, Truck } from 'lucide-react';
+import { ArrowLeftRight, Flame, LockKeyhole, PackageCheck, TriangleAlert, Truck } from 'lucide-react';
 import { type ActionCardData } from './action-cards';
 import { timeAgo } from './format';
 
@@ -30,6 +30,32 @@ export function pendingDeliveriesCard(count: number): ActionCardData | null {
         tone: 'accent',
         text: count === 1 ? '1 bon de livraison vous attend.' : `${count} bons de livraison vous attendent.`,
         action: { label: 'Voir les bons', href: route('stocks.deliveries.index') },
+    };
+}
+
+/** Bons de sortie que l'atelier doit confirmer. */
+export function pendingIssuesCard(count: number): ActionCardData | null {
+    if (count <= 0) return null;
+
+    return {
+        key: 'issues',
+        icon: PackageCheck,
+        tone: 'accent',
+        text: count === 1 ? '1 bon de sortie est à confirmer.' : `${count} bons de sortie sont à confirmer.`,
+        action: { label: 'Réceptionner', href: route('production.materials') },
+    };
+}
+
+/** Lots à mettre au four ou à déclarer cuits. */
+export function ovenCard(count: number): ActionCardData | null {
+    if (count <= 0) return null;
+
+    return {
+        key: 'oven',
+        icon: Flame,
+        tone: 'accent',
+        text: count === 1 ? '1 lot attend sa cuisson.' : `${count} lots attendent leur cuisson.`,
+        action: { label: 'Voir la cuisson', href: route('production.oven') },
     };
 }
 

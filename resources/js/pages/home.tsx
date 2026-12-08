@@ -4,7 +4,15 @@ import { StockCards } from '@/components/stock/stock-cards';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { ActionCards } from '@/shared/action-cards';
-import { belowMinimumCard, compact, lastMovementCard, lockedAccountsCard, pendingDeliveriesCard } from '@/shared/attention-cards';
+import {
+    belowMinimumCard,
+    compact,
+    lastMovementCard,
+    lockedAccountsCard,
+    ovenCard,
+    pendingDeliveriesCard,
+    pendingIssuesCard,
+} from '@/shared/attention-cards';
 import { Card } from '@/shared/card';
 import { EmptyState } from '@/shared/empty-state';
 import { greeting } from '@/shared/format';
@@ -20,10 +28,12 @@ interface Props {
     stock: { overview: Pick<StockOverviewData, 'value' | 'below' | 'below_count'>; movementForm: MovementForm | null } | null;
     attention: Attention;
     pendingDeliveries: number;
+    pendingIssues: number;
+    ovenBatches: number;
 }
 
 /** Accueil des rôles hors Direction : poste, site et raccourcis vers leurs écrans. */
-export default function Home({ stock, attention, pendingDeliveries }: Props) {
+export default function Home({ stock, attention, pendingDeliveries, pendingIssues, ovenBatches }: Props) {
     const { auth, navigation } = usePage<SharedData>().props;
     const [moving, setMoving] = useState(false);
     const firstName = auth.user.name.split(' ')[0];
@@ -31,6 +41,8 @@ export default function Home({ stock, attention, pendingDeliveries }: Props) {
     const shortcuts = navigation.flatMap((group) => group.screens.map((screen) => ({ ...screen, group })));
     const cards = compact([
         pendingDeliveriesCard(pendingDeliveries),
+        pendingIssuesCard(pendingIssues),
+        ovenCard(ovenBatches),
         stock ? belowMinimumCard(stock.overview.below_count, route('stocks.index')) : null,
         stock?.movementForm ? lastMovementCard(attention, () => setMoving(true)) : null,
         lockedAccountsCard(attention),

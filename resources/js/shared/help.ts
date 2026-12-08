@@ -117,7 +117,7 @@ const OVERVIEW: HelpSection = {
     title: 'Tableau de bord',
     items: [
         { text: 'Il résume l’activité de tous les sites, ou d’un seul site choisi en haut de l’écran.' },
-        { text: 'La période (jour, mois, année) filtre les mouvements ; la valeur du stock est toujours celle d’aujourd’hui.' },
+        { text: 'La période (jour, mois, année) filtre les mouvements et la production ; la valeur du stock est toujours celle d’aujourd’hui.' },
         { text: 'Les cartes grises annoncent les indicateurs qui arrivent avec les prochaines livraisons.' },
         { text: 'Les cartes du haut signalent ce qui demande votre attention, avec un lien pour agir.' },
     ],
@@ -171,11 +171,63 @@ const EVOLUTION: HelpSection = {
 
 const ALERTS: HelpSection = {
     title: 'Alertes',
-    intro: 'Une alerte s’ouvre seule quand une réception a un écart ou des articles abîmés. Seule la Direction les voit.',
+    intro: 'Une alerte s’ouvre seule quand un contrôle trouve un écart. Seule la Direction les voit.',
     items: [
         { term: 'Écart', text: 'Quantité envoyée moins quantité reçue (articles abîmés compris dans le reçu).' },
+        { term: 'Rendement trop bas', text: 'Une pétrissée donne moins d’équivalents pain standard par sac que le seuil.' },
+        { term: 'Taux de rebut élevé', text: 'Trop de baguettes rebutées à la cuisson d’un lot. Les photos sont sur la fiche du lot.' },
+        { term: 'Écart avec la recette', text: 'La pâtisserie a consommé nettement plus ou moins que la recette.' },
+        { term: 'Écart de consommation', text: 'En fin de journée, un atelier n’a pas déclaré ce qu’il a reçu du magasin.' },
         { term: 'Traiter', text: 'Indique que vous vous en occupez : l’alerte passe « En cours ».' },
         { term: 'Clôturer', text: 'Termine l’alerte, avec un commentaire obligatoire.' },
+    ],
+};
+
+const ISSUES: HelpSection = {
+    title: 'Sorties vers les ateliers',
+    intro: 'Les matières passent du magasin du site à un atelier en deux validations.',
+    items: [
+        { term: 'Émis', text: 'Le magasinier a préparé le bon. Le stock n’a pas encore bougé.' },
+        { term: 'Confirmé', text: 'L’atelier a vérifié et reçu les matières : elles passent dans son stock.' },
+        { term: 'Refusé', text: 'L’atelier a refusé, avec un motif. Le stock n’a pas changé : il faut refaire un bon.' },
+    ],
+};
+
+const KNEADING: HelpSection = {
+    title: 'Nouvelle pétrissée',
+    items: [
+        { text: 'Remplissez seulement les matières utilisées. Elles sortent du stock de votre atelier.' },
+        { text: 'Indiquez ensuite les baguettes façonnées, avant cuisson, pour chaque format.' },
+        { term: 'EPS', text: 'Équivalent pain standard : 146 g de pâte. Il permet de comparer des formats différents.' },
+        { text: 'La validation crée un lot, à mettre au four dans l’écran Cuisson.' },
+    ],
+};
+
+const OVEN: HelpSection = {
+    title: 'Cuisson',
+    items: [
+        { text: 'Tout boulanger du site peut mettre un lot au four et déclarer sa cuisson.' },
+        { text: 'Le compte doit être juste : baguettes façonnées = baguettes cuites conformes + rebuts.' },
+        { text: 'Chaque rebut a un motif et une photo. Pour deux motifs, ajoutez deux rebuts.' },
+        { text: 'Après validation, les baguettes conformes entrent dans le stock de produits finis.' },
+    ],
+};
+
+const RUN: HelpSection = {
+    title: 'Nouvelle production',
+    items: [
+        { text: 'Choisissez la catégorie : les matières de l’atelier et les produits à déclarer s’affichent.' },
+        { text: 'Un lot est créé par produit. Sa date limite vient de la durée de conservation du produit.' },
+        { text: 'Après validation, les produits entrent dans le stock de produits finis.' },
+    ],
+};
+
+const PRODUCTION: HelpSection = {
+    title: 'Production',
+    items: [
+        { term: 'Rendement', text: 'Équivalents pain standard (146 g de pâte) obtenus par sac de farine de 50 kg.' },
+        { term: 'Baguettes façonnées', text: 'Avant cuisson. Après cuisson, elles sont conformes ou au rebut.' },
+        { text: 'Le filtre Boulanger garde les lots que la personne a pétris ou cuits.' },
     ],
 };
 
@@ -188,6 +240,15 @@ export const HELP_BY_PAGE: Record<string, HelpSection[]> = {
     'stocks/deliveries/index': [DELIVERIES],
     'stocks/deliveries/show': [DELIVERIES],
     'stocks/evolution': [EVOLUTION],
+    'stocks/issues': [ISSUES],
+    'production/materials': [ISSUES],
+    'production/kneading': [KNEADING],
+    'production/oven': [OVEN],
+    'production/bake': [OVEN],
+    'production/run': [RUN],
+    'production/index': [PRODUCTION],
+    'production/show': [PRODUCTION],
+    'production/yields': [PRODUCTION],
     'alerts/index': [ALERTS],
     'admin/sites/index': [SITES],
     'admin/products/index': [PRODUCTS],

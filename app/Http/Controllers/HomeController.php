@@ -12,6 +12,9 @@ use App\Modules\Inventory\Application\Deliveries;
 use App\Modules\Inventory\Application\MovementHistory;
 use App\Modules\Inventory\Application\StockAccess;
 use App\Modules\Inventory\Application\StockOverview;
+use App\Modules\Inventory\Application\WorkshopIssues;
+use App\Modules\Production\Application\Batches;
+use App\Modules\Production\Application\Thresholds;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -37,7 +40,7 @@ final class HomeController extends Controller
      * aux stocks (magasiniers, gérant) : cartes de stock de ses sites et
      * « Nouveau mouvement ».
      */
-    public function home(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts, Deliveries $deliveries, MoneyGuard $money): Response
+    public function home(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts, Deliveries $deliveries, WorkshopIssues $issues, Batches $batches, MoneyGuard $money): Response
     {
         $userId = $this->currentUser($request)->id;
         $stock = null;
@@ -52,16 +55,18 @@ final class HomeController extends Controller
         return Inertia::render('home', $money->filter($userId, [
             'stock' => $stock,
             'pendingDeliveries' => $deliveries->pending($userId),
+            'pendingIssues' => $issues->pending($userId),
+            'ovenBatches' => Gate::allows(Permissions::BAKERY_OPERATE) ? count($batches->forOven($userId)) : 0,
             'attention' => $this->attention($request, $access, $history, $accounts),
         ]));
     }
 
     /**
-     * Tableau de bord Direction Générale (maquette §3). Indicateurs réels de la
-     * semaine 2 : stock des matières et mouvements ; les autres arrivent par lot.
-     * Le stock est une photo « à ce jour » ; la période filtre les mouvements.
+     * Tableau de bord Direction Générale (maquette §3). Indicateurs réels : stock des
+     * matières, mouvements, alertes, production ; les autres arrivent par lot.
+     * Le stock est une photo « à ce jour » ; la période filtre les mouvements et la production.
      */
-    public function overview(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts, Alerts $alerts, Deliveries $deliveries, MoneyGuard $money): Response
+    public function overview(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts, Alerts $alerts, Deliveries $deliveries, Batches $batches, Thresholds $thresholds, MoneyGuard $money): Response
     {
         $this->authorize(Permissions::ALL_SITES);
         $filters = $request->validate([
@@ -84,6 +89,8 @@ final class HomeController extends Controller
         $visible = $access->visibleSiteIds($userId);
         $stock = $overview->build($selected !== null ? [$selected] : $visible);
 
+        $productionSites = $selected !== null ? [$selected] : array_column($sites, 'id');
+
         $siteRows = [];
         foreach ($sites as $site) {
             if ($selected !== null && $site['id'] !== $selected) {
@@ -103,6 +110,10 @@ final class HomeController extends Controller
             'siteRows' => $siteRows,
             'alerts' => Gate::allows(Permissions::ALERT_MANAGE)
                 ? ['open_count' => $alerts->openCount($selected), 'latest' => $alerts->list(true, $selected, 5)] : null,
+            'production' => $batches->yield($productionSites, $from->format('Y-m-d'), $to->format('Y-m-d')) + [
+                'minimum' => $thresholds->for($selected)['min_eps_per_bag'],
+                'rows' => $batches->totals('site', $productionSites, $from->format('Y-m-d'), $to->format('Y-m-d')),
+            ],
             'deliveryChanges' => Gate::allows(Permissions::DELIVERY_CREATE) ? $deliveries->changeRequests($userId) : null,
             'movements' => $history->search($userId, $visible, ['site' => $selected, 'from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')], 1, 10)['rows'],
             'attention' => $this->attention($request, $access, $history, $accounts),
