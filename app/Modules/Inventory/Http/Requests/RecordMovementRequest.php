@@ -27,6 +27,7 @@ final class RecordMovementRequest extends FormRequest
             'lines.*.product_id' => ['required', 'uuid'],
             'lines.*.quantity' => ['required', 'regex:/^-?\d+([.,]\d{1,3})?$/'],
             'lines.*.unit' => ['required', 'in:stock,purchase'],
+            'lines.*.lot_id' => ['nullable', 'uuid'],
         ];
     }
 
@@ -35,7 +36,7 @@ final class RecordMovementRequest extends FormRequest
     {
         return [
             'warehouse_id' => 'emplacement', 'type' => 'type de mouvement', 'reason' => 'motif', 'lines' => 'lignes',
-            'lines.*.product_id' => 'produit', 'lines.*.quantity' => 'quantité', 'lines.*.unit' => 'unité',
+            'lines.*.product_id' => 'produit', 'lines.*.quantity' => 'quantité', 'lines.*.unit' => 'unité', 'lines.*.lot_id' => 'lot',
         ];
     }
 

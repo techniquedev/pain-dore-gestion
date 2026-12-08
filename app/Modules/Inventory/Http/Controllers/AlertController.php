@@ -10,17 +10,22 @@ use App\Modules\Inventory\Application\Actions\HandleAlert;
 use App\Modules\Inventory\Application\Alerts;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Pilotage › Alertes : direction seulement. */
+/** Pilotage › Alertes : la direction les voit et les traite toutes ; le gérant lit les péremptions de ses sites. */
 final class AlertController extends Controller
 {
-    public function index(Alerts $alerts): Response
+    public function index(Request $request, Alerts $alerts): Response
     {
-        $this->authorize(Permissions::ALERT_MANAGE);
+        abort_unless(Gate::any([Permissions::ALERT_MANAGE, Permissions::EXPIRY_VIEW]), 403);
+        $manage = Gate::allows(Permissions::ALERT_MANAGE);
 
-        return Inertia::render('alerts/index', ['alerts' => $alerts->list()]);
+        return Inertia::render('alerts/index', [
+            'alerts' => $manage ? $alerts->list() : $alerts->expiries($this->currentUser($request)->id),
+            'can' => ['manage' => $manage],
+        ]);
     }
 
     public function take(Request $request, string $alert, HandleAlert $action): RedirectResponse

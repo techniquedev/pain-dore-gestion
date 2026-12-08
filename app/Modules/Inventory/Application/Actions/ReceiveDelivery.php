@@ -91,17 +91,19 @@ final class ReceiveDelivery
                 $values = [
                     'received_quantity' => $received->toDecimal(), 'damaged_quantity' => $damaged->toDecimal(),
                     'damage_reason' => $reason, 'photo_path' => $entry->photoPath,
-                ] + $this->traceability($entry, $info, $received);
+                ] + ($trace = $this->traceability($entry, $info, $received));
+                $lot = $trace['lot_number'] === null || $trace['expires_on'] === null ? null : ['lot_number' => $trace['lot_number'], 'expires_on' => $trace['expires_on']];
+                $lots = fn (Quantity $quantity) => $lot === null ? [] : [$lot + ['quantity' => $quantity->toDecimal()]];
                 DB::table('stock_transfer_lines')->where('id', $line->id)->update($values + ['version' => (int) $line->version + 1, 'updated_at' => $now]);
                 $recorded[] = ['line_id' => (string) $line->id, 'product_id' => $info->id] + $values;
 
                 $good = $received->subtract($damaged);
                 if ($good->isPositive()) {
-                    $movements[] = new MovementLine($warehouse, $info->id, MovementType::TransferIn, $good->toDecimal(), "Réception {$delivery->number}");
+                    $movements[] = new MovementLine($warehouse, $info->id, MovementType::TransferIn, $good->toDecimal(), "Réception {$delivery->number}", lots: $lots($good));
                 }
                 if ($damaged->isPositive()) {
-                    $movements[] = new MovementLine($warehouse, $info->id, MovementType::TransferIn, $damaged->toDecimal(), "Réception {$delivery->number}, abîmés");
-                    $movements[] = new MovementLine($warehouse, $info->id, MovementType::Out, $damaged->toDecimal(), "Perte à réception : {$reason}");
+                    $movements[] = new MovementLine($warehouse, $info->id, MovementType::TransferIn, $damaged->toDecimal(), "Réception {$delivery->number}, abîmés", lots: $lots($damaged));
+                    $movements[] = new MovementLine($warehouse, $info->id, MovementType::Out, $damaged->toDecimal(), "Perte à réception : {$reason}", firstLot: $lot);
                     $damages[] = sprintf('%s : abîmés %s (%s)', $info->name, StockUnits::display($damaged, $info), $reason);
                 }
                 $gap = $sent->subtract($received);

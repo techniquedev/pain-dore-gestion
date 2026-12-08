@@ -1,3 +1,4 @@
+import { LOT_HINT, LotSelect } from '@/components/stock/lot-select';
 import { ProductOptions } from '@/components/stock/product-options';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -10,7 +11,7 @@ import { useForm } from '@inertiajs/react';
 import { Plus, Trash2 } from 'lucide-react';
 import { type FormEventHandler } from 'react';
 
-type Line = { product_id: string; quantity: string; unit: 'stock' | 'purchase' };
+type Line = { product_id: string; quantity: string; unit: 'stock' | 'purchase'; lot_id: string };
 type Data = { warehouse_id: string; type: 'in' | 'out' | 'adjustment'; reason: string; lines: Line[] };
 
 /** Entrée, sortie ou ajustement sur un emplacement, en une ou plusieurs lignes (RecordStockMovement). */
@@ -19,7 +20,7 @@ export function MovementDialog({ form, onClose }: { form: MovementForm; onClose:
         warehouse_id: form.warehouses[0]?.id ?? '',
         type: form.types[0]?.value ?? 'in',
         reason: '',
-        lines: [{ product_id: '', quantity: '', unit: 'stock' }],
+        lines: [{ product_id: '', quantity: '', unit: 'stock', lot_id: '' }],
     });
     const formErrors = errors as Record<string, string | undefined>;
     const setLine = (i: number, patch: Partial<Line>) =>
@@ -27,7 +28,9 @@ export function MovementDialog({ form, onClose }: { form: MovementForm; onClose:
             'lines',
             data.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)),
         );
-    const lineError = (i: number) => formErrors[`lines.${i}.product_id`] ?? formErrors[`lines.${i}.quantity`] ?? formErrors[`lines.${i}.unit`];
+    const lineError = (i: number) =>
+        formErrors[`lines.${i}.product_id`] ?? formErrors[`lines.${i}.quantity`] ?? formErrors[`lines.${i}.unit`] ?? formErrors[`lines.${i}.lot_id`];
+    const lots = data.type === 'out' ? form.lots[data.warehouse_id] : undefined;
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
@@ -51,7 +54,13 @@ export function MovementDialog({ form, onClose }: { form: MovementForm; onClose:
                         />
 
                         <Field id="mv-warehouse" label="Emplacement" error={formErrors.warehouse_id}>
-                            <NativeSelect id="mv-warehouse" value={data.warehouse_id} onChange={(e) => setData('warehouse_id', e.target.value)}>
+                            <NativeSelect
+                                id="mv-warehouse"
+                                value={data.warehouse_id}
+                                onChange={(e) =>
+                                    setData({ ...data, warehouse_id: e.target.value, lines: data.lines.map((l) => ({ ...l, lot_id: '' })) })
+                                }
+                            >
                                 {form.warehouses.map((w) => (
                                     <option key={w.id} value={w.id}>
                                         {w.code} · {w.name}
@@ -76,7 +85,7 @@ export function MovementDialog({ form, onClose }: { form: MovementForm; onClose:
                                             <NativeSelect
                                                 aria-label={`Produit ligne ${i + 1}`}
                                                 value={line.product_id}
-                                                onChange={(e) => setLine(i, { product_id: e.target.value, unit: 'stock' })}
+                                                onChange={(e) => setLine(i, { product_id: e.target.value, unit: 'stock', lot_id: '' })}
                                             >
                                                 <option value="">Produit…</option>
                                                 <ProductOptions products={form.products} />
@@ -112,16 +121,27 @@ export function MovementDialog({ form, onClose }: { form: MovementForm; onClose:
                                                 <Trash2 className="size-4" />
                                             </Button>
                                         </div>
+                                        {material && (
+                                            <LotSelect
+                                                lots={lots?.[material.id]}
+                                                value={line.lot_id}
+                                                onChange={(lot_id) => setLine(i, { lot_id })}
+                                                label={`Lot ligne ${i + 1}`}
+                                                unitShort={material.stock_unit_short}
+                                                unitPlural={material.stock_unit_plural}
+                                            />
+                                        )}
                                         {lineError(i) && <p className="text-pd-danger text-xs font-medium">{lineError(i)}</p>}
                                     </div>
                                 );
                             })}
+                            {data.lines.some((l) => lots?.[l.product_id]?.length) && <p className="text-pd-muted text-xs">{LOT_HINT}</p>}
                             <div>
                                 <Button
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    onClick={() => setData('lines', [...data.lines, { product_id: '', quantity: '', unit: 'stock' }])}
+                                    onClick={() => setData('lines', [...data.lines, { product_id: '', quantity: '', unit: 'stock', lot_id: '' }])}
                                 >
                                     <Plus className="size-4" /> Ligne
                                 </Button>

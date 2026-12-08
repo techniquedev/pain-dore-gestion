@@ -251,10 +251,12 @@ final class ProductionBook
     public function stockAndClose(string $actorId, string $permission, string $batchId, string $siteId, array $good, string $label): void
     {
         $warehouse = $this->finishedGoods($siteId);
+        $batch = DB::table('production_batches')->where('id', $batchId)->first(['number', 'expires_on']) ?? throw new BusinessRuleViolation('Lot inconnu.');
+        $expiresOn = $batch->expires_on === null ? null : (string) $batch->expires_on;
         $moves = [];
         foreach ($good as $productId => $count) {
             if ($count > 0) {
-                $moves[] = new StockMove($warehouse, $productId, true, (string) $count, $label);
+                $moves[] = new StockMove($warehouse, $productId, true, (string) $count, $label, (string) $batch->number, $expiresOn);
             }
         }
         if ($moves !== []) {

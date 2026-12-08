@@ -53,6 +53,7 @@ final class DatabaseWorkshopStock implements WorkshopStock
     {
         $this->movements->handle($actorId, array_map(fn (StockMove $m) => new MovementLine(
             $m->warehouseId, $m->productId, $m->incoming ? MovementType::In : MovementType::Out, $m->quantity, $m->reason,
+            lots: $m->lotNumber === null || $m->expiresOn === null ? [] : [['lot_number' => $m->lotNumber, 'expires_on' => $m->expiresOn, 'quantity' => $m->quantity]],
         ), $moves), $reference, null, $permission);
     }
 

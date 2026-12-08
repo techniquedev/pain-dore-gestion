@@ -65,8 +65,21 @@ export interface ProductOption {
     purchase_factor: string | null;
 }
 
+/** Lot daté encore en stock dans un emplacement. */
+export interface LotOption {
+    id: string;
+    lot_number: string;
+    expires_on: string;
+    quantity: string;
+    expired: boolean;
+}
+
+/** Emplacement => produit => lots, dans l'ordre proposé. */
+export type LotsByWarehouse = Partial<Record<string, Partial<Record<string, LotOption[]>>>>;
+
 export interface MovementForm {
     types: { value: 'in' | 'out' | 'adjustment'; label: string }[];
     warehouses: Warehouse[];
     products: ProductOption[];
+    lots: LotsByWarehouse;
 }

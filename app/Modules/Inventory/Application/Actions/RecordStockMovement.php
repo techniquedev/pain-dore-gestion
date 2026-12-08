@@ -7,6 +7,7 @@ namespace App\Modules\Inventory\Application\Actions;
 use App\Modules\Identity\Application\Authorizer;
 use App\Modules\Inventory\Application\Data\MovementLine;
 use App\Modules\Inventory\Application\Data\MovementResult;
+use App\Modules\Inventory\Application\StockLots;
 use App\Modules\Inventory\Application\StockUnits;
 use App\Modules\Inventory\Domain\MovementType;
 use App\Modules\Shared\Application\Contracts\Outbox;
@@ -25,7 +26,7 @@ use RuntimeException;
  * Enregistre un ou plusieurs mouvements de stock, de façon atomique.
  *
  * Pour chaque ligne, dans UNE transaction :
- *   1 ligne stock_movements + mise à jour de stock_levels + 1 événement outbox.
+ *   1 ligne stock_movements + mise à jour de stock_levels et stock_lots + 1 événement outbox.
  *
  * Concurrence : chaque niveau est verrouillé (SELECT … FOR UPDATE) avant
  * modification, toujours dans le même ordre (product_id puis warehouse_id
@@ -39,6 +40,7 @@ final class RecordStockMovement
         private readonly Outbox $outbox,
         private readonly ProductLookup $products,
         private readonly CurrentSite $currentSite,
+        private readonly StockLots $lots,
     ) {}
 
     /**
@@ -99,6 +101,7 @@ final class RecordStockMovement
             $movementIds = [];
             $balances = [];
             $below = [];
+            $lots = [];
             $now = now('UTC');
 
             foreach ($order as $i) {
@@ -124,6 +127,10 @@ final class RecordStockMovement
                     ));
                 }
 
+                $lots[$i] = $deltas[$i]->isNegative()
+                    ? $this->lots->take($warehouseId, $productId, $current, $deltas[$i]->negate(), $line->firstLot, $line->type === MovementType::TransferOut)
+                    : $this->lots->put($actorId, $siteId, $warehouseId, $productId, $line->lots, $next);
+
                 $movementId = Id::generate();
                 DB::table('stock_movements')->insert([
                     'id' => $movementId,
@@ -136,6 +143,7 @@ final class RecordStockMovement
                     'reference_type' => $reference['type'] ?? null,
                     'reference_id' => isset($reference['id']) ? $reference['id'] : null,
                     'reason' => $line->reason,
+                    'lots' => $lots[$i] === [] ? null : json_encode($lots[$i], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
                     'occurred_at' => $occurredAt,
                     'version' => 1,
                     'created_at' => $now,
@@ -159,6 +167,7 @@ final class RecordStockMovement
                     'reference_type' => $reference['type'] ?? null,
                     'reference_id' => $reference['id'] ?? null,
                     'reason' => $line->reason,
+                    'lots' => $lots[$i],
                     'occurred_at' => $occurredAt->format('Y-m-d\TH:i:s.uP'),
                     'created_by' => $actorId,
                 ], $siteId);
@@ -172,7 +181,7 @@ final class RecordStockMovement
                 }
             }
 
-            return new MovementResult($movementIds, $balances, array_values(array_unique($below)));
+            return new MovementResult($movementIds, $balances, array_values(array_unique($below)), $lots);
         });
     }
 

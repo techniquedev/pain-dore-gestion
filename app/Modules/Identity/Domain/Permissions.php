@@ -83,6 +83,9 @@ final class Permissions
     /** Écarts et alertes. */
     public const ALERT_MANAGE = 'inventory.alert.manage';
 
+    /** Lecture des alertes de péremption de ses sites (gérant) ; les traiter reste à la direction. */
+    public const EXPIRY_VIEW = 'inventory.expiry.view';
+
     /** Sorties de matières du magasin vers les ateliers du site (US-20). */
     public const ISSUE_CREATE = 'inventory.issue.create';
 
@@ -132,6 +135,7 @@ final class Permissions
             self::DELIVERY_VIEW_SENT => 'Voir les quantités envoyées',
             self::DELIVERY_VIEW_RECEIVED => 'Voir les quantités reçues de tous les sites',
             self::ALERT_MANAGE => 'Voir les écarts et traiter les alertes',
+            self::EXPIRY_VIEW => 'Voir les alertes de péremption de ses sites',
             self::ISSUE_CREATE => 'Sortir des matières vers les ateliers',
             self::BAKERY_OPERATE => 'Boulangerie : réception des matières, pétrissées et cuissons',
             self::PASTRY_OPERATE => 'Pâtisserie, yaourts et glaces : réception des matières et production',
@@ -157,6 +161,7 @@ final class Permissions
             ))],
             'manager' => ['label' => 'Gérant', 'permissions' => [
                 self::USER_VIEW, self::SITE_VIEW, self::PRODUCT_VIEW, self::RECIPE_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::PRODUCTION_VIEW,
+                self::EXPIRY_VIEW,
             ]],
             // Lecture seule des matières premières de tous les sites : ni produits finis, ni bons de livraison.
             'purchasing' => ['label' => 'Responsable Service Achats', 'permissions' => [

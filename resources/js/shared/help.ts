@@ -150,7 +150,10 @@ const DELIVERIES: HelpSection = {
         },
         { term: 'Annulé', text: 'Le bon est arrêté. S’il était déjà parti, ses quantités sont revenues au magasin central.' },
         { text: 'À la réception, comptez tout ce qui arrive. Les articles abîmés sont compris dans la quantité reçue, puis indiqués à part.' },
-        { text: 'Pour un produit périssable, le numéro de lot et la DLC sont obligatoires.' },
+        { text: 'À l’envoi, le lot dont la date limite est la plus proche est proposé. Le magasinier central peut en choisir un autre.' },
+        {
+            text: 'Pour un produit périssable, le numéro de lot et la DLC sont obligatoires. Si plusieurs lots arrivent, indiquez la DLC la plus proche.',
+        },
     ],
 };
 
@@ -171,13 +174,14 @@ const EVOLUTION: HelpSection = {
 
 const ALERTS: HelpSection = {
     title: 'Alertes',
-    intro: 'Une alerte s’ouvre seule quand un contrôle trouve un écart. Seule la Direction les voit.',
+    intro: 'Une alerte s’ouvre seule quand un contrôle trouve un écart. La Direction les voit toutes ; le gérant voit les péremptions de son site.',
     items: [
         { term: 'Écart', text: 'Quantité envoyée moins quantité reçue (articles abîmés compris dans le reçu).' },
         { term: 'Rendement trop bas', text: 'Une pétrissée donne moins d’équivalents pain standard par sac que le seuil.' },
         { term: 'Taux de rebut élevé', text: 'Trop de baguettes rebutées à la cuisson d’un lot. Les photos sont sur la fiche du lot.' },
         { term: 'Écart avec la recette', text: 'La pâtisserie a consommé nettement plus ou moins que la recette.' },
         { term: 'Écart de consommation', text: 'En fin de journée, un atelier n’a pas déclaré ce qu’il a reçu du magasin.' },
+        { term: 'Péremption', text: 'Le soir, chaque lot encore en stock est signalé 2 jours avant sa date limite, puis la veille.' },
         { term: 'Traiter', text: 'Indique que vous vous en occupez : l’alerte passe « En cours ».' },
         { term: 'Clôturer', text: 'Termine l’alerte, avec un commentaire obligatoire.' },
     ],
@@ -187,6 +191,7 @@ const ISSUES: HelpSection = {
     title: 'Sorties vers les ateliers',
     intro: 'Les matières passent du magasin du site à un atelier en deux validations.',
     items: [
+        { text: 'Le lot dont la date limite est la plus proche est proposé. Le magasinier peut en choisir un autre.' },
         { term: 'Émis', text: 'Le magasinier a préparé le bon. Le stock n’a pas encore bougé.' },
         { term: 'Confirmé', text: 'L’atelier a vérifié et reçu les matières : elles passent dans son stock.' },
         { term: 'Refusé', text: 'L’atelier a refusé, avec un motif. Le stock n’a pas changé : il faut refaire un bon.' },

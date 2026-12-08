@@ -40,7 +40,7 @@ final class HomeController extends Controller
      * aux stocks (magasiniers, gérant) : cartes de stock de ses sites et
      * « Nouveau mouvement ».
      */
-    public function home(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts, Deliveries $deliveries, WorkshopIssues $issues, Batches $batches, MoneyGuard $money): Response
+    public function home(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts, Deliveries $deliveries, WorkshopIssues $issues, Batches $batches, Alerts $alerts, MoneyGuard $money): Response
     {
         $userId = $this->currentUser($request)->id;
         $stock = null;
@@ -56,6 +56,7 @@ final class HomeController extends Controller
             'stock' => $stock,
             'pendingDeliveries' => $deliveries->pending($userId),
             'pendingIssues' => $issues->pending($userId),
+            'openExpiries' => Gate::allows(Permissions::EXPIRY_VIEW) ? $alerts->openExpiries($userId) : 0,
             'ovenBatches' => Gate::allows(Permissions::BAKERY_OPERATE) ? count($batches->forOven($userId)) : 0,
             'attention' => $this->attention($request, $access, $history, $accounts),
         ]));

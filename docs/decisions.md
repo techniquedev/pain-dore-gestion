@@ -85,3 +85,15 @@ Choix de mise en œuvre :
 - Farine comptée en sacs de 50 kg : deux sacs de 25 kg valent un sac.
 - Seuils par site, sinon tous sites, sinon `config/pain_dore.php`. Écart sorti / consommé : 0 % par défaut, donc tout écart ouvre une alerte (à confirmer).
 - Comparaison à la recette seulement si tous les produits de la fabrication en ont une. Un périssable sans durée de conservation est refusé.
+
+## 08/12/2026 : lots par date limite et alertes de péremption
+
+**Demandé** : proposer d'abord les lots dont la date limite est la plus proche (US-23 crit. 2), au choix de l'utilisateur ; alertes à J-2 et J-1 pour la direction et le gérant du site, dans la commande du soir.
+
+Choix de mise en œuvre :
+
+- `stock_lots` garde le reste de chaque lot daté, par emplacement. Un lot y entre par la production (si elle a une date limite) ou par la réception d'un bon. Le stock sans date limite connue reste « sans lot » : pain, entrées manuelles, stock de départ.
+- L'utilisateur choisit le lot à prendre en premier. S'il ne suffit pas, les suivants complètent par date limite, puis le stock sans lot.
+- Bon de livraison et sortie vers un atelier : un lot périmé est proposé en dernier, avec la mention « périmé », sans être bloqué. Sortie manuelle (perte, casse) : il garde son rang.
+- Une alerte par lot, par emplacement et par échéance : J-2 moyenne, J-1 élevée.
+- Le gérant lit les péremptions de ses sites (`inventory.expiry.view`) et aucune autre alerte. La direction seule les traite.

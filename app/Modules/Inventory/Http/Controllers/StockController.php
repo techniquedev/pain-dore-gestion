@@ -13,6 +13,7 @@ use App\Modules\Inventory\Application\Data\MovementLine;
 use App\Modules\Inventory\Application\MovementHistory;
 use App\Modules\Inventory\Application\StockAccess;
 use App\Modules\Inventory\Application\StockEvolution;
+use App\Modules\Inventory\Application\StockLots;
 use App\Modules\Inventory\Application\StockOverview;
 use App\Modules\Inventory\Domain\MovementType;
 use App\Modules\Inventory\Http\Requests\RecordMovementRequest;
@@ -103,7 +104,7 @@ final class StockController extends Controller
         ]));
     }
 
-    public function store(RecordMovementRequest $request, RecordStockMovement $action): RedirectResponse
+    public function store(RecordMovementRequest $request, RecordStockMovement $action, StockLots $lots): RedirectResponse
     {
         $data = $request->validated();
         $type = MovementType::from((string) $data['type']);
@@ -114,6 +115,7 @@ final class StockController extends Controller
             quantity: (string) $line['quantity'],
             reason: isset($data['reason']) ? (string) $data['reason'] : null,
             unit: (string) $line['unit'],
+            firstLot: $type === MovementType::Out ? $lots->chosen($line['lot_id'] ?? null, (string) $data['warehouse_id'], (string) $line['product_id']) : null,
         ), array_values((array) $data['lines']));
 
         $action->handle($this->currentUser($request)->id, $lines);

@@ -7,6 +7,7 @@ import { ActionCards } from '@/shared/action-cards';
 import {
     belowMinimumCard,
     compact,
+    expiriesCard,
     lastMovementCard,
     lockedAccountsCard,
     ovenCard,
@@ -30,10 +31,11 @@ interface Props {
     pendingDeliveries: number;
     pendingIssues: number;
     ovenBatches: number;
+    openExpiries: number;
 }
 
 /** Accueil des rôles hors Direction : poste, site et raccourcis vers leurs écrans. */
-export default function Home({ stock, attention, pendingDeliveries, pendingIssues, ovenBatches }: Props) {
+export default function Home({ stock, attention, pendingDeliveries, pendingIssues, ovenBatches, openExpiries }: Props) {
     const { auth, navigation } = usePage<SharedData>().props;
     const [moving, setMoving] = useState(false);
     const firstName = auth.user.name.split(' ')[0];
@@ -43,6 +45,7 @@ export default function Home({ stock, attention, pendingDeliveries, pendingIssue
         pendingDeliveriesCard(pendingDeliveries),
         pendingIssuesCard(pendingIssues),
         ovenCard(ovenBatches),
+        expiriesCard(openExpiries),
         stock ? belowMinimumCard(stock.overview.below_count, route('stocks.index')) : null,
         stock?.movementForm ? lastMovementCard(attention, () => setMoving(true)) : null,
         lockedAccountsCard(attention),

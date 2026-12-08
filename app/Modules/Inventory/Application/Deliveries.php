@@ -22,7 +22,7 @@ use stdClass;
 /**
  * Lecture des bons de livraison. Aucun montant, et chaque quantité n'est présente
  * dans la réponse que si le lecteur y a droit (décisions du 07/12/2026) :
- * - demandé et envoyé : inventory.delivery.view_sent (magasinier central, direction) ;
+ * - demandé, envoyé et lots envoyés : inventory.delivery.view_sent (magasinier central, direction) ;
  * - reçu, abîmés, lot, photo : après réception, les agents du site et la direction ;
  * - écart : inventory.alert.manage (direction) ;
  * - historique : sans view_sent, seulement création, envoi et réception (les demandes
@@ -35,6 +35,7 @@ final class Deliveries
         private readonly Sites $sites,
         private readonly Accounts $accounts,
         private readonly ProductLookup $products,
+        private readonly StockLots $lots,
     ) {}
 
     /** @return array<string, int> statut => nombre de bons, pour les statuts que l'utilisateur peut voir */
@@ -102,6 +103,10 @@ final class Deliveries
         $prepare = $t->status === DeliveryStatus::ToPrepare->value;
         $send = $prepare && $this->authorizer->allows($userId, Permissions::DELIVERY_SEND, (string) $t->site_id);
 
+        // Lots du magasin de départ, pour qui prépare l'envoi : la date limite la plus proche d'abord.
+        $available = $send ? $this->lots->available([(string) $t->from_warehouse_id])[(string) $t->from_warehouse_id] ?? [] : [];
+        $sentLots = $viewSent && $t->sent_at !== null ? $this->lots->sent($deliveryId) : [];
+
         return $this->header($t, $this->siteNames()) + [
             'version' => (int) $t->version,
             'history' => $this->history($t, $viewSent),
@@ -110,10 +115,16 @@ final class Deliveries
             'received_by' => $names[(string) $t->received_by] ?? null,
             'driver_name' => $t->driver_name,
             'vehicle_plate' => $t->vehicle_plate,
-            'lines' => array_values($lines->map(function (stdClass $l) use ($infos, $viewSent, $viewReceived, $viewGap, $received) {
+            'lines' => array_values($lines->map(function (stdClass $l) use ($infos, $viewSent, $viewReceived, $viewGap, $received, $send, $available, $sentLots) {
                 $row = $this->article($l, $infos[(string) $l->product_id] ?? null);
                 if ($viewSent) {
                     $row += ['requested' => Decimal::trim((string) $l->requested_quantity), 'sent' => self::quantity($l->sent_quantity)];
+                }
+                if ($send) {
+                    $row += ['lots' => $available[(string) $l->product_id] ?? []];
+                }
+                if (isset($sentLots[(string) $l->product_id])) {
+                    $row += ['sent_lots' => array_map(fn (array $lot) => ['quantity' => Decimal::trim($lot['quantity'])] + $lot, $sentLots[(string) $l->product_id])];
                 }
                 if ($received && $viewReceived) {
                     $row += [

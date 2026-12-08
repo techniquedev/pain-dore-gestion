@@ -345,3 +345,82 @@ it('réserve les photos de rebut à qui voit le lot', function () {
         $this->get($url)->assertStatus($status);
     }
 });
+
+it('propose le lot de la date limite la plus proche pour une sortie, et le suit jusqu’à l’atelier (US-23)', function () {
+    app(RecordStockMovement::class)->handle(prodUser('directeur'), [new MovementLine(prodWarehouse('E02'), prodSku('MP-0002'), MovementType::In, '10', lots: [
+        ['lot_number' => 'B', 'expires_on' => '2099-02-01', 'quantity' => '5'], ['lot_number' => 'A', 'expires_on' => '2099-01-01', 'quantity' => '5'],
+    ])]);
+    $lot = fn (string $number) => (string) DB::table('stock_lots')->where('lot_number', $number)->where('warehouse_id', prodWarehouse('E02'))->value('id');
+    $left = fn (string $suffix) => DB::table('stock_lots')->where('warehouse_id', prodWarehouse($suffix))->orderBy('lot_number')->pluck('quantity', 'lot_number')->all();
+    $issue = fn (array $line) => $this->post('/stocks/issues', [
+        'from_warehouse_id' => prodWarehouse('E02'), 'workshop_id' => prodWarehouse('E04'), 'lines' => [$line + ['product_id' => prodSku('MP-0002'), 'quantity' => '2', 'unit' => 'stock']],
+    ]);
+    $confirm = function () {
+        prodAs('boulanger');
+        $this->post('/production/materials/'.DB::table('workshop_issues')->where('status', 'issued')->value('id').'/confirm')->assertSessionHasNoErrors();
+    };
+
+    prodAs('magasinier.site1');
+    $this->get('/stocks/issues')->assertInertia(fn (Assert $p) => $p->where('form.lots.'.prodWarehouse('E02').'.'.prodSku('MP-0002').'.0.lot_number', 'A'));
+    $issue([])->assertSessionHasNoErrors();
+    $this->get('/stocks/issues')->assertInertia(fn (Assert $p) => $p->where('issues.0.lines.0.lot_number', 'A')->where('issues.0.lines.0.expires_on', '2099-01-01'));
+    $confirm();
+    expect($left('E02'))->toBe(['A' => '3.000', 'B' => '5.000'])->and($left('E04'))->toBe(['A' => '2.000']);
+
+    prodAs('magasinier.site1');
+    $issue(['lot_id' => $lot('B')])->assertSessionHasNoErrors();
+    $confirm();
+    expect($left('E02'))->toBe(['A' => '3.000', 'B' => '3.000'])->and($left('E04'))->toBe(['A' => '2.000', 'B' => '2.000']);
+
+    // Sortie manuelle d'un lot choisi.
+    prodAs('magasinier.site1');
+    $this->post('/stocks/movements', ['warehouse_id' => prodWarehouse('E02'), 'type' => 'out', 'reason' => 'Perte', 'lines' => [
+        ['product_id' => prodSku('MP-0002'), 'quantity' => '1', 'unit' => 'stock', 'lot_id' => $lot('B')],
+    ]])->assertSessionHasNoErrors();
+    expect($left('E02'))->toBe(['A' => '3.000', 'B' => '2.000']);
+});
+
+it('signale le soir les lots en stock à J-2 et J-1, à la direction et au gérant du site', function () {
+    prodStock('E06', ['MP-0004' => '10']);
+    prodAs('patissiere');
+    $this->post('/production/run', [
+        'workshop_id' => prodWarehouse('E06'), 'materials' => [['product_id' => prodSku('MP-0004'), 'quantity' => '1', 'unit' => 'stock']],
+        'products' => [['product_id' => prodSku('PF-0011'), 'quantity' => 60]],
+    ])->assertSessionHasNoErrors();
+    $lot = DB::table('stock_lots')->sole();
+    $batch = DB::table('production_batches')->sole();
+    expect($lot->lot_number)->toBe($batch->number)->and($lot->expires_on)->toBe($batch->expires_on)->and($lot->quantity)->toBe('60.000');
+    DB::table('alerts')->delete();
+
+    // Reprise des lots existants par la migration.
+    DB::table('stock_lots')->delete();
+    $migration = require base_path('app/Modules/Inventory/Database/migrations/2026_12_08_500000_stock_lots_and_expiry_alerts.php');
+    (new ReflectionMethod($migration, 'backfill'))->invoke($migration);
+    expect(DB::table('stock_lots')->sole())->lot_number->toBe($batch->number)->quantity->toBe('60.000');
+
+    $evening = fn (int $days) => $this->artisan('production:check-consumption', ['--date' => Carbon\CarbonImmutable::parse($lot->expires_on)->subDays($days)->format('Y-m-d')])->assertSuccessful()->run();
+    $types = fn () => DB::table('alerts')->where('subject_type', 'stock_lot')->orderBy('number')->pluck('type')->all();
+    $evening(3);
+    expect($types())->toBe([]);
+    $evening(2);
+    $evening(2);
+    expect($types())->toBe(['expiry_j2'])
+        ->and(DB::table('alerts')->where('type', 'expiry_j2')->value('detail'))->toContain('60 ', '(J-2)', 'SITE-01-E07');
+    $evening(1);
+    expect($types())->toBe(['expiry_j2', 'expiry_j1']);
+
+    prodAs('directeur');
+    $this->get('/alerts')->assertInertia(fn (Assert $p) => $p->where('can.manage', true)->where('alerts.0.type_label', 'Péremption demain'));
+    prodAs('gerant.site1');
+    $this->get('/alerts')->assertInertia(fn (Assert $p) => $p->where('can.manage', false)->has('alerts', 2));
+    $this->get('/home')->assertInertia(fn (Assert $p) => $p->where('openExpiries', 2));
+    $this->post('/alerts/'.DB::table('alerts')->where('type', 'expiry_j1')->value('id').'/take')->assertForbidden();
+    prodAs('gerant');                                                                // autre site
+    $this->get('/alerts')->assertInertia(fn (Assert $p) => $p->has('alerts', 0));
+
+    // Lot épuisé : plus d'alerte.
+    DB::table('alerts')->where('subject_type', 'stock_lot')->delete();
+    app(RecordStockMovement::class)->handle(prodUser('directeur'), [new MovementLine(prodWarehouse('E07'), prodSku('PF-0011'), MovementType::Out, '60')]);
+    $evening(1);
+    expect($types())->toBe([]);
+});

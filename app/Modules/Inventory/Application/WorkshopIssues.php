@@ -32,6 +32,7 @@ final class WorkshopIssues
         private readonly Sites $sites,
         private readonly Accounts $accounts,
         private readonly ProductLookup $products,
+        private readonly StockLots $lots,
     ) {}
 
     public function warehouse(string $id): stdClass
@@ -82,6 +83,7 @@ final class WorkshopIssues
                 'purchase_unit_label' => $p->purchaseUnitLabel, 'purchase_factor' => $p->purchaseFactor,
             ], $this->products->rawMaterials()),
             'levels' => $levels,
+            'lots' => $this->lots->available(array_column($stores, 'id')),
         ];
     }
 
@@ -119,7 +121,8 @@ final class WorkshopIssues
             ->whereIn("i.{$column}", $ids)
             ->orderByRaw("CASE WHEN i.status = 'issued' THEN 0 ELSE 1 END")->orderByDesc('i.created_at')->orderByDesc('i.number')->limit(200)
             ->get(['i.*', 'f.name as from_name', 'w.name as workshop_name', 'w.code as workshop_code']);
-        $lines = DB::table('workshop_issue_lines')->whereIn('issue_id', $rows->pluck('id')->all())->orderBy('position')->get();
+        $lines = DB::table('workshop_issue_lines as l')->leftJoin('stock_lots as s', 's.id', '=', 'l.lot_id')
+            ->whereIn('l.issue_id', $rows->pluck('id')->all())->orderBy('l.position')->get(['l.*', 's.lot_number', 's.expires_on']);
         $infos = $this->products->stockInfos(array_values($lines->map(fn (stdClass $l) => (string) $l->product_id)->unique()->all()));
         $names = $this->accounts->names(array_values($rows->pluck('created_by')->merge($rows->pluck('decided_by'))->filter()->map(fn ($id) => (string) $id)->unique()->all()));
         $iso = fn (string $at) => CarbonImmutable::parse($at, 'UTC')->toIso8601ZuluString();
@@ -145,6 +148,8 @@ final class WorkshopIssues
                 return [
                     'name' => $info->name ?? 'Matière inconnue',
                     'quantity' => $quantity,
+                    'lot_number' => $l->lot_number,
+                    'expires_on' => $l->expires_on,
                     'unit_short' => $info->stockUnitShort ?? '',
                     'unit_plural' => $info->stockUnitPlural ?? '',
                     'quantity_purchase' => $info?->purchaseFactor === null ? null : Decimal::trim(Decimal::round(Decimal::div($quantity, $info->purchaseFactor), 2)),

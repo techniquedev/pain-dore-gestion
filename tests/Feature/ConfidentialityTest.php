@@ -175,7 +175,7 @@ it('réserve les quantités reçues aux agents du site et à la direction', func
         ->and($visible('directeur@paindore.demo'))->toBe(4);
 });
 
-it('réserve les écarts et les alertes à la direction', function () {
+it('réserve les écarts et les alertes à la direction, sauf les péremptions pour le gérant', function () {
     $this->seed(DemoSeeder::class);
     $received = DB::table('stock_transfers')->where('status', 'received')->value('id');
 
@@ -186,7 +186,11 @@ it('réserve les écarts et les alertes à la direction', function () {
         $this->get('/alerts')->assertForbidden();
         $this->get('/overview')->assertForbidden();
     }
-    foreach (['gerant', 'gerant.site1', 'achats', 'magasinier.site', 'magasinier.site1', 'boulanger', 'patissiere', 'caissiere'] as $name) {
+    // Le gérant ouvre l'écran pour les seules péremptions de son site : aucune autre alerte, même de son site.
+    foreach (['gerant', 'gerant.site1'] as $name) {
+        expect(propsFor("{$name}@paindore.demo", '/alerts')['alerts'])->toBe([]);
+    }
+    foreach (['achats', 'magasinier.site', 'magasinier.site1', 'boulanger', 'patissiere', 'caissiere'] as $name) {
         $this->actingAs(User::query()->where('email', "{$name}@paindore.demo")->firstOrFail())->get('/alerts')->assertForbidden();
     }
     expect(propsFor('directeur@paindore.demo', '/alerts')['alerts'])->toHaveCount(3);

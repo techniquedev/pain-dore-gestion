@@ -38,12 +38,13 @@ final class WorkshopIssueController extends Controller
             'lines.*.product_id' => ['required', 'uuid'],
             'lines.*.quantity' => ['required', 'regex:/^\d+([.,]\d{1,3})?$/'],
             'lines.*.unit' => ['required', 'in:stock,purchase'],
+            'lines.*.lot_id' => ['nullable', 'uuid'],
         ], [], [
             'from_warehouse_id' => 'magasin', 'workshop_id' => 'atelier', 'lines' => 'matières',
-            'lines.*.product_id' => 'matière', 'lines.*.quantity' => 'quantité', 'lines.*.unit' => 'unité',
+            'lines.*.product_id' => 'matière', 'lines.*.quantity' => 'quantité', 'lines.*.unit' => 'unité', 'lines.*.lot_id' => 'lot',
         ]);
         $created = $action->handle($this->currentUser($request)->id, (string) $data['from_warehouse_id'], (string) $data['workshop_id'], array_map(
-            fn (array $l) => new DeliveryLine((string) $l['product_id'], (string) $l['quantity'], (string) $l['unit']), array_values((array) $data['lines']),
+            fn (array $l) => new DeliveryLine((string) $l['product_id'], (string) $l['quantity'], (string) $l['unit'], $l['lot_id'] ?? null), array_values((array) $data['lines']),
         ));
 
         return back()->with('success', "Bon {$created['number']} émis : l’atelier doit le confirmer.");

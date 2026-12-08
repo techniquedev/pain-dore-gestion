@@ -16,6 +16,7 @@ use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use stdClass;
 
 /**
  * US-20, seconde validation : la personne responsable de l'atelier confirme le bon
@@ -65,12 +66,19 @@ final class DecideIssue
 
             if ($to === IssueStatus::Confirmed) {
                 $label = "Sortie atelier {$issue->number}";
-                $lines = [];
-                foreach (DB::table('workshop_issue_lines')->where('issue_id', $issueId)->orderBy('position')->get() as $l) {
-                    $lines[] = new MovementLine((string) $issue->from_warehouse_id, (string) $l->product_id, MovementType::TransferOut, (string) $l->quantity, $label);
-                    $lines[] = new MovementLine((string) $issue->workshop_id, (string) $l->product_id, MovementType::TransferIn, (string) $l->quantity, $label);
+                $reference = ['type' => WorkshopIssues::REFERENCE, 'id' => $issueId];
+                $lines = DB::table('workshop_issue_lines as l')->leftJoin('stock_lots as s', 's.id', '=', 'l.lot_id')->where('l.issue_id', $issueId)
+                    ->orderBy('l.position')->get(['l.product_id', 'l.quantity', 's.lot_number', 's.expires_on'])->all();
+                // La sortie d'abord : ses lots entrent tels quels dans l'atelier. Si le lot choisi a servi entre-temps, les suivants complètent.
+                $out = $this->movements->handle($actorId, array_values(array_map(fn (stdClass $l) => new MovementLine(
+                    (string) $issue->from_warehouse_id, (string) $l->product_id, MovementType::TransferOut, (string) $l->quantity, $label,
+                    firstLot: $l->lot_number === null ? null : ['lot_number' => (string) $l->lot_number, 'expires_on' => (string) $l->expires_on],
+                ), $lines)), $reference, null, $permission);
+                $in = [];
+                foreach (array_values($lines) as $i => $l) {
+                    $in[] = new MovementLine((string) $issue->workshop_id, (string) $l->product_id, MovementType::TransferIn, (string) $l->quantity, $label, lots: $out->lots[$i] ?? []);
                 }
-                $this->movements->handle($actorId, $lines, ['type' => WorkshopIssues::REFERENCE, 'id' => $issueId], null, $permission);
+                $this->movements->handle($actorId, $in, $reference, null, $permission);
             }
 
             $version = (int) $issue->version + 1;

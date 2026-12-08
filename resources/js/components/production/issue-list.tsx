@@ -18,7 +18,14 @@ export function IssueList({ issues, actions }: { issues: Issue[]; actions?: (iss
                     <ul className="divide-pd-line grid divide-y">
                         {i.lines.map((l) => (
                             <li key={l.name} className="flex justify-between gap-3 py-2 text-[15px]">
-                                <span>{l.name}</span>
+                                <span>
+                                    {l.name}
+                                    {l.lot_number && l.expires_on && (
+                                        <span className="text-pd-muted block text-xs">
+                                            Lot {l.lot_number} · DLC {l.expires_on.split('-').reverse().join('/')}
+                                        </span>
+                                    )}
+                                </span>
                                 <span className="font-semibold whitespace-nowrap tabular-nums">{formatMovementQuantity(l)}</span>
                             </li>
                         ))}

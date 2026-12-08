@@ -9,6 +9,7 @@ use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Inventory\Application\Data\MovementLine;
 use App\Modules\Inventory\Application\DeliveryJournal;
 use App\Modules\Inventory\Application\DeliveryRules;
+use App\Modules\Inventory\Application\StockLots;
 use App\Modules\Inventory\Domain\DeliveryEventType;
 use App\Modules\Inventory\Domain\DeliveryStatus;
 use App\Modules\Inventory\Domain\MovementType;
@@ -18,7 +19,7 @@ use App\Modules\Shared\Domain\Decimal;
 /**
  * La direction annule un bon « À préparer » ou « En cours de livraison ». Une fois
  * envoyé, des contre-mouvements (transfer_in au départ) remettent exactement les
- * quantités envoyées au magasin central.
+ * quantités et les lots envoyés au magasin central.
  */
 final class CancelDelivery
 {
@@ -27,6 +28,7 @@ final class CancelDelivery
         private readonly RecordStockMovement $movements,
         private readonly DeliveryRules $rules,
         private readonly DeliveryJournal $journal,
+        private readonly StockLots $lots,
     ) {}
 
     public function handle(string $actorId, string $deliveryId, string $reason, ?int $version = null): void
@@ -39,10 +41,11 @@ final class CancelDelivery
             $delivery = $this->rules->lock($deliveryId, [DeliveryStatus::ToPrepare, DeliveryStatus::Sent], $version);
             if ($delivery->status === DeliveryStatus::Sent->value) {
                 $movements = [];
+                $lots = $this->lots->sent($deliveryId);
                 foreach ($this->rules->lines($deliveryId) as $line) {
                     if (Decimal::compare((string) ($line->sent_quantity ?? '0'), '0') > 0) {
                         $movements[] = new MovementLine((string) $delivery->from_warehouse_id, (string) $line->product_id, MovementType::TransferIn,
-                            (string) $line->sent_quantity, "Annulation {$delivery->number}");
+                            (string) $line->sent_quantity, "Annulation {$delivery->number}", lots: $lots[(string) $line->product_id] ?? []);
                     }
                 }
                 $this->movements->handle($actorId, $movements, ['type' => 'transfer', 'id' => $deliveryId], now('UTC'), Permissions::DELIVERY_CREATE);

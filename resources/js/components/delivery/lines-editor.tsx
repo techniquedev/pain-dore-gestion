@@ -1,11 +1,12 @@
+import { LOT_HINT, LotSelect } from '@/components/stock/lot-select';
 import { ProductOptions } from '@/components/stock/product-options';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/shared/form';
-import { type ProductOption } from '@/types/stock';
+import { type LotOption, type ProductOption } from '@/types/stock';
 import { Plus, Trash2 } from 'lucide-react';
 
-export type EditableLine = { product_id: string; quantity: string; unit: 'stock' | 'purchase' };
+export type EditableLine = { product_id: string; quantity: string; unit: 'stock' | 'purchase'; lot_id?: string };
 
 interface Props {
     lines: EditableLine[];
@@ -13,10 +14,12 @@ interface Props {
     errors: Record<string, string | undefined>;
     onChange: (lines: EditableLine[]) => void;
     label?: string;
+    /** Sortie vers un atelier : lots du magasin de départ, par produit. */
+    lots?: Partial<Record<string, LotOption[]>>;
 }
 
 /** Articles et quantités d'un bon (livraison : création et modification ; sortie vers un atelier). */
-export function LinesEditor({ lines, products, errors, onChange, label = 'Articles et quantités demandées' }: Props) {
+export function LinesEditor({ lines, products, errors, onChange, label = 'Articles et quantités demandées', lots }: Props) {
     const setLine = (i: number, patch: Partial<EditableLine>) => onChange(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
 
     return (
@@ -24,7 +27,8 @@ export function LinesEditor({ lines, products, errors, onChange, label = 'Articl
             <span className="text-pd-neutral text-[13px] font-medium">{label}</span>
             {lines.map((line, i) => {
                 const product = products.find((p) => p.id === line.product_id);
-                const error = errors[`lines.${i}.product_id`] ?? errors[`lines.${i}.quantity`] ?? errors[`lines.${i}.unit`];
+                const error =
+                    errors[`lines.${i}.product_id`] ?? errors[`lines.${i}.quantity`] ?? errors[`lines.${i}.unit`] ?? errors[`lines.${i}.lot_id`];
 
                 return (
                     <div key={i} className="grid gap-2">
@@ -33,7 +37,7 @@ export function LinesEditor({ lines, products, errors, onChange, label = 'Articl
                                 aria-label={`Article ligne ${i + 1}`}
                                 required
                                 value={line.product_id}
-                                onChange={(e) => setLine(i, { product_id: e.target.value, unit: 'stock' })}
+                                onChange={(e) => setLine(i, { product_id: e.target.value, unit: 'stock', lot_id: '' })}
                             >
                                 <option value="">Article…</option>
                                 <ProductOptions products={products} />
@@ -65,10 +69,21 @@ export function LinesEditor({ lines, products, errors, onChange, label = 'Articl
                                 <Trash2 className="size-4" />
                             </Button>
                         </div>
+                        {product && (
+                            <LotSelect
+                                lots={lots?.[product.id]}
+                                value={line.lot_id ?? ''}
+                                onChange={(lot_id) => setLine(i, { lot_id })}
+                                label={`Lot ligne ${i + 1}`}
+                                unitShort={product.stock_unit_short}
+                                unitPlural={product.stock_unit_plural}
+                            />
+                        )}
                         {error && <p className="text-pd-danger text-xs font-medium">{error}</p>}
                     </div>
                 );
             })}
+            {lines.some((l) => lots?.[l.product_id]?.length) && <p className="text-pd-muted text-xs">{LOT_HINT}</p>}
             <div>
                 <Button
                     type="button"

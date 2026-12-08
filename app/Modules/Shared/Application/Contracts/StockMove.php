@@ -13,5 +13,7 @@ final class StockMove
         public readonly bool $incoming,
         public readonly string $quantity,
         public readonly string $reason,
+        public readonly ?string $lotNumber = null,   // entrée d'un lot daté
+        public readonly ?string $expiresOn = null,   // AAAA-MM-JJ
     ) {}
 }

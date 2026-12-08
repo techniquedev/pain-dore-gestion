@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Modules\Inventory;
 
 use App\Modules\Inventory\Application\DatabaseAlertBook;
+use App\Modules\Inventory\Application\DatabaseExpiryAlerts;
 use App\Modules\Inventory\Infrastructure\Console\VerifyInventoryCommand;
 use App\Modules\Inventory\Infrastructure\DatabaseStorageLocations;
 use App\Modules\Inventory\Infrastructure\DatabaseWorkshopStock;
 use App\Modules\Shared\Application\Contracts\AlertBook;
+use App\Modules\Shared\Application\Contracts\ExpiryAlerts;
 use App\Modules\Shared\Application\Contracts\StorageLocations;
 use App\Modules\Shared\Application\Contracts\WorkshopStock;
 use App\Modules\Shared\Infrastructure\ModuleServiceProvider;
@@ -26,6 +28,7 @@ final class InventoryServiceProvider extends ModuleServiceProvider
         $this->app->singleton(StorageLocations::class, DatabaseStorageLocations::class);
         $this->app->bind(WorkshopStock::class, DatabaseWorkshopStock::class);
         $this->app->bind(AlertBook::class, DatabaseAlertBook::class);
+        $this->app->bind(ExpiryAlerts::class, DatabaseExpiryAlerts::class);
     }
 
     public function boot(): void

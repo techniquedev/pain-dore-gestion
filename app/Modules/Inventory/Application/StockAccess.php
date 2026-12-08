@@ -26,6 +26,7 @@ final class StockAccess
         private readonly Authorizer $authorizer,
         private readonly Sites $sites,
         private readonly ProductLookup $products,
+        private readonly StockLots $lots,
     ) {}
 
     /** @return list<string>|null null = tous les sites */
@@ -94,7 +95,7 @@ final class StockAccess
     /**
      * Données du formulaire « Nouveau mouvement », ou null si l'utilisateur ne peut rien saisir.
      *
-     * @return array{types: list<array{value: string, label: string}>, warehouses: list<array<string, string>>, products: list<array<string, mixed>>}|null
+     * @return array{types: list<array{value: string, label: string}>, warehouses: list<array<string, string>>, products: list<array<string, mixed>>, lots: array<string, mixed>}|null
      */
     public function movementForm(string $userId): ?array
     {
@@ -108,7 +109,13 @@ final class StockAccess
             return null;
         }
 
-        return ['types' => $types, 'warehouses' => $this->warehouses($userId), 'products' => $this->productOptions($userId)];
+        $warehouses = $this->warehouses($userId);
+
+        return [
+            'types' => $types, 'warehouses' => $warehouses, 'products' => $this->productOptions($userId),
+            // Sortie manuelle (perte, casse…) : un lot périmé est proposé comme les autres, à sa date.
+            'lots' => $this->authorizer->allows($userId, Permissions::MOVEMENT_OUT) ? $this->lots->available(array_column($warehouses, 'id'), false) : [],
+        ];
     }
 
     /**

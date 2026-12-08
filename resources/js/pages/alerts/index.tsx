@@ -21,8 +21,8 @@ type Filter = 'open' | 'closed' | 'all';
 const statusVariant: Record<AlertRow['status'], BadgeVariant> = { new: 'danger', in_progress: 'warning', closed: 'success' };
 const keep = (filter: Filter, a: AlertRow) => filter === 'all' || (filter === 'closed') === (a.status === 'closed');
 
-/** Pilotage › Alertes : réservé à la direction. */
-export default function AlertsIndex({ alerts }: { alerts: AlertRow[] }) {
+/** Pilotage › Alertes : la direction les traite ; le gérant lit les péremptions de son site. */
+export default function AlertsIndex({ alerts, can }: { alerts: AlertRow[]; can: { manage: boolean } }) {
     const { errors } = usePage<SharedData>().props;
     const [filter, setFilter] = useState<Filter>('open');
     const [closing, setClosing] = useState<AlertRow | null>(null);
@@ -53,7 +53,7 @@ export default function AlertsIndex({ alerts }: { alerts: AlertRow[] }) {
             header: 'Concerne',
             cell: (a) => (
                 <span>
-                    {a.subject_type !== 'workshop_day' ? (
+                    {a.subject_type === 'transfer' || a.subject_type === 'production_batch' ? (
                         <Link
                             href={route(a.subject_type === 'transfer' ? 'stocks.deliveries.show' : 'production.batches.show', a.subject_id)}
                             className="text-pd-accent hover:text-pd-accent-strong font-semibold whitespace-nowrap"
@@ -85,6 +85,7 @@ export default function AlertsIndex({ alerts }: { alerts: AlertRow[] }) {
             header: <span className="sr-only">Actions</span>,
             align: 'right',
             cell: (a) =>
+                can.manage &&
                 a.status !== 'closed' && (
                     <span className="flex justify-end gap-2">
                         {a.status === 'new' && (
@@ -113,7 +114,11 @@ export default function AlertsIndex({ alerts }: { alerts: AlertRow[] }) {
             <PageHeader
                 icon={SCREEN_ICONS.alerts}
                 title="Alertes"
-                subtitle="Livraisons, rendements, rebuts et consommations — visibles par la Direction seulement"
+                subtitle={
+                    can.manage
+                        ? 'Livraisons, rendements, rebuts, consommations et péremptions'
+                        : 'Lots de votre site proches de leur date limite, traités par la Direction'
+                }
             />
             {errors.action && !closing && (
                 <p role="alert" className="bg-pd-danger-soft text-pd-danger mb-4 rounded-[10px] px-4 py-2.5 text-sm font-medium">

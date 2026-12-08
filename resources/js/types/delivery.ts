@@ -1,3 +1,5 @@
+import { type LotOption } from './stock';
+
 export type DeliveryStatus = 'to_prepare' | 'change_requested' | 'sent' | 'received' | 'cancelled';
 
 interface Place {
@@ -30,6 +32,9 @@ export interface DeliveryLine {
     is_perishable: boolean;
     requested?: string;
     sent?: string | null;
+    /** Lots du magasin de départ, pour qui prépare l'envoi. */
+    lots?: LotOption[];
+    sent_lots?: Pick<LotOption, 'lot_number' | 'expires_on' | 'quantity'>[];
     received?: string | null;
     damaged?: string | null;
     damage_reason?: string | null;
@@ -83,8 +88,8 @@ export interface AlertRow {
     severity_label: string;
     status: 'new' | 'in_progress' | 'closed';
     status_label: string;
-    /** Bon de livraison, lot de production ou journée d'un atelier. */
-    subject_type: 'transfer' | 'production_batch' | 'workshop_day';
+    /** Bon de livraison, lot de production, journée d'un atelier ou lot en stock. */
+    subject_type: 'transfer' | 'production_batch' | 'workshop_day' | 'stock_lot';
     subject_id: string;
     subject_number: string;
     site: string;

@@ -3,6 +3,7 @@ import { FormError } from '@/components/delivery/form-error';
 import { ChangeList, DeliveryHistory } from '@/components/delivery/history';
 import { CancelDialog, EditDialog } from '@/components/delivery/manage-dialogs';
 import { DeliveryStatusBadge } from '@/components/delivery/status-badge';
+import { LOT_HINT, LotSelect } from '@/components/stock/lot-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
@@ -45,6 +46,19 @@ function lineColumns(delivery: DeliveryDetail): Column<DeliveryLine>[] {
     ];
     if (has('requested')) columns.push({ key: 'requested', header: 'Demandé', align: 'right', cell: (l) => quantity(l, l.requested) });
     if (has('sent')) columns.push({ key: 'sent', header: 'Envoyé', align: 'right', cell: (l) => quantity(l, l.sent) });
+    if (has('sent_lots')) {
+        columns.push({
+            key: 'sent_lots',
+            header: 'Lots envoyés',
+            cell: (l) =>
+                l.sent_lots?.map((lot) => (
+                    <span key={`${lot.lot_number}-${lot.expires_on}`} className="block whitespace-nowrap">
+                        {lot.lot_number} : {quantity(l, lot.quantity)}
+                        <span className="text-pd-muted block text-xs">DLC {isoToFr(lot.expires_on)}</span>
+                    </span>
+                )) ?? '—',
+        });
+    }
     if (has('received')) {
         columns.push(
             { key: 'received', header: 'Reçu', align: 'right', cell: (l) => quantity(l, l.received) },
@@ -198,14 +212,37 @@ export default function DeliveryShow({ delivery, products, changeReasons }: Prop
 /** Magasinier central : envoie exactement les quantités du bon, ou demande une modification. */
 function SendPanel({ delivery, reasons }: { delivery: DeliveryDetail; reasons: ReasonOption[] }) {
     const [requesting, setRequesting] = useState(false);
-    const { post, processing, errors, transform } = useForm({ version: delivery.version });
-    transform(() => ({ version: delivery.version }));
+    const { data, setData, post, processing, errors, transform } = useForm({ version: delivery.version, lots: {} as Record<string, string> });
+    transform((d) => ({ ...d, version: delivery.version }));
+    const hasLots = delivery.lines.some((l) => l.lots?.length);
+    const columns = lineColumns(delivery);
+    if (hasLots) {
+        columns.push({
+            key: 'lots',
+            header: 'Lot à envoyer',
+            className: 'min-w-72',
+            cell: (l) =>
+                l.lots?.length ? (
+                    <LotSelect
+                        lots={l.lots}
+                        value={data.lots[l.id] ?? ''}
+                        onChange={(lot) => setData('lots', { ...data.lots, [l.id]: lot })}
+                        label={`Lot de ${l.name}`}
+                        unitShort={l.stock_unit_short}
+                        unitPlural={l.stock_unit_plural}
+                    />
+                ) : (
+                    '—'
+                ),
+        });
+    }
 
     if (requesting) return <ChangeRequestForm delivery={delivery} reasons={reasons} onClose={() => setRequesting(false)} />;
 
     return (
         <div className="grid gap-4">
-            <DataTable columns={lineColumns(delivery)} rows={delivery.lines} rowKey={(l) => l.id} />
+            <DataTable columns={columns} rows={delivery.lines} rowKey={(l) => l.id} />
+            {hasLots && <p className="text-pd-muted text-xs">{LOT_HINT}</p>}
             <FormError>{(errors as Record<string, string | undefined>).action}</FormError>
             <div className="flex flex-wrap items-center gap-3">
                 <OnlineOnly>

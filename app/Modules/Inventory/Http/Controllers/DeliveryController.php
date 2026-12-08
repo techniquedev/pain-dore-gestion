@@ -108,7 +108,8 @@ final class DeliveryController extends Controller
     public function send(Request $request, string $delivery, SendDelivery $action): RedirectResponse
     {
         $this->authorize(Permissions::DELIVERY_SEND);
-        $action->handle($this->currentUser($request)->id, $delivery, $this->version($request));
+        $data = $request->validate(['lots' => ['nullable', 'array', 'max:100'], 'lots.*' => ['nullable', 'uuid']], [], ['lots.*' => 'lot']);
+        $action->handle($this->currentUser($request)->id, $delivery, $this->version($request), array_filter((array) ($data['lots'] ?? [])));
 
         return back()->with('success', 'Envoi validé : le bon est en cours de livraison.');
     }

@@ -1,5 +1,5 @@
 import { type Attention } from '@/types';
-import { ArrowLeftRight, Flame, LockKeyhole, PackageCheck, TriangleAlert, Truck } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, Flame, LockKeyhole, PackageCheck, TriangleAlert, Truck } from 'lucide-react';
 import { type ActionCardData } from './action-cards';
 import { timeAgo } from './format';
 
@@ -56,6 +56,19 @@ export function ovenCard(count: number): ActionCardData | null {
         tone: 'accent',
         text: count === 1 ? '1 lot attend sa cuisson.' : `${count} lots attendent leur cuisson.`,
         action: { label: 'Voir la cuisson', href: route('production.oven') },
+    };
+}
+
+/** Gérant : lots de son site à J-2 ou J-1 de leur date limite. */
+export function expiriesCard(count: number): ActionCardData | null {
+    if (count <= 0) return null;
+
+    return {
+        key: 'expiries',
+        icon: CalendarClock,
+        tone: 'warning',
+        text: count === 1 ? '1 alerte de péremption est ouverte.' : `${count} alertes de péremption sont ouvertes.`,
+        action: { label: 'Voir les alertes', href: route('alerts.index') },
     };
 }
 

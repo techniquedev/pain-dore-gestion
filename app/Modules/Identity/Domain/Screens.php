@@ -32,7 +32,7 @@ final class Screens
     {
         return [
             ['key' => 'overview', 'group' => 'pilotage', 'label' => 'Tableau de bord', 'route' => 'overview', 'permissions' => [Permissions::ALL_SITES]],
-            ['key' => 'alerts', 'group' => 'pilotage', 'label' => 'Alertes', 'route' => 'alerts.index', 'permissions' => [Permissions::ALERT_MANAGE]],
+            ['key' => 'alerts', 'group' => 'pilotage', 'label' => 'Alertes', 'route' => 'alerts.index', 'permissions' => [Permissions::ALERT_MANAGE, Permissions::EXPIRY_VIEW]],
             ['key' => 'production', 'group' => 'production', 'label' => 'Production', 'route' => 'production.index', 'permissions' => [Permissions::PRODUCTION_VIEW]],
             ['key' => 'materials', 'group' => 'production', 'label' => 'Réception des matières', 'route' => 'production.materials', 'permissions' => [Permissions::BAKERY_OPERATE, Permissions::PASTRY_OPERATE]],
             ['key' => 'kneading', 'group' => 'production', 'label' => 'Nouvelle pétrissée', 'route' => 'production.kneading', 'permissions' => [Permissions::BAKERY_OPERATE]],

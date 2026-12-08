@@ -11,6 +11,8 @@
 7. **Alertes de la direction** : rendement bas, taux de rebut, écart avec la recette, écart de consommation.
 8. **Seuils** : réglables par la direction, pour tous les sites ou par site (écran Production).
 9. **Tableau de bord** : carte « Rendement boulangerie » et section « Production » réelles.
+10. **Lots par date limite** : le lot le plus proche de sa date limite est proposé pour un bon de livraison ou une sortie ; l'utilisateur peut en choisir un autre.
+11. **Alertes de péremption** : à J-2 et J-1 pour les lots en stock, dans la commande de 23 h 30. La direction les traite, le gérant lit celles de son site.
 
 ## URL des écrans
 
@@ -29,7 +31,7 @@ Recette : `https://paindore.onrender.com`, suivi du chemin.
 | Mes lots et péremptions | `/production/expiries` | pâtissier |
 | Stocks d'atelier | `/production/stock` | pâtissier |
 | Sorties vers les ateliers | `/stocks/issues` | magasinier de site, direction |
-| Alertes | `/alerts` | direction |
+| Alertes | `/alerts` | direction, gérant (péremptions de son site, lecture) |
 
 ## Comptes de démo (mot de passe `Demo@2026`)
 
@@ -50,7 +52,7 @@ Recette : `https://paindore.onrender.com`, suivi du chemin.
 - La production se saisit en ligne, sur le central, qui attribue les numéros. Un serveur de site ne peut pas encore le faire.
 - La direction ne saisit pas de production (B.3) : elle lit, règle les seuils et traite les alertes.
 - « Mes lots », rebuts et rendements montrent les lots que la personne a pétris, cuits ou fabriqués. « Cuisson » montre ceux de tout le site.
-- Non faits, hors de ce lot : proposition des lots à expédier par date limite (US-23 crit. 2) et alertes de péremption J-2 / J-1.
+- Lots suivis : ceux qui ont une date limite, issus de la production ou d'une réception de bon. Le pain et les entrées manuelles (achats) n'en ont pas : ni proposition, ni alerte.
 - Aucune vérification visuelle, comme demandé : les écrans sont typés et compilés, leurs données sont testées, mais personne ne les a encore regardés.
 
 ## Points à décider

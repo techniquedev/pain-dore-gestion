@@ -8,6 +8,7 @@ use App\Modules\Identity\Application\AuditTrail;
 use App\Modules\Identity\Application\Authorizer;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Inventory\Application\Data\DeliveryLine;
+use App\Modules\Inventory\Application\StockLots;
 use App\Modules\Inventory\Application\StockUnits;
 use App\Modules\Inventory\Application\WorkshopIssues;
 use App\Modules\Inventory\Domain\IssueStatus;
@@ -24,6 +25,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * US-20, première validation : le magasinier de site émet un bon de sortie vers un
  * atelier de son site. Le stock ne bouge qu'à la confirmation de l'atelier.
+ * Sans choix du magasinier, le lot proposé est celui dont la date limite est la plus proche (US-23).
  */
 final class IssueMaterials
 {
@@ -34,6 +36,7 @@ final class IssueMaterials
         private readonly ProductLookup $products,
         private readonly CodeGenerator $codes,
         private readonly WorkshopIssues $issues,
+        private readonly StockLots $lots,
     ) {}
 
     /**
@@ -58,6 +61,8 @@ final class IssueMaterials
         }
 
         $quantities = [];
+        $lots = [];
+        $available = $this->lots->available([$fromWarehouseId])[$fromWarehouseId] ?? [];
         foreach ($lines as $line) {
             $info = $this->products->stockInfo($line->productId);
             if ($info === null || ! $info->isActive || $info->type !== 'raw') {
@@ -71,15 +76,17 @@ final class IssueMaterials
                 throw new BusinessRuleViolation("Quantité invalide pour {$info->name}.");
             }
             $level = DB::table('stock_levels')->where('warehouse_id', $fromWarehouseId)->where('product_id', $info->id)->value('quantity');
-            $available = Quantity::of((string) ($level ?? '0'), 'stock');
-            if ($available->subtract($quantity)->isNegative()) {
+            $inStock = Quantity::of((string) ($level ?? '0'), 'stock');
+            if ($inStock->subtract($quantity)->isNegative()) {
                 throw new BusinessRuleViolation(sprintf('Stock insuffisant pour %s : disponible %s, demandé %s.',
-                    $info->name, StockUnits::display($available, $info), StockUnits::display($quantity, $info)));
+                    $info->name, StockUnits::display($inStock, $info), StockUnits::display($quantity, $info)));
             }
             $quantities[$info->id] = $quantity->toDecimal();
+            $this->lots->chosen($line->lotId, $fromWarehouseId, $info->id);
+            $lots[$info->id] = $line->lotId ?? $available[$info->id][0]['id'] ?? null;
         }
 
-        return Transaction::run(function () use ($actorId, $siteId, $fromWarehouseId, $workshopId, $quantities) {
+        return Transaction::run(function () use ($actorId, $siteId, $fromWarehouseId, $workshopId, $quantities, $lots) {
             $id = Id::generate();
             $number = $this->codes->issue();
             $common = ['version' => 1, 'created_at' => now('UTC'), 'updated_at' => now('UTC'), 'created_by' => $actorId];
@@ -90,10 +97,10 @@ final class IssueMaterials
             $position = 0;
             foreach ($quantities as $productId => $quantity) {
                 DB::table('workshop_issue_lines')->insert([
-                    'id' => Id::generate(), 'issue_id' => $id, 'product_id' => $productId, 'position' => $position++, 'quantity' => $quantity,
+                    'id' => Id::generate(), 'issue_id' => $id, 'product_id' => $productId, 'position' => $position++, 'quantity' => $quantity, 'lot_id' => $lots[$productId],
                 ] + $common);
             }
-            $after = $values + ['lines' => $quantities];
+            $after = $values + ['lines' => $quantities, 'lots' => array_filter($lots)];
             $this->audit->record($actorId, 'inventory.issue.created', 'workshop_issues', $id, $siteId, null, $after);
             $this->outbox->record('inventory.issue.created', 'workshop_issues', $id, 1, $after, $siteId);
 

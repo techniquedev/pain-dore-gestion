@@ -13,7 +13,7 @@ import { formatUnits } from '@/shared/format';
 import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { type Issue } from '@/types/production';
-import { type ProductOption, type Warehouse } from '@/types/stock';
+import { type LotsByWarehouse, type ProductOption, type Warehouse } from '@/types/stock';
 import { useForm } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import { type FormEventHandler, useState } from 'react';
@@ -24,6 +24,7 @@ interface IssueForm {
     products: ProductOption[];
     /** Magasin => matière => quantité disponible. */
     levels: Record<string, Record<string, string>>;
+    lots: LotsByWarehouse;
 }
 
 const TABS: Record<Issue['status'], string> = { issued: 'À confirmer', confirmed: 'Confirmés', refused: 'Refusés' };
@@ -134,6 +135,7 @@ function CreateDialog({ form, onClose }: { form: IssueForm; onClose: () => void 
                             label="Matières et quantités"
                             lines={data.lines}
                             products={available}
+                            lots={form.lots[data.from_warehouse_id]}
                             errors={formErrors}
                             onChange={(lines) => setData('lines', lines)}
                         />

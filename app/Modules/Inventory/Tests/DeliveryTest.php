@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\Inventory\Application\Actions\CreateDelivery;
+use App\Modules\Inventory\Application\Actions\RecordStockMovement;
 use App\Modules\Inventory\Application\Data\DeliveryLine;
+use App\Modules\Inventory\Application\Data\MovementLine;
+use App\Modules\Inventory\Domain\MovementType;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -415,4 +418,74 @@ it('traite une alerte : prise en charge puis clôture commentée, direction seul
 
     expect(DB::table('alerts')->where('id', $alert)->first())->status->toBe('closed')->closing_comment->toBe('Bac retrouvé.')->handled_by->toBe($d['director']);
     $this->get('/overview')->assertInertia(fn (Assert $page) => $page->where('alerts.open_count', 2)->has('alerts.latest', 2));
+});
+
+/** Trois lots de levure au magasin central : périmé (6 kg), proche (3 kg), lointain (4 kg). */
+function yeastLots(array $d): void
+{
+    $day = fn (int $days) => now('Africa/Porto-Novo')->addDays($days)->format('Y-m-d');
+    app(RecordStockMovement::class)->handle($d['director'], [new MovementLine($d['from'], $d['yeast'], MovementType::In, '13', lots: [
+        ['lot_number' => 'LOIN', 'expires_on' => $day(60), 'quantity' => '4'],
+        ['lot_number' => 'PERIME', 'expires_on' => $day(-1), 'quantity' => '6'],
+        ['lot_number' => 'PROCHE', 'expires_on' => $day(5), 'quantity' => '3'],
+    ])]);
+}
+
+/** @return array<string, string> lot => reste */
+function lotsAt(string $warehouse, string $product): array
+{
+    return DB::table('stock_lots')->where('warehouse_id', $warehouse)->where('product_id', $product)->orderBy('lot_number')->pluck('quantity', 'lot_number')->all();
+}
+
+it('propose et envoie d’abord les lots dont la date limite est la plus proche (US-23), et les rend à l’annulation', function () {
+    $d = deliveryDemo();
+    yeastLots($d);
+    $id = newDelivery($d);
+
+    deliveryAs($d['storekeeper']);
+    $this->get("/stocks/deliveries/{$id}")->assertInertia(fn (Assert $p) => $p->where('delivery.lines.0.lots', [])
+        ->where('delivery.lines.1.lots.0.lot_number', 'PROCHE')->where('delivery.lines.1.lots.1.lot_number', 'LOIN')
+        ->where('delivery.lines.1.lots.2.lot_number', 'PERIME')->where('delivery.lines.1.lots.2.expired', true));
+    sendDelivery($d, $id);
+    expect(lotsAt($d['from'], $d['yeast']))->toBe(['LOIN' => '2.000', 'PERIME' => '6.000', 'PROCHE' => '0.000']);
+    $this->get("/stocks/deliveries/{$id}")->assertInertia(fn (Assert $p) => $p->where('delivery.lines.1.sent_lots.0.lot_number', 'PROCHE')
+        ->where('delivery.lines.1.sent_lots.0.quantity', '3')->where('delivery.lines.1.sent_lots.1.quantity', '2')->missing('delivery.lines.1.lots'));
+
+    // L'agent réceptionne à l'aveugle : aucun lot envoyé dans sa réponse.
+    deliveryAs($d['agent2']);
+    $this->get("/stocks/deliveries/{$id}")->assertInertia(fn (Assert $p) => $p->missing('delivery.lines.1.sent_lots')->missing('delivery.lines.1.lots'));
+
+    deliveryAs($d['director']);
+    deliveryPost($id, 'cancel', ['reason' => 'Erreur'])->assertSessionHasNoErrors();
+    expect(lotsAt($d['from'], $d['yeast']))->toBe(['LOIN' => '4.000', 'PERIME' => '6.000', 'PROCHE' => '3.000']);
+});
+
+it('laisse le magasinier choisir un autre lot, et suit le lot reçu sans les abîmés', function () {
+    $d = deliveryDemo();
+    yeastLots($d);
+    $id = newDelivery($d);
+    $lot = fn (string $number) => (string) DB::table('stock_lots')->where('lot_number', $number)->value('id');
+    [$flour, $yeast] = lineIds($id);
+
+    deliveryAs($d['storekeeper']);
+    deliveryPost($id, 'send', ['lots' => [$flour => $lot('LOIN')]])->assertSessionHasErrors('action');   // lot d'un autre produit
+    expect(deliveryStatus($id))->toBe('to_prepare');
+    deliveryPost($id, 'send', ['lots' => [$yeast => $lot('LOIN')]])->assertSessionHasNoErrors();
+    expect(lotsAt($d['from'], $d['yeast']))->toBe(['LOIN' => '0.000', 'PERIME' => '6.000', 'PROCHE' => '2.000']);
+
+    deliveryAs($d['agent2']);
+    $this->post("/stocks/deliveries/{$id}/receive", reception($id, [], ['damaged' => '1', 'damage_reason' => 'Écrasé']))->assertSessionHasNoErrors();
+    expect(lotsAt($d['to'], $d['yeast']))->toBe(['L1' => '4.000']);
+});
+
+it('ne prend un lot périmé non choisi qu’après le stock sans lot', function () {
+    $d = deliveryDemo();
+    yeastLots($d);
+    $untracked = bcsub(stockAt($d['from'], $d['yeast']), '13', 3);
+    $send = fn (string $quantity) => app(RecordStockMovement::class)->handle($d['director'], [new MovementLine($d['from'], $d['yeast'], MovementType::TransferOut, $quantity)]);
+
+    $send(bcadd($untracked, '7', 3));
+    expect(lotsAt($d['from'], $d['yeast']))->toBe(['LOIN' => '0.000', 'PERIME' => '6.000', 'PROCHE' => '0.000']);
+    $send('1');
+    expect(lotsAt($d['from'], $d['yeast'])['PERIME'])->toBe('5.000');
 });

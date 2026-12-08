@@ -11,6 +11,9 @@ use App\Modules\Inventory\Domain\MovementType;
  * signe vient du type. Pour Adjustment/Count, $quantity est signée.
  * Quantité en chaîne décimale, dans l'unité de stock du produit ($unit = 'stock')
  * ou dans son unité d'achat ($unit = 'purchase', convertie par l'Action).
+ *
+ * Lots (US-23) : une entrée peut donner ses lots datés ; une sortie peut désigner le lot
+ * à prendre en premier, sinon la date limite la plus proche part d'abord.
  */
 final class MovementLine
 {
@@ -18,6 +21,10 @@ final class MovementLine
 
     public const UNIT_PURCHASE = 'purchase';
 
+    /**
+     * @param  list<array{lot_number: string, expires_on: string, quantity: string}>  $lots  entrée seulement, en unité de stock
+     * @param  array{lot_number: string, expires_on: string}|null  $firstLot  sortie seulement
+     */
     public function __construct(
         public readonly string $warehouseId,
         public readonly string $productId,
@@ -25,5 +32,7 @@ final class MovementLine
         public readonly string $quantity,
         public readonly ?string $reason = null,
         public readonly string $unit = self::UNIT_STOCK,
+        public readonly array $lots = [],
+        public readonly ?array $firstLot = null,
     ) {}
 }
