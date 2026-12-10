@@ -50,8 +50,9 @@ it('crée les stocks initiaux par des mouvements d’entrée, sans doublon', fun
 
     // Matières, produits finis, bon 1 envoyé puis reçu, bon 2 envoyé ; production : 8 entrées, 5 sorties d'atelier
     // de 4 matières (2 mouvements chacune), 20 consommations, 5 entrées de produits finis ;
-    // caisse : 4 produits mis en rayon (2 mouvements chacun), 7 lignes vendues, 1 annulée.
-    expect($movements)->toBe(12 + 7 * 3 + 4 + 3 + 5 + 3 + 8 + 5 * 4 * 2 + 20 + 5 + 4 * 2 + 7 + 1)
+    // caisse : 4 produits mis en rayon (2 mouvements chacun), 7 lignes vendues, 1 annulée ;
+    // remises : 6 lignes vendues dans les 4 sessions clôturées de SITE-01 (2 + 2 + 1 + 1).
+    expect($movements)->toBe(12 + 7 * 3 + 4 + 3 + 5 + 3 + 8 + 5 * 4 * 2 + 20 + 5 + 4 * 2 + 7 + 1 + 6)
         ->and(DB::table('stock_movements')->count())->toBe($movements)
         ->and(DB::table('stock_movements')->whereNull('reference_type')->distinct()->pluck('type')->all())->toBe(['in'])
         ->and(levelOf($d['mag_mp'], $d['flour']))->toBe('1350.000')
@@ -134,7 +135,7 @@ it('filtre l’historique des mouvements et donne le solde après chaque mouveme
     expect($result['total'])->toBe(2)
         ->and($result['rows'][0])->toMatchArray(['type' => 'out', 'type_label' => 'Sortie', 'quantity' => '-50', 'balance_after' => '1300', 'author' => 'Magasinier central (démo)'])
         ->and(app(MovementHistory::class)->search($d['director'], [$d['site2']], [])['total'])->toBe(7)
-        ->and(app(MovementHistory::class)->search($d['director'], null, ['type' => 'out'])['total'])->toBe(22 + 7);     // dont la perte à réception, 20 consommations d'atelier et 7 ventes de la démo
+        ->and(app(MovementHistory::class)->search($d['director'], null, ['type' => 'out'])['total'])->toBe(22 + 7 + 6);     // dont la perte à réception, 20 consommations d'atelier, 7 ventes de la session ouverte et 6 des sessions clôturées
 });
 
 it('protège les écrans de stock : visiteur, caissière, magasinier, directeur', function () {

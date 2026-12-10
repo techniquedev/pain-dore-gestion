@@ -436,14 +436,15 @@ it('traite une alerte : prise en charge puis clôture commentée, direction seul
     $this->post("/alerts/{$alert}/close", ['comment' => 'x'])->assertForbidden();
 
     deliveryAs($d['director']);
-    $this->get('/alerts')->assertOk()->assertInertia(fn (Assert $page) => $page->component('alerts/index')->has('alerts', 3)->where('alerts.0.status_label', 'Nouvelle'));
+    // Les 3 alertes de la démo d’avant la caisse, plus l'écart de remise (500 F de manquant) de la caisse.
+    $this->get('/alerts')->assertOk()->assertInertia(fn (Assert $page) => $page->component('alerts/index')->has('alerts', 4)->where('alerts.0.status_label', 'Nouvelle'));
     $this->post("/alerts/{$alert}/take")->assertSessionHas('success');
     $this->post("/alerts/{$alert}/close", ['comment' => ''])->assertSessionHasErrors('comment');
     $this->post("/alerts/{$alert}/close", ['comment' => 'Bac retrouvé.'])->assertSessionHas('success', 'Alerte close.');
     $this->post("/alerts/{$alert}/take")->assertSessionHasErrors('action');
 
     expect(DB::table('alerts')->where('id', $alert)->first())->status->toBe('closed')->closing_comment->toBe('Bac retrouvé.')->handled_by->toBe($d['director']);
-    $this->get('/overview')->assertInertia(fn (Assert $page) => $page->where('alerts.open_count', 2)->has('alerts.latest', 2));
+    $this->get('/overview')->assertInertia(fn (Assert $page) => $page->where('alerts.open_count', 3)->has('alerts.latest', 3));     // écart de remise compris
 });
 
 /** Trois lots de levure au magasin central : périmé (6 kg), proche (3 kg), lointain (4 kg). */
