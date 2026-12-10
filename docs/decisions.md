@@ -147,3 +147,17 @@ Choix faits en l'absence de réponse de la cliente (**à confirmer**) :
 - **Quantité au-delà du stock de l'atelier : acceptée.** Le stock de l'atelier descend à 0, jamais en négatif. L'excédent est enregistré comme « consommé sans sortie » (`production_run_inputs.unissued_quantity`, compris dans la quantité consommée) et affiché sur le lot.
 - Une alerte `unissued_consumption` (élevée) part à la direction : matière, quantité, lot, boulanger. L'écran prévient avant validation, ligne par ligne et au-dessus du bouton.
 - **Contrôle sorti / consommé** (fin de journée) : le consommé sans sortie est retiré du consommé comparé, puisqu'il est déjà signalé ; il reste rappelé dans la phrase d'un écart.
+
+## 10/12/2026 : remise des recettes en deux étapes
+
+**Demandé** : la recette passe de la caissière au gérant du site, puis du gérant à la direction. Chaque étape est confirmée à l'aveugle. Cette section l'emporte sur les précédentes, dont « confirmée par une autre (gérant du site ou direction) » du 08/12/2026.
+
+- **Étape 1, vendeur → gérant** : seul le gérant du site confirme, en saisissant le montant reçu sans voir le montant remis. Le gérant du site est le compte actif qui porte `sales.handover.confirm` sur ce site : ce droit quitte la direction (migration `handover_chain_permissions`).
+- **Site sans gérant actif** : la direction confirme l'étape 1 elle-même (`sales.remittance.confirm`). L'argent est alors arrivé, aucun versement ne suit. Démo : SITE-03.
+- **Caisse oubliée comptée par le gérant** : il a déjà l'argent. Sa remise est confirmée d'office à l'étape 1 (sans écart) et il la verse ensuite à la direction. Comptée par la direction : remise confirmée d'office, comme avant.
+- **Étape 2, gérant → direction** : bloc « Remettre à la direction » de l'écran Remise des recettes, un par site. Il regroupe toutes les remises que le gérant a reçues et pas encore versées, sans choix possible. Montant versé = somme de ce qu'il a reçu, affiché au gérant à ce moment seulement. Le versement porte un numéro `VR-2026-0001` (table `cash_remittances`).
+- **La direction confirme le versement** en saisissant le montant reçu, sans voir le montant versé. On ne confirme pas son propre versement.
+- **Écarts** : tout écart, à chaque étape, ouvre une alerte élevée réservée à la direction : `handover_gap` (sujet : la session) et `remittance_gap` (sujet : le versement, avec la liste des remises). La tolérance de caisse ne s'applique pas. Le gérant ne voit ni les écarts ni ces alertes, et reçoit le même message quel que soit l'écart.
+- **Historique** : chaque remise montre qui l'a remise et quand, qui l'a reçue et quand, puis son versement à la direction (numéro, versé par, reçu par, dates), « Chez le gérant » ou « Reçue par la Direction ». Les montants (remis, fond laissé, reçu, écart, versé, reçu par la direction) n'y figurent que pour la direction : la caissière et le gérant ne voient plus de montant dans l'historique. Le vendeur voit toujours son montant compté au moment de remettre.
+- **Données existantes** : les remises confirmées avant ce changement sont considérées comme arrivées ; elles ne sont pas à verser.
+- **Démo (SITE-01)** : une remise versée et reçue juste par la direction ; une remise reçue avec 500 F de manquant (alerte), versée, à confirmer par la direction ; une remise à confirmer par le gérant ; la caisse ouverte avec ses ventes.

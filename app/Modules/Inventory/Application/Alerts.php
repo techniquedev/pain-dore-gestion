@@ -26,7 +26,7 @@ final class Alerts
         'recipe_gap' => 'Écart avec la recette', 'consumption_gap' => 'Écart de consommation',
         'expiry_j2' => 'Péremption dans 2 jours', 'expiry_j1' => 'Péremption demain',
         'cash_gap' => 'Écart de caisse', 'handover_gap' => 'Écart de remise des recettes',
-        'unissued_consumption' => 'Consommé sans sortie de stock',
+        'unissued_consumption' => 'Consommé sans sortie de stock', 'remittance_gap' => 'Écart de versement à la direction',
     ];
 
     private const EXPIRY = ['expiry_j2', 'expiry_j1'];
@@ -82,7 +82,7 @@ final class Alerts
             'severity_label' => self::SEVERITIES[$a->severity] ?? (string) $a->severity,
             'status' => (string) $a->status,
             'status_label' => AlertStatus::from((string) $a->status)->label(),
-            'subject_type' => (string) $a->subject_type,   // transfer, production_batch, workshop_day, stock_lot ou cash_session
+            'subject_type' => (string) $a->subject_type,   // transfer, production_batch, workshop_day, stock_lot, cash_session ou cash_remittance
             'subject_id' => (string) $a->subject_id,
             'subject_number' => (string) $a->subject_number,
             'site' => isset($sites[$a->site_id]) ? "{$sites[$a->site_id]['code']} · {$sites[$a->site_id]['name']}" : '',

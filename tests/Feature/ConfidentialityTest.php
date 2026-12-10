@@ -198,7 +198,7 @@ it('réserve les écarts et les alertes à la direction, sauf les péremptions p
     foreach (['achats', 'magasinier.site', 'magasinier.site1', 'boulanger', 'patissiere', 'caissiere'] as $name) {
         $this->actingAs(User::query()->where('email', "{$name}@paindore.demo")->firstOrFail())->get('/alerts')->assertForbidden();
     }
-    expect(propsFor('directeur@paindore.demo', '/alerts')['alerts'])->toHaveCount(3);
+    expect(propsFor('directeur@paindore.demo', '/alerts')['alerts'])->toHaveCount(4);
 });
 
 it('réserve à la direction les seuils et les dépassements de production', function () {

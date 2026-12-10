@@ -72,7 +72,7 @@ export function expiriesCard(count: number): ActionCardData | null {
     };
 }
 
-/** Gérant : recettes remises par les vendeurs, à compter. */
+/** Gérant : remises des vendeurs à compter, puis à verser. Direction : versements des gérants à compter. */
 export function pendingHandoversCard(count: number): ActionCardData | null {
     if (count <= 0) return null;
 
@@ -80,7 +80,7 @@ export function pendingHandoversCard(count: number): ActionCardData | null {
         key: 'handovers',
         icon: HandCoins,
         tone: 'accent',
-        text: count === 1 ? '1 remise de recette est à confirmer.' : `${count} remises de recettes sont à confirmer.`,
+        text: count === 1 ? '1 remise de recette attend votre action.' : `${count} remises de recettes attendent votre action.`,
         action: { label: 'Voir les remises', href: route('shop.handovers.index') },
     };
 }

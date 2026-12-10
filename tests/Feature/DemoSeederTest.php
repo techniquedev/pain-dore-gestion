@@ -22,9 +22,9 @@ it('crée le jeu de démonstration et reste idempotent', function () {
 
     expect($first)->toBe([
         'sites' => 4, 'users' => 15, 'user_site_roles' => 15, 'units' => 16, 'product_categories' => 6,
-        'products' => 28, 'product_prices' => 30, 'warehouses' => 24, 'stock_transfers' => 2, 'alerts' => 3,
-        'workshop_issues' => 6, 'production_batches' => 5, 'production_scraps' => 5, 'stock_movements' => 137,
-        'cash_sessions' => 1, 'sales' => 4,
+        'products' => 28, 'product_prices' => 30, 'warehouses' => 24, 'stock_transfers' => 2, 'alerts' => 4,
+        'workshop_issues' => 6, 'production_batches' => 5, 'production_scraps' => 5, 'stock_movements' => 142,
+        'cash_sessions' => 5, 'sales' => 7,
     ])->and(demoCounts())->toBe($first)
         ->and(DB::table('products')->where('type', 'raw')->count())->toBe(12)
         ->and(DB::table('product_prices as pp')->join('products as p', 'p.id', '=', 'pp.product_id')
@@ -73,7 +73,7 @@ it('part d’une base vide sans aucune trace de l’ancien site COT01, et le dir
         ->map(fn (object $col) => "{$col->t}.{$col->c}")->values()->all();
 
     expect($traces)->toBe([])
-        ->and(DB::table('stock_movements')->count())->toBe(137);
+        ->and(DB::table('stock_movements')->count())->toBe(142);
 
     $this->post('/login', ['email' => 'directeur@paindore.demo', 'password' => 'Demo@2026'])
         ->assertRedirect('/dashboard');
@@ -109,12 +109,20 @@ it('prépare trois jours de production sur SITE-01, sans enfourneur', function (
         ->and(now()->diffInMinutes(Carbon\Carbon::createFromTimestamp(time()), true))->toBeLessThan(1);      // horloge rendue
 });
 
-it('ouvre une caisse sur SITE-01 avec quelques ventes, dont une annulée', function () {
+it('ouvre une caisse sur SITE-01 avec quelques ventes, dont une annulée, et montre les deux étapes de la remise', function () {
     $this->seed(DemoSeeder::class);
-    $session = DB::table('cash_sessions as c')->join('sites as s', 's.id', '=', 'c.site_id')->first(['s.code', 'c.status', 'c.opening_amount']);
+    $session = DB::table('cash_sessions as c')->join('sites as s', 's.id', '=', 'c.site_id')->where('c.status', 'open')->sole(['s.code', 'c.status', 'c.opening_amount']);
+    $open = DB::table('cash_sessions')->where('status', 'open')->value('id');
 
     expect((array) $session)->toBe(['code' => 'SITE-01', 'status' => 'open', 'opening_amount' => 20000])
-        ->and(DB::table('sales')->orderBy('number')->pluck('status')->all())->toBe(['completed', 'completed', 'completed', 'cancelled'])
-        ->and(DB::table('sales')->where('payment_method', 'mobile_money')->count())->toBe(1);
+        ->and(DB::table('sales')->where('session_id', $open)->orderBy('number')->pluck('status')->all())->toBe(['completed', 'completed', 'completed', 'cancelled'])
+        ->and(DB::table('sales')->where('payment_method', 'mobile_money')->count())->toBe(1)
+        // Remises : versée et reçue par la direction ; versée avec manquant, à confirmer ; à confirmer par le gérant ; SITE-03 sans gérant.
+        ->and(DB::table('cash_handovers as h')->leftJoin('cash_remittances as r', 'r.id', '=', 'h.remittance_id')->orderBy('h.number')
+            ->get(['h.status', 'h.needs_remittance', 'h.gap_amount', 'r.status as remittance'])->map(fn ($h) => array_values((array) $h))->all())->toBe([
+                ['confirmed', true, 0, 'confirmed'], ['confirmed', true, -500, 'pending'], ['pending', false, null, null], ['pending', false, null, null],
+            ])
+        ->and(DB::table('cash_remittances')->where('status', 'confirmed')->value('gap_amount'))->toBe(0)
+        ->and(DB::table('alerts')->where('type', 'handover_gap')->count())->toBe(1);
     $this->artisan('inventory:verify')->assertSuccessful();
 });

@@ -16,8 +16,9 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Remise des recettes, première étape (US-30) : la personne qui a compté la caisse remet
- * les espèces, moins le fond qu'elle laisse dans le tiroir. Une seule remise par session.
+ * Remise des recettes (US-30) : la personne qui a compté la caisse remet les espèces, moins
+ * le fond qu'elle laisse dans le tiroir. Une seule remise par session. Si c'est le gérant du site
+ * (caisse oubliée), il a déjà l'argent : l'étape 1 est confirmée d'office et il le versera à la direction.
  */
 final class DeclareHandover
 {
@@ -50,12 +51,17 @@ final class DeclareHandover
             }
             $number = $this->codes->handover();
             $id = Id::generate();
+            $now = now('UTC')->format('Y-m-d H:i:s.u');
+            $declared = $counted - $keptAmount;
             $values = [
-                'number' => $number, 'session_id' => $sessionId, 'status' => 'pending', 'kept_amount' => $keptAmount, 'declared_amount' => $counted - $keptAmount,
-                'declared_by' => $actorId, 'declared_at' => now('UTC')->format('Y-m-d H:i:s.u'),
+                'number' => $number, 'session_id' => $sessionId, 'status' => 'pending', 'kept_amount' => $keptAmount, 'declared_amount' => $declared,
+                'declared_by' => $actorId, 'declared_at' => $now,
             ];
+            if ($this->authorizer->allows($actorId, Permissions::HANDOVER_CONFIRM, $siteId)) {
+                $values = ['status' => 'confirmed', 'received_amount' => $declared, 'received_by' => $actorId, 'received_at' => $now, 'gap_amount' => 0, 'needs_remittance' => true] + $values;
+            }
             DB::table('cash_handovers')->insert($values + ['id' => $id, 'site_id' => $siteId] + $this->book->common($actorId));
-            $this->book->trace($actorId, 'sales.handover.declared', 'cash_handovers', $id, 1, $siteId, null, $values);
+            $this->book->trace($actorId, $values['status'] === 'pending' ? 'sales.handover.declared' : 'sales.handover.confirmed', 'cash_handovers', $id, 1, $siteId, null, $values);
 
             return $number;
         });

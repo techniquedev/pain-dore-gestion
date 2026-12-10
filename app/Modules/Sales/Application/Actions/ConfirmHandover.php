@@ -13,11 +13,13 @@ use App\Modules\Shared\Application\Contracts\AlertBook;
 use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
 use App\Modules\Shared\Domain\Money;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Remise des recettes, seconde étape : le gérant du site ou la direction compte ce qu'il
- * reçoit. Tout écart avec le montant remis ouvre une alerte à la direction.
+ * Remise des recettes, étape 1 : le gérant du site compte ce qu'il reçoit du vendeur, sans
+ * connaître le montant remis, puis le versera à la direction. La direction ne confirme que
+ * sur un site sans gérant actif : l'argent est alors arrivé. Tout écart ouvre une alerte à la direction.
  */
 final class ConfirmHandover
 {
@@ -39,7 +41,10 @@ final class ConfirmHandover
         Transaction::run(function () use ($actorId, $handoverId, $receivedAmount) {
             $handover = DB::table('cash_handovers')->where('id', $handoverId)->lockForUpdate()->first() ?? throw new BusinessRuleViolation('Remise introuvable.');
             $siteId = (string) $handover->site_id;
-            $this->authorizer->ensure($actorId, Permissions::HANDOVER_CONFIRM, $siteId);
+            $manager = $this->authorizer->allows($actorId, Permissions::HANDOVER_CONFIRM, $siteId);
+            if (! $manager && ! $this->directionMayConfirm($actorId, $siteId)) {
+                throw new AuthorizationException('Seul le gérant du site confirme cette remise.');
+            }
             if ($handover->status !== 'pending') {
                 throw new BusinessRuleViolation("La remise {$handover->number} est déjà confirmée.");
             }
@@ -50,7 +55,7 @@ final class ConfirmHandover
             $version = (int) $handover->version + 1;
             $values = [
                 'status' => 'confirmed', 'received_amount' => $receivedAmount, 'received_by' => $actorId,
-                'received_at' => now('UTC')->format('Y-m-d H:i:s.u'), 'gap_amount' => $gap,
+                'received_at' => now('UTC')->format('Y-m-d H:i:s.u'), 'gap_amount' => $gap, 'needs_remittance' => $manager,
             ];
             DB::table('cash_handovers')->where('id', $handoverId)->update($values + ['version' => $version, 'updated_at' => now('UTC')]);
             $this->book->trace($actorId, 'sales.handover.confirmed', 'cash_handovers', $handoverId, $version, $siteId, ['status' => 'pending'], $values);
@@ -65,5 +70,12 @@ final class ConfirmHandover
                 ), ['type' => CashBook::SESSION, 'id' => (string) $handover->session_id, 'number' => (string) DB::table('cash_sessions')->where('id', $handover->session_id)->value('number')]);
             }
         });
+    }
+
+    /** La direction reçoit elle-même la remise d'un site qui n'a aucun gérant actif. */
+    private function directionMayConfirm(string $actorId, string $siteId): bool
+    {
+        return $this->authorizer->allows($actorId, Permissions::REMITTANCE_CONFIRM, $siteId)
+            && $this->accounts->holders(Permissions::HANDOVER_CONFIRM, $siteId) === [];
     }
 }

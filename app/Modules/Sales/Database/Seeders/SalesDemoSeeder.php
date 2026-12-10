@@ -9,9 +9,15 @@ use App\Modules\Identity\Application\Sites;
 use App\Modules\Inventory\Application\Actions\StockShelf;
 use App\Modules\Inventory\Application\Data\DeliveryLine;
 use App\Modules\Sales\Application\Actions\CancelSale;
+use App\Modules\Sales\Application\Actions\CloseCashSession;
+use App\Modules\Sales\Application\Actions\ConfirmHandover;
+use App\Modules\Sales\Application\Actions\ConfirmRemittance;
+use App\Modules\Sales\Application\Actions\DeclareHandover;
 use App\Modules\Sales\Application\Actions\OpenCashSession;
 use App\Modules\Sales\Application\Actions\RecordSale;
+use App\Modules\Sales\Application\Actions\RemitToDirection;
 use App\Modules\Sales\Application\Payment;
+use App\Modules\Sales\Domain\CashCount;
 use App\Modules\Sales\Domain\MobileOperator;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
 use App\Modules\Shared\Application\Contracts\ProductPrices;
@@ -21,8 +27,13 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Caisse de SITE-01, jouée par les Actions : mise en rayon depuis le stock de produits
- * finis, une session ouverte, quatre ventes dont une en Mobile Money et une annulée par
- * le gérant. Idempotent : rien n'est créé s'il existe une session.
+ * finis, puis la remise des recettes en deux étapes (décision du 10/12/2026) :
+ * - CS 1 : remise, reçue juste par le gérant, versée à la direction, reçue juste ;
+ * - CS 2 : remise, reçue avec 500 F de manquant par le gérant (alerte), versée, à confirmer par la direction ;
+ * - CS 3 : remise, à confirmer par le gérant ;
+ * - CS 4 : session ouverte, quatre ventes dont une en Mobile Money et une annulée par le gérant.
+ * SITE-03, sans gérant : la recette de l'agent commercial est à confirmer par la direction elle-même.
+ * Idempotent : rien n'est créé s'il existe une session.
  */
 final class SalesDemoSeeder extends Seeder
 {
@@ -41,6 +52,11 @@ final class SalesDemoSeeder extends Seeder
         private readonly OpenCashSession $open,
         private readonly RecordSale $sell,
         private readonly CancelSale $cancel,
+        private readonly CloseCashSession $close,
+        private readonly DeclareHandover $declare,
+        private readonly ConfirmHandover $confirm,
+        private readonly RemitToDirection $remit,
+        private readonly ConfirmRemittance $confirmRemittance,
     ) {}
 
     public function run(): void
@@ -48,16 +64,35 @@ final class SalesDemoSeeder extends Seeder
         $director = $this->accounts->idByEmail('directeur@paindore.demo');
         $manager = $this->accounts->idByEmail('gerant.site1@paindore.demo');
         $cashier = $this->accounts->idByEmail('caissiere.site1@paindore.demo');
+        $agent = $this->accounts->idByEmail('agent.site3@paindore.demo');
         $site = $this->sites->findByCode('SITE-01');
-        if ($director === null || $manager === null || $cashier === null || $site === null || DB::table('cash_sessions')->exists()) {
+        if ($director === null || $manager === null || $cashier === null || $agent === null || $site === null || DB::table('cash_sessions')->exists()) {
             return;
         }
         $this->skus = array_column($this->products->finishedProducts(), 'id', 'sku');
-        $warehouses = DB::table('warehouses')->where('site_id', $site['id'])->pluck('id', 'code');
+        $warehouses = DB::table('warehouses')->pluck('id', 'code');
 
-        DB::transaction(function () use ($director, $manager, $cashier, $warehouses) {
-            $this->shelve($director, (string) $warehouses['SITE-01-E07'], (string) $warehouses['SITE-01-E08']);
-            $this->open->handle($cashier, (string) $warehouses['SITE-01-E08'], 20000);
+        DB::transaction(function () use ($director, $manager, $cashier, $agent, $site, $warehouses) {
+            $shelf = (string) $warehouses['SITE-01-E08'];
+            $this->shelve($director, (string) $warehouses['SITE-01-E07'], $shelf);
+
+            $first = $this->closedSession($cashier, $shelf, ['PF-0001' => 6, 'PF-0002' => 4]);
+            $this->confirm->handle($manager, $this->declared($cashier, $first), $this->handed($first));
+            $this->remit->handle($manager, $site['id']);
+            $this->confirmRemittance->handle($director, (string) DB::table('cash_remittances')->value('id'), $this->handed($first));
+
+            $second = $this->closedSession($cashier, $shelf, ['PF-0002' => 6, 'PF-0011' => 3]);
+            $this->confirm->handle($manager, $this->declared($cashier, $second), $this->handed($second) - 500);
+            $this->remit->handle($manager, $site['id']);
+
+            $this->declared($cashier, $this->closedSession($cashier, $shelf, ['PF-0001' => 5]));
+
+            // SITE-03 n'a pas de gérant : la direction reçoit elle-même. Fond seul, aucune vente.
+            $this->open->handle($agent, (string) $warehouses['SITE-03-E07'], 10000);
+            $this->close->handle($agent, CashCount::of([10000 => 1]));
+            $this->declare->handle($agent, (string) DB::table('cash_sessions')->where('cashier_id', $agent)->value('id'), 0);
+
+            $this->open->handle($cashier, $shelf, 20000);
 
             $this->sale($cashier, ['PF-0001' => 4, 'PF-0011' => 2], fn () => Payment::cash(2000));
             $this->sale($cashier, ['PF-0002' => 10, 'PF-0004' => 2], fn (int $total) => Payment::cash($total));
@@ -65,6 +100,47 @@ final class SalesDemoSeeder extends Seeder
             $mistake = $this->sale($cashier, ['PF-0001' => 20], fn () => Payment::cash(5000));
             $this->cancel->handle($manager, $mistake, 'Erreur de quantité : 2 pains demandés, 20 saisis (démonstration)');
         });
+    }
+
+    /**
+     * Session ouverte, vendue en espèces et clôturée juste par la caissière. Rend son identifiant.
+     *
+     * @param  array<string, int>  $cart
+     */
+    private function closedSession(string $cashier, string $shelf, array $cart): string
+    {
+        $this->open->handle($cashier, $shelf, 20000);
+        $this->sale($cashier, $cart, fn (int $total) => Payment::cash($total));
+        $session = DB::table('cash_sessions')->where('cashier_id', $cashier)->where('status', 'open')->sole(['id', 'opening_amount']);
+        $cash = (int) DB::table('sales')->where('session_id', $session->id)->where('status', 'completed')->sum('total_amount');
+        $this->close->handle($cashier, $this->count((int) $session->opening_amount + $cash));
+
+        return (string) $session->id;
+    }
+
+    /** La caissière laisse le fond de 20 000 dans le tiroir et remet le reste. Rend l'identifiant de la remise. */
+    private function declared(string $cashier, string $session): string
+    {
+        $this->declare->handle($cashier, $session, 20000);
+
+        return (string) DB::table('cash_handovers')->where('session_id', $session)->value('id');
+    }
+
+    private function handed(string $session): int
+    {
+        return (int) DB::table('cash_handovers')->where('session_id', $session)->value('declared_amount');
+    }
+
+    /** Coupures d'un montant, des plus grandes aux plus petites. */
+    private function count(int $amount): CashCount
+    {
+        $pieces = [];
+        foreach (CashCount::DENOMINATIONS as $denomination) {
+            $pieces[$denomination] = intdiv($amount, $denomination);
+            $amount %= $denomination;
+        }
+
+        return CashCount::of($pieces);
     }
 
     private function shelve(string $actor, string $from, string $to): void

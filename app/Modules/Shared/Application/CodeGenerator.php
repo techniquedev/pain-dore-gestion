@@ -12,7 +12,7 @@ use LogicException;
 /**
  * Codes attribués par le système, jamais saisis : PF-0001, MP-0001, SITE-01,
  * SITE-01-E01, CAT-0001, REC-0001, BL-2026-0001, BS-2026-0001, LOT-2026-0001, AL-2026-0001,
- * CS-2026-0001, TK-2026-000001, RR-2026-0001.
+ * CS-2026-0001, TK-2026-000001, RR-2026-0001, VR-2026-0001.
  *
  * Une séquence par préfixe (table code_sequences). La ligne de la séquence reste
  * verrouillée jusqu'à la fin de la transaction de l'Action : deux créations
@@ -97,6 +97,12 @@ final class CodeGenerator
     public function handover(): string
     {
         return $this->next("RR-{$this->year()}-", 4);
+    }
+
+    /** Versement des recettes du gérant à la direction. */
+    public function remittance(): string
+    {
+        return $this->next("VR-{$this->year()}-", 4);
     }
 
     /** Ticket de caisse. */

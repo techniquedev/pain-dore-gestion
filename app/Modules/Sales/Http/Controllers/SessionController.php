@@ -8,7 +8,9 @@ use App\Http\Controllers\Controller;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Sales\Application\Actions\CloseCashSession;
 use App\Modules\Sales\Application\Actions\ConfirmHandover;
+use App\Modules\Sales\Application\Actions\ConfirmRemittance;
 use App\Modules\Sales\Application\Actions\DeclareHandover;
+use App\Modules\Sales\Application\Actions\RemitToDirection;
 use App\Modules\Sales\Application\CashSessions;
 use App\Modules\Sales\Application\Handovers;
 use App\Modules\Sales\Domain\CashCount;
@@ -53,11 +55,12 @@ final class SessionController extends Controller
 
     public function handovers(Request $request, Handovers $handovers): Response
     {
-        $this->authorizeScreen([Permissions::SALE_CREATE, Permissions::HANDOVER_CONFIRM]);
+        $this->authorizeScreen([Permissions::SALE_CREATE, Permissions::HANDOVER_CONFIRM, Permissions::REMITTANCE_CONFIRM]);
         $userId = $this->currentUser($request)->id;
 
         return Inertia::render('shop/handovers', [
-            'sessions' => $handovers->toDeclare($userId), 'handovers' => $handovers->list($userId),
+            'sessions' => $handovers->toDeclare($userId), 'to_remit' => $handovers->toRemit($userId),
+            'handovers' => $handovers->list($userId), 'remittances' => $handovers->remittances($userId),
             'can' => ['view_gaps' => Gate::allows(Permissions::CASH_GAP_VIEW)],
         ]);
     }
@@ -73,11 +76,29 @@ final class SessionController extends Controller
 
     public function confirm(Request $request, string $handover, ConfirmHandover $action): RedirectResponse
     {
-        $this->authorize(Permissions::HANDOVER_CONFIRM);
+        // Le gérant du site, ou la direction sur un site sans gérant : l'Action tranche.
+        $this->authorizeScreen([Permissions::HANDOVER_CONFIRM, Permissions::REMITTANCE_CONFIRM]);
         $data = $request->validate(['received_amount' => ['required', 'integer', 'min:0', 'max:1000000000']], [], ['received_amount' => 'montant reçu']);
         $action->handle($this->currentUser($request)->id, $handover, (int) $data['received_amount']);
 
         // Même message quel que soit l'écart : il est réservé à la direction.
+        return back()->with('success', 'Montant reçu enregistré.');
+    }
+
+    public function remit(Request $request, string $site, RemitToDirection $action): RedirectResponse
+    {
+        $this->authorize(Permissions::HANDOVER_CONFIRM);
+        $number = $action->handle($this->currentUser($request)->id, $site);
+
+        return back()->with('success', "Versement {$number} enregistré : la direction doit le confirmer.");
+    }
+
+    public function confirmRemittance(Request $request, string $remittance, ConfirmRemittance $action): RedirectResponse
+    {
+        $this->authorize(Permissions::REMITTANCE_CONFIRM);
+        $data = $request->validate(['received_amount' => ['required', 'integer', 'min:0', 'max:1000000000']], [], ['received_amount' => 'montant reçu']);
+        $action->handle($this->currentUser($request)->id, $remittance, (int) $data['received_amount']);
+
         return back()->with('success', 'Montant reçu enregistré.');
     }
 

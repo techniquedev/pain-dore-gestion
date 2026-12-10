@@ -287,9 +287,11 @@ const CASH_SESSIONS: HelpSection = {
 const HANDOVERS: HelpSection = {
     title: 'Remise des recettes',
     items: [
-        { text: 'La personne qui a compté la caisse remet les espèces, moins le fond qu’elle laisse dans le tiroir.' },
-        { text: 'Le gérant ou la Direction compte l’argent et saisit ce qu’il a vraiment reçu.' },
-        { text: 'On ne confirme pas sa propre remise. Une remise confirmée ne change plus.' },
+        { text: 'La personne qui a compté la caisse remet les espèces au gérant du site, moins le fond qu’elle laisse dans le tiroir.' },
+        { text: 'Le gérant compte l’argent et saisit ce qu’il a vraiment reçu. Sur un site sans gérant, la Direction le fait.' },
+        { text: 'Le gérant verse ensuite à la Direction toutes les remises qu’il a reçues : « Remettre à la Direction ».' },
+        { text: 'La Direction compte et saisit ce qu’elle a reçu. Chacun confirme sans voir le montant annoncé.' },
+        { text: 'On ne confirme pas sa propre remise. Une remise ou un versement confirmé ne change plus.' },
         { text: 'Le Mobile Money n’est pas à remettre : il est déjà sur le compte de l’entreprise.' },
     ],
 };

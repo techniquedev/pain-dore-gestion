@@ -44,7 +44,7 @@ it('applique la matrice B.3 de la semaine 4', function () {
         Permissions::ISSUE_CREATE, Permissions::BAKERY_OPERATE, Permissions::PASTRY_OPERATE, Permissions::THRESHOLD_MANAGE, Permissions::SALE_CREATE,
     ];
 
-    expect(array_values(array_diff(array_keys(Permissions::all()), rolePermissions('director'))))->toEqualCanonicalizing([Permissions::BAKERY_OPERATE, Permissions::PASTRY_OPERATE, Permissions::SALE_CREATE, Permissions::DELIVERY_RECEIVE])
+    expect(array_values(array_diff(array_keys(Permissions::all()), rolePermissions('director'))))->toEqualCanonicalizing([Permissions::BAKERY_OPERATE, Permissions::PASTRY_OPERATE, Permissions::SALE_CREATE, Permissions::DELIVERY_RECEIVE, Permissions::HANDOVER_CONFIRM])
         // La direction peut tout ce que font les achats.
         ->and(array_diff(rolePermissions('purchasing'), rolePermissions('director')))->toBe([])
         ->and(rolePermissions('site_storekeeper'))->toContain(Permissions::ISSUE_CREATE)
@@ -179,7 +179,19 @@ it('donne mise en rayon, caisse oubliée et remise par migration, sans relancer 
     DB::table('permissions')->whereIn('name', $new)->delete();
 
     (require base_path('app/Modules/Identity/Database/migrations/2026_12_08_730000_shelf_and_handover_permissions.php'))->up();
-    expect(array_diff($new, rolePermissions('manager')))->toBe([])->and(array_diff($new, rolePermissions('director')))->toBe([])
+    expect(array_diff($new, rolePermissions('manager')))->toBe([])
+        ->and(array_values(array_diff($new, rolePermissions('director'))))->toBe([Permissions::HANDOVER_CONFIRM])
         ->and(array_values(array_intersect($new, rolePermissions('site_storekeeper'))))->toBe([Permissions::SHELF_STOCK])
         ->and(array_intersect($new, rolePermissions('cashier')))->toBe([]);
+});
+
+it('réserve au gérant la réception des remises et à la direction celle des versements, par migration', function () {
+    (new IdentitySeeder)->run();
+    DB::table('permissions')->where('name', Permissions::REMITTANCE_CONFIRM)->delete();
+    $director = DB::table('roles')->where('code', 'director')->value('id');
+    DB::table('role_permission')->insert(['role_id' => $director, 'permission_id' => DB::table('permissions')->where('name', Permissions::HANDOVER_CONFIRM)->value('id')]);
+
+    (require base_path('app/Modules/Identity/Database/migrations/2026_12_10_300000_handover_chain_permissions.php'))->up();
+    expect(rolePermissions('director'))->toContain(Permissions::REMITTANCE_CONFIRM)->not->toContain(Permissions::HANDOVER_CONFIRM)
+        ->and(rolePermissions('manager'))->toContain(Permissions::HANDOVER_CONFIRM)->not->toContain(Permissions::REMITTANCE_CONFIRM);
 });

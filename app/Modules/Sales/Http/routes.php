@@ -22,8 +22,10 @@ Route::middleware(['web', 'auth'])->prefix('shop')->name('shop.')->group(functio
     Route::get('sessions/{session}/report', [SessionController::class, 'report'])->whereUuid('session')->name('sessions.report');
     Route::post('sessions/{session}/close', [SessionController::class, 'close'])->whereUuid('session')->name('sessions.close');
 
-    // Remise des recettes : qui a compté remet, le gérant ou la direction confirme.
+    // Remise des recettes : qui a compté remet au gérant du site, qui verse à la direction.
     Route::get('handovers', [SessionController::class, 'handovers'])->name('handovers.index');
     Route::post('sessions/{session}/handover', [SessionController::class, 'declare'])->whereUuid('session')->name('handovers.store');
     Route::post('handovers/{handover}/confirm', [SessionController::class, 'confirm'])->whereUuid('handover')->name('handovers.confirm');
+    Route::post('remittances/sites/{site}', [SessionController::class, 'remit'])->whereUuid('site')->name('remittances.store');
+    Route::post('remittances/{remittance}/confirm', [SessionController::class, 'confirmRemittance'])->whereUuid('remittance')->name('remittances.confirm');
 });

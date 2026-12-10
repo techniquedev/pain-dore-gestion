@@ -60,9 +60,9 @@ export default function AlertsIndex({ alerts, can }: { alerts: AlertRow[]; can: 
                         >
                             {a.subject_number}
                         </Link>
-                    ) : a.subject_type === 'cash_session' ? (
+                    ) : a.subject_type === 'cash_session' || a.subject_type === 'cash_remittance' ? (
                         <Link
-                            href={route('shop.sessions.index')}
+                            href={route(a.subject_type === 'cash_session' ? 'shop.sessions.index' : 'shop.handovers.index')}
                             className="text-pd-accent hover:text-pd-accent-strong font-semibold whitespace-nowrap"
                         >
                             {a.subject_number}

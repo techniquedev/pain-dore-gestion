@@ -149,6 +149,8 @@ class PwaTest extends TestCase
             'POST shop/handovers/{handover}/confirm',
             'POST shop/register/close',
             'POST shop/register/open',
+            'POST shop/remittances/sites/{site}',
+            'POST shop/remittances/{remittance}/confirm',
             'POST shop/sales',
             'POST shop/sales/{sale}/cancel',
             'POST shop/sessions/{session}/close',
