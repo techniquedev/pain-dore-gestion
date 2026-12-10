@@ -25,9 +25,10 @@ docs/serveur-production.md). En attendant, la recette tourne sur Render.
 `docker/60-pain-dore-start.sh`, à chaque démarrage :
 
 1. `php artisan migrate --force` ;
-2. **DemoSeeder seulement si la base est vide** (aucun utilisateur) : comptes de démo, mot de passe `Demo@2026` ;
+2. si **DEMO_RESET** porte un nouveau jeton, remise à zéro de la démo (voir plus bas) ;
+3. **DemoSeeder seulement si la base est vide** (aucun utilisateur) : comptes de démo, mot de passe `Demo@2026` ;
    une démo d'avant le 08/12/2026 (sans caissière sur SITE-01) est complétée une fois par le même seeder ;
-3. `storage:link`, `config:cache`, `route:cache`, `view:cache`.
+4. `storage:link`, `config:cache`, `route:cache`, `view:cache`.
 
 Journaux : sur stderr, visibles dans Render → `paindore` → **Logs**. Sessions et cache en base. HTTPS terminé par
 Render : `TRUSTED_PROXIES=*` pour que Laravel génère des URL en https.
@@ -44,6 +45,21 @@ Chaque push sur `main` relance la construction et le déploiement (Auto-Deploy).
 - Pas de cron : le planificateur (`schedule:run`) ne tourne pas sur Render gratuit.
 - Disque non persistant : rien d'important ne doit être écrit dans `storage/` (les sessions sont en base).
   Les **photos** des produits et des réceptions sont donc perdues à chaque redéploiement ou redémarrage.
+
+## Remettre la démo à zéro (sans Shell)
+
+La variable **DEMO_RESET** relance `migrate:fresh` puis `DemoSeeder` **une seule fois par jeton** : le jeton est gardé
+en base (table `demo_resets`), et tant qu'il ne change pas, les redémarrages suivants ne touchent à rien.
+
+1. Render → `paindore` → **Environment** → ajouter ou modifier **DEMO_RESET** avec une valeur jamais utilisée,
+   par exemple la date et l'heure : `2026-12-10-1600`.
+2. **Save, Rebuild and Deploy** (ou **Save and Deploy**). Toutes les données sont effacées et la démo est rechargée
+   (comptes de démo, mot de passe `Demo@2026`).
+3. Vérifier dans **Logs** : `[pain-dore] Démo réinitialisée.`
+
+Pour une nouvelle remise à zéro, changer encore la valeur. La variable peut rester en place, ou être vidée ou supprimée.
+Refusé si `APP_ENV=production` (message dans les journaux, l'application démarre quand même) : jamais sur la
+production. Les photos sont perdues comme à chaque redéploiement.
 
 ## Vider les données de démonstration
 

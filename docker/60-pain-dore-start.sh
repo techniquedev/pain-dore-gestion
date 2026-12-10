@@ -10,6 +10,13 @@ fi
 
 php artisan migrate --force --no-interaction
 
+# Remise à zéro de la démo si DEMO_RESET porte un nouveau jeton (une fois par jeton, refusée en production).
+# Un échec n'empêche pas le démarrage : l'application repart avec les données existantes.
+if [ -n "${DEMO_RESET:-}" ]; then
+    php artisan demo:reset "$DEMO_RESET" --no-interaction \
+        || echo "[pain-dore] Réinitialisation de la démo non faite : voir les lignes ci-dessus"
+fi
+
 # Données de démonstration si la base est vide (aucun utilisateur), ou pour compléter une démo d'avant le
 # 08/12/2026 (compte directeur@paindore.demo présent, caissiere.site1@paindore.demo absent).
 USERS=$(php artisan tinker --execute='echo "PD_USERS=".DB::table("users")->count();' 2>/dev/null | grep -o 'PD_USERS=[0-9]*' | cut -d= -f2)
