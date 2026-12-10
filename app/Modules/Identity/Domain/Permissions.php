@@ -114,10 +114,10 @@ final class Permissions
     /** Caisse oubliée : clôturer celle d'un autre vendeur. */
     public const SESSION_CLOSE = 'sales.session.close_other';
 
-    /** Remise des recettes, étape 1 : le gérant du site reçoit l'argent des vendeurs. Le porter sur un site, c'est en être le gérant. */
+    /** Remise des recettes : recevoir l'argent des vendeurs. Le gérant du site et la direction confirment chacun de leur côté. */
     public const HANDOVER_CONFIRM = 'sales.handover.confirm';
 
-    /** Remise des recettes, étape 2 : la direction reçoit le versement du gérant. */
+    /** Remise des recettes, côté direction : confirmer une remise en voyant le montant annoncé, et recevoir le versement du gérant. */
     public const REMITTANCE_CONFIRM = 'sales.remittance.confirm';
 
     // Sync
@@ -169,7 +169,7 @@ final class Permissions
             self::SALE_CANCEL => 'Annuler un ticket, avec un motif',
             self::CASH_GAP_VIEW => 'Voir les sessions de caisse et leurs écarts',
             self::SESSION_CLOSE => 'Clôturer la caisse d’un autre vendeur, avec un motif',
-            self::HANDOVER_CONFIRM => 'Recevoir et confirmer les remises de recettes des vendeurs de son site',
+            self::HANDOVER_CONFIRM => 'Recevoir et confirmer les remises de recettes des vendeurs',
             self::REMITTANCE_CONFIRM => 'Recevoir et confirmer les versements des gérants',
             self::CONFLICT_RESOLVE => 'Résoudre les conflits de synchronisation',
         ];
@@ -185,10 +185,9 @@ final class Permissions
         ];
 
         return [
-            // Tout, sauf la saisie de production, la vente, la réception des bons et celle des recettes des vendeurs
-            // (B.3 : lecture et validation ; la direction reçoit les recettes du gérant).
+            // Tout, sauf la saisie de production, la vente et la réception des bons (B.3 : lecture et validation).
             'director' => ['label' => 'Directeur Général', 'permissions' => array_values(array_diff(
-                array_keys(self::all()), [self::BAKERY_OPERATE, self::PASTRY_OPERATE, self::SALE_CREATE, self::DELIVERY_RECEIVE, self::HANDOVER_CONFIRM],
+                array_keys(self::all()), [self::BAKERY_OPERATE, self::PASTRY_OPERATE, self::SALE_CREATE, self::DELIVERY_RECEIVE],
             ))],
             'manager' => ['label' => 'Gérant', 'permissions' => [
                 self::USER_VIEW, self::SITE_VIEW, self::PRODUCT_VIEW, self::RECIPE_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::PRODUCTION_VIEW,

@@ -27,12 +27,13 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Caisse de SITE-01, jouée par les Actions : mise en rayon depuis le stock de produits
- * finis, puis la remise des recettes en deux étapes (décision du 10/12/2026) :
+ * finis, puis la remise des recettes (décisions du 10/12/2026) :
  * - CS 1 : remise, reçue juste par le gérant, versée à la direction, reçue juste ;
  * - CS 2 : remise, reçue avec 500 F de manquant par le gérant (alerte), versée, à confirmer par la direction ;
- * - CS 3 : remise, à confirmer par le gérant ;
- * - CS 4 : session ouverte, quatre ventes dont une en Mobile Money et une annulée par le gérant.
- * SITE-03, sans gérant : la recette de l'agent commercial est à confirmer par la direction elle-même.
+ * - CS 3 : remise, à confirmer par le gérant et par la direction ;
+ * - CS 4 : remise reçue juste par la direction elle-même, que le gérant peut encore confirmer ; pas à verser ;
+ * - CS 5 : session ouverte, quatre ventes dont une en Mobile Money et une annulée par le gérant.
+ * SITE-03, sans gérant : la recette de l'agent commercial est à confirmer par la direction seule.
  * Idempotent : rien n'est créé s'il existe une session.
  */
 final class SalesDemoSeeder extends Seeder
@@ -86,6 +87,9 @@ final class SalesDemoSeeder extends Seeder
             $this->remit->handle($manager, $site['id']);
 
             $this->declared($cashier, $this->closedSession($cashier, $shelf, ['PF-0001' => 5]));
+
+            $fourth = $this->closedSession($cashier, $shelf, ['PF-0002' => 3]);
+            $this->confirm->handle($director, $this->declared($cashier, $fourth), $this->handed($fourth));
 
             // SITE-03 n'a pas de gérant : la direction reçoit elle-même. Fond seul, aucune vente.
             $this->open->handle($agent, (string) $warehouses['SITE-03-E07'], 10000);

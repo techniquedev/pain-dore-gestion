@@ -161,3 +161,17 @@ Choix faits en l'absence de réponse de la cliente (**à confirmer**) :
 - **Historique** : chaque remise montre qui l'a remise et quand, qui l'a reçue et quand, puis son versement à la direction (numéro, versé par, reçu par, dates), « Chez le gérant » ou « Reçue par la Direction ». Les montants (remis, fond laissé, reçu, écart, versé, reçu par la direction) n'y figurent que pour la direction : la caissière et le gérant ne voient plus de montant dans l'historique. Le vendeur voit toujours son montant compté au moment de remettre.
 - **Données existantes** : les remises confirmées avant ce changement sont considérées comme arrivées ; elles ne sont pas à verser.
 - **Démo (SITE-01)** : une remise versée et reçue juste par la direction ; une remise reçue avec 500 F de manquant (alerte), versée, à confirmer par la direction ; une remise à confirmer par le gérant ; la caisse ouverte avec ses ventes.
+
+## 10/12/2026 : remise des recettes, deux confirmations indépendantes
+
+**Demandé** : le gérant du site et la direction confirment chacun une remise, indépendamment et dans n'importe quel ordre. Cette section l'emporte sur « Remise des recettes en deux étapes » du même jour.
+
+- **Deux confirmations** : `cash_handovers.received_*` pour le gérant, `direction_*` pour la direction (migration `handover_dual_confirmation`). La confirmation de l'un ne retire pas le champ à l'autre. On ne confirme pas sa propre remise.
+- **Droits** : `sales.handover.confirm` revient à la direction (migration `director_confirms_handovers`). Qui porte aussi `sales.remittance.confirm` confirme côté direction, les autres côté gérant. Sur un site sans gérant actif, la direction confirme seule.
+- **Gérant** : il confirme sans voir le montant annoncé. **Direction** : elle voit le montant annoncé par le vendeur, compte, puis saisit le montant reçu ; pour un versement, elle voit le montant annoncé par le gérant.
+- **Écarts** : chaque montant saisi est comparé au montant remis. Tout écart ouvre une alerte `handover_gap` à la direction, avec l'écart, qui a remis et qui a confirmé (gérant du site ou direction). Le gérant ne voit jamais ces alertes.
+- **« Remettre à la direction »** : regroupe les remises que le gérant a reçues, sauf celles que la direction a déjà confirmées (l'argent est chez elle). Une remise déjà versée ne se confirme plus côté direction : la direction confirme le versement.
+- **À faire** (tableau de bord) : les remises que personne n'a encore confirmées, les remises à verser, les versements à confirmer. Une remise déjà confirmée par l'autre côté reste confirmable sans être comptée.
+- **Historique** : les deux confirmations éventuelles (qui, date), puis le versement. Montants (reçu par le gérant, reçu par la direction, écarts) pour la direction seulement.
+- **Données existantes** : les remises confirmées qui n'étaient pas à verser (reçues par la direction, ou antérieures à la chaîne) passent du côté direction.
+- **Démo (SITE-01)** : ajout d'une remise reçue juste par la direction elle-même, que le gérant peut encore confirmer et qui n'est pas à verser.

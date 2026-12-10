@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Remise des recettes, étape 2 : le gérant verse à la direction toutes les remises d'un site
- * qu'il a reçues et pas encore versées. Montant versé = somme de ce qu'il a reçu.
+ * qu'il a reçues et pas encore versées, sauf celles que la direction a déjà reçues elle-même.
+ * Montant versé = somme de ce qu'il a reçu.
  */
 final class RemitToDirection
 {
@@ -32,8 +33,8 @@ final class RemitToDirection
 
         return Transaction::run(function () use ($actorId, $siteId) {
             $this->authorizer->ensure($actorId, Permissions::HANDOVER_CONFIRM, $siteId);
-            $handovers = DB::table('cash_handovers')->where('site_id', $siteId)->where('status', 'confirmed')->where('needs_remittance', true)
-                ->where('received_by', $actorId)->whereNull('remittance_id')->orderBy('number')->lockForUpdate()->get(['id', 'number', 'received_amount', 'version']);
+            $handovers = DB::table('cash_handovers')->where('site_id', $siteId)->where('received_by', $actorId)
+                ->whereNull('direction_by')->whereNull('remittance_id')->orderBy('number')->lockForUpdate()->get(['id', 'number', 'received_amount', 'version']);
             if ($handovers->isEmpty()) {
                 throw new BusinessRuleViolation('Aucune remise à verser à la direction pour ce site.');
             }

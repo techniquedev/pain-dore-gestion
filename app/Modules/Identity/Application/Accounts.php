@@ -79,23 +79,6 @@ final class Accounts
     }
 
     /**
-     * Comptes actifs qui ont ce droit sur ce site (mêmes règles que les contrôles d'accès).
-     *
-     * @return list<string>
-     */
-    public function holders(string $permission, string $siteId): array
-    {
-        $candidates = DB::table('user_site_roles as usr')
-            ->join('role_permission as rp', 'rp.role_id', '=', 'usr.role_id')
-            ->join('permissions as p', 'p.id', '=', 'rp.permission_id')
-            ->join('users as u', 'u.id', '=', 'usr.user_id')
-            ->where('p.name', $permission)->where('u.is_active', true)->whereNull('u.deleted_at')
-            ->distinct()->pluck('usr.user_id')->map(fn ($id) => (string) $id)->all();
-
-        return array_values(array_filter($candidates, fn (string $id) => $this->resolver->has($id, $permission, $siteId)));
-    }
-
-    /**
      * Sites que l'utilisateur peut consulter : tous avec la vue Direction,
      * sinon ses sites d'affectation.
      *

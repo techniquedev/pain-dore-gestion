@@ -72,7 +72,7 @@ export function expiriesCard(count: number): ActionCardData | null {
     };
 }
 
-/** Gérant : remises des vendeurs à compter, puis à verser. Direction : versements des gérants à compter. */
+/** Gérant et Direction : remises des vendeurs que personne n’a confirmées ; gérant : remises à verser ; Direction : versements à compter. */
 export function pendingHandoversCard(count: number): ActionCardData | null {
     if (count <= 0) return null;
 

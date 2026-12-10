@@ -94,7 +94,7 @@ it('remet la recette au gérant, qui confirme sans connaître le montant remis',
         ->where('handovers.0', fn ($h) => array_intersect(rowKeys($h), ['declared_amount', 'kept_amount', 'received_amount', 'gap_amount']) === []));
     $this->post("/shop/handovers/{$handover->id}/confirm", ['received_amount' => 1500])->assertSessionHasNoErrors();
     $this->post("/shop/handovers/{$handover->id}/confirm", ['received_amount' => 1400])->assertSessionHasErrors('action');
-    expect(DB::table('cash_handovers')->sole())->status->toBe('confirmed')->received_by->toBe(saleUser('gerant'))->gap_amount->toBe(0)->needs_remittance->toBeTrue()
+    expect(DB::table('cash_handovers')->sole())->status->toBe('confirmed')->received_by->toBe(saleUser('gerant'))->gap_amount->toBe(0)->direction_by->toBeNull()
         ->and(DB::table('alerts')->count())->toBe(0);
 });
 
@@ -140,7 +140,7 @@ it('laisse le gérant du site clôturer une caisse oubliée, avec un motif, puis
     saleAs('gerant');
     $this->post("/shop/sessions/{$session}/handover", ['kept_amount' => 0])->assertSessionHasNoErrors();
     expect(DB::table('cash_handovers')->sole())->status->toBe('confirmed')->received_by->toBe(saleUser('gerant'))->received_amount->toBe(11000)
-        ->needs_remittance->toBeTrue();
+        ->direction_by->toBeNull();
     $handover = (string) DB::table('cash_handovers')->value('id');
     $this->post("/shop/handovers/{$handover}/confirm", ['received_amount' => 11000])->assertSessionHasErrors('action');
     $this->get('/shop/handovers')->assertInertia(fn (Assert $page) => $page->where('to_remit.0.remit_amount', 11000));
@@ -152,7 +152,8 @@ it('confirme d’office la remise quand la direction clôture elle-même', funct
     $session = soldSession();
     saleAs('directeur');
     closeOther($session)->assertSessionHasNoErrors();
-    expect(DB::table('cash_handovers')->sole())->status->toBe('confirmed')->received_amount->toBe(11500)->kept_amount->toBe(0)->received_by->toBe(saleUser('directeur'));
+    expect(DB::table('cash_handovers')->sole())->status->toBe('confirmed')->direction_amount->toBe(11500)->kept_amount->toBe(0)->direction_by->toBe(saleUser('directeur'))
+        ->received_by->toBeNull();
     $this->get('/shop/handovers')->assertInertia(fn (Assert $page) => $page->has('sessions', 0));
 });
 
@@ -193,21 +194,92 @@ it('n’ouvre pas d’alerte dans la tolérance, réglée par la direction pour 
     'un autre site' => ['SITE-01', 2, 1],
 ]);
 
-it('refuse l’étape 1 à la direction quand le site a un gérant actif, et la lui laisse sinon', function () {
+/** Deuxième remise sur SITE-02, du boutiquier : 11 500 comptés, fond de 10 000, 1 500 remis. Rend son identifiant. */
+function handoverSecond(): string
+{
+    saleAs('boutiquier');
+    openRegister('boutiquier');
+    sellCash('PF-0001', 10, 1500, 'boutiquier');
+    test()->post('/shop/register/close', ['counts' => ['10000' => 1, '500' => 3]])->assertSessionHasNoErrors();
+    $session = (string) DB::table('cash_sessions')->where('cashier_id', saleUser('boutiquier'))->value('id');
+    test()->post("/shop/sessions/{$session}/handover", ['kept_amount' => 10000])->assertSessionHasNoErrors();
+
+    return (string) DB::table('cash_handovers')->where('session_id', $session)->value('id');
+}
+
+it('laisse la direction confirmer avant le gérant, en voyant le montant annoncé, puis le gérant confirmer quand même', function () {
     $handover = handoverDeclared();
     saleAs('directeur');
-    $this->get('/home')->assertInertia(fn (Assert $page) => $page->where('pendingHandovers', 0));
-    $this->get('/shop/handovers')->assertInertia(fn (Assert $page) => $page->where('handovers.0.can_confirm', false)->where('handovers.0.declared_amount', 1500));
-    $this->post("/shop/handovers/{$handover}/confirm", ['received_amount' => 1500])->assertForbidden();
-    expect(DB::table('cash_handovers')->sole())->status->toBe('pending');
-
-    // Plus de gérant actif sur SITE-02 : la direction reçoit elle-même, sans versement à suivre.
-    DB::table('users')->where('id', saleUser('gerant'))->update(['is_active' => false]);
     $this->get('/home')->assertInertia(fn (Assert $page) => $page->where('pendingHandovers', 1));
-    $this->get('/shop/handovers')->assertInertia(fn (Assert $page) => $page->where('handovers.0.can_confirm', true));
+    $this->get('/shop/handovers')->assertInertia(fn (Assert $page) => $page->where('handovers.0.can_confirm', true)->where('handovers.0.declared_amount', 1500));
+    $this->post("/shop/handovers/{$handover}/confirm", ['received_amount' => 1500])->assertSessionHas('success', 'Montant reçu enregistré.');
+    $this->post("/shop/handovers/{$handover}/confirm", ['received_amount' => 1500])->assertSessionHasErrors('action');
+    expect(DB::table('cash_handovers')->sole())->status->toBe('confirmed')->direction_by->toBe(saleUser('directeur'))->direction_gap->toBe(0)->received_by->toBeNull();
+
+    // Le champ reste au gérant, sans montant ; la remise n'est pas à verser.
+    saleAs('gerant');
+    $this->get('/home')->assertInertia(fn (Assert $page) => $page->where('pendingHandovers', 0));
+    $this->get('/shop/handovers')->assertInertia(fn (Assert $page) => $page->where('handovers.0.can_confirm', true)
+        ->where('handovers.0.direction_by', 'Directeur Général (démo)')->where('handovers.0.remittance', null)
+        ->where('handovers.0', fn ($h) => array_intersect(rowKeys($h), ['declared_amount', 'received_amount', 'gap_amount', 'direction_amount', 'direction_gap']) === []));
     $this->post("/shop/handovers/{$handover}/confirm", ['received_amount' => 1500])->assertSessionHasNoErrors();
-    expect(DB::table('cash_handovers')->sole())->status->toBe('confirmed')->received_by->toBe(saleUser('directeur'))->needs_remittance->toBeFalse();
-    $this->get('/shop/handovers')->assertInertia(fn (Assert $page) => $page->where('handovers.0.remittance.status', 'direct'));
+    $this->post("/shop/handovers/{$handover}/confirm", ['received_amount' => 1500])->assertSessionHasErrors('action');
+    $this->get('/shop/handovers')->assertInertia(fn (Assert $page) => $page->has('to_remit', 0)->where('handovers.0.can_confirm', false)->where('handovers.0.remittance', null));
+    $this->post('/shop/remittances/sites/'.handoverSite())->assertSessionHasErrors('action');
+    expect(DB::table('cash_handovers')->sole())->received_by->toBe(saleUser('gerant'))->direction_by->toBe(saleUser('directeur'))
+        ->and(DB::table('alerts')->count())->toBe(0);
+
+    // Historique de la direction : les deux confirmations, avec leurs montants.
+    saleAs('directeur');
+    $this->get('/shop/handovers')->assertInertia(fn (Assert $page) => $page->where('handovers.0.received_by', 'Gérant Boutique A (démo)')
+        ->where('handovers.0.received_amount', 1500)->where('handovers.0.direction_amount', 1500)->where('handovers.0.can_confirm', false));
+});
+
+it('ouvre une alerte quand un seul des deux côtés trouve un écart, avec qui a confirmé', function (string $first, int $gerant, int $direction, string $detail) {
+    $handover = handoverDeclared();
+    foreach ($first === 'gerant' ? ['gerant' => $gerant, 'directeur' => $direction] : ['directeur' => $direction, 'gerant' => $gerant] as $name => $amount) {
+        saleAs($name);
+        $this->post("/shop/handovers/{$handover}/confirm", ['received_amount' => $amount])->assertSessionHas('success', 'Montant reçu enregistré.');
+    }
+    expect(DB::table('alerts')->sole())->type->toBe('handover_gap')->detail->toContain($detail);
+    saleAs('gerant');
+    $this->get('/alerts')->assertInertia(fn (Assert $page) => $page->has('alerts', 0));
+})->with([
+    'manquant chez le gérant, après la direction' => ['directeur', 1200, 1500, 'manquant de 300 F CFA. 1 500 F CFA remis par Caissière Boutique A (démo), 1 200 F CFA reçus par Gérant Boutique A (démo) (gérant du site).'],
+    'excédent chez la direction, après le gérant' => ['gerant', 1500, 1600, 'excédent de 100 F CFA. 1 500 F CFA remis par Caissière Boutique A (démo), 1 600 F CFA reçus par Directeur Général (démo) (direction).'],
+]);
+
+it('ne fait pas verser au gérant les remises que la direction a déjà reçues', function () {
+    $first = handoverDeclared();
+    $second = handoverSecond();
+    saleAs('gerant');
+    $this->post("/shop/handovers/{$first}/confirm", ['received_amount' => 1500])->assertSessionHasNoErrors();
+    $this->post("/shop/handovers/{$second}/confirm", ['received_amount' => 1400])->assertSessionHasNoErrors();
+    saleAs('directeur');
+    $this->post("/shop/handovers/{$first}/confirm", ['received_amount' => 1500])->assertSessionHasNoErrors();
+
+    saleAs('gerant');
+    $this->get('/shop/handovers')->assertInertia(fn (Assert $page) => $page->has('to_remit', 1)->where('to_remit.0.remit_amount', 1400)->has('to_remit.0.handovers', 1));
+    $this->post('/shop/remittances/sites/'.handoverSite())->assertSessionHasNoErrors();
+    $remittance = DB::table('cash_remittances')->sole();
+    expect($remittance->declared_amount)->toBe(1400)
+        ->and(DB::table('cash_handovers')->where('id', $first)->value('remittance_id'))->toBeNull()
+        ->and(DB::table('cash_handovers')->where('id', $second)->value('remittance_id'))->toBe($remittance->id);
+
+    // Déjà versée : la direction confirme le versement, plus la remise ; elle voit le montant annoncé par le gérant.
+    saleAs('directeur');
+    $this->post("/shop/handovers/{$second}/confirm", ['received_amount' => 1400])->assertSessionHasErrors('action');
+    $this->get('/shop/handovers')->assertInertia(fn (Assert $page) => $page->where('remittances.0.can_confirm', true)->where('remittances.0.declared_amount', 1400)
+        ->where('handovers', fn ($rows) => collect($rows)->every(fn ($h) => $h['can_confirm'] === false)));
+});
+
+it('laisse la direction confirmer seule sur un site sans gérant actif', function () {
+    $handover = handoverDeclared();
+    DB::table('users')->where('id', saleUser('gerant'))->update(['is_active' => false]);
+    saleAs('directeur');
+    $this->post("/shop/handovers/{$handover}/confirm", ['received_amount' => 1500])->assertSessionHasNoErrors();
+    expect(DB::table('cash_handovers')->sole())->status->toBe('confirmed')->direction_by->toBe(saleUser('directeur'))->received_by->toBeNull();
+    $this->get('/shop/handovers')->assertInertia(fn (Assert $page) => $page->where('handovers.0.remittance', null)->has('to_remit', 0));
 });
 
 it('fait verser au gérant ses remises reçues, que la direction confirme à l’aveugle', function () {

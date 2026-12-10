@@ -26,11 +26,13 @@ interface Props {
     can: { view_gaps: boolean };
 }
 
-/** Ce que la personne confirme : une remise (étape 1) ou un versement (étape 2). */
+/** Ce que la personne confirme : une remise ou un versement. */
 interface Confirming {
     number: string;
     url: string;
     description: string;
+    /** Montant annoncé : envoyé par le serveur à la Direction seulement. */
+    announced?: number;
 }
 
 const amount = (value: number | null | undefined) => (
@@ -68,8 +70,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /**
- * Boutique › Remise des recettes, en deux étapes : qui a compté remet au gérant du site, qui verse
- * à la Direction. Chacun confirme ce qu'il reçoit sans voir le montant annoncé.
+ * Boutique › Remise des recettes : qui a compté remet l'argent ; le gérant du site et la Direction
+ * confirment chacun ce qu'ils reçoivent, dans n'importe quel ordre. Le gérant verse ensuite à la
+ * Direction ce qu'elle n'a pas déjà reçu. Le gérant confirme sans voir le montant annoncé ; la Direction le voit.
  */
 export default function Handovers({ sessions, to_remit, handovers, remittances, can }: Props) {
     const [confirming, setConfirming] = useState<Confirming | null>(null);
@@ -94,12 +97,21 @@ export default function Handovers({ sessions, to_remit, handovers, remittances, 
         ]),
         {
             key: 'received',
-            header: 'Reçue par',
-            cell: (h) => (h.status === 'pending' ? <Badge variant="warning">À confirmer</Badge> : who(h.received_by, h.received_at)),
+            header: 'Reçue par le gérant',
+            cell: (h) => confirmation(h, h.received_by, h.received_at),
         },
         ...money<CashHandover>(can.view_gaps, [
             { key: 'received_amount', header: 'Montant reçu', align: 'right', cell: (h) => amount(h.received_amount) },
             { key: 'gap', header: 'Écart', align: 'right', cell: (h) => gap(h.gap_amount) },
+        ]),
+        {
+            key: 'direction',
+            header: 'Reçue par la Direction',
+            cell: (h) => confirmation(h, h.direction_by, h.direction_at),
+        },
+        ...money<CashHandover>(can.view_gaps, [
+            { key: 'direction_amount', header: 'Montant reçu', align: 'right', cell: (h) => amount(h.direction_amount) },
+            { key: 'direction_gap', header: 'Écart', align: 'right', cell: (h) => gap(h.direction_gap) },
         ]),
         { key: 'remittance', header: 'Versement à la Direction', cell: (h) => <RemittanceStage handover={h} /> },
         {
@@ -116,6 +128,7 @@ export default function Handovers({ sessions, to_remit, handovers, remittances, 
                                     number: `la remise ${h.number}`,
                                     url: route('shop.handovers.confirm', h.id),
                                     description: `Comptez l’argent remis par ${h.declared_by ?? 'le vendeur'}, puis saisissez ce que vous avez reçu.`,
+                                    announced: h.declared_amount,
                                 })
                             }
                         >
@@ -163,6 +176,7 @@ export default function Handovers({ sessions, to_remit, handovers, remittances, 
                                     number: `le versement ${r.number}`,
                                     url: route('shop.remittances.confirm', r.id),
                                     description: `Comptez l’argent versé par ${r.declared_by ?? 'le gérant'}, puis saisissez ce que vous avez reçu.`,
+                                    announced: r.declared_amount,
                                 })
                             }
                         >
@@ -178,7 +192,7 @@ export default function Handovers({ sessions, to_remit, handovers, remittances, 
             <PageHeader
                 icon={SCREEN_ICONS.handovers}
                 title="Remise des recettes"
-                subtitle="Après la clôture, les espèces vont au gérant du site, qui les verse à la Direction. Chacun confirme ce qu’il reçoit"
+                subtitle="Après la clôture, le gérant du site et la Direction confirment chacun ce qu’ils reçoivent. Le gérant verse à la Direction ce qu’elle n’a pas déjà reçu"
             />
             {sessions.length > 0 && (
                 <section className="mb-8 grid gap-4 lg:grid-cols-2" aria-label="Recettes à remettre">
@@ -209,7 +223,7 @@ export default function Handovers({ sessions, to_remit, handovers, remittances, 
                     columns={handoverColumns}
                     rows={handovers}
                     rowKey={(h) => h.id}
-                    rowTone={(h) => (h.gap_amount ? 'danger' : h.status === 'pending' ? 'warning' : null)}
+                    rowTone={(h) => (h.gap_amount || h.direction_gap ? 'danger' : h.status === 'pending' ? 'warning' : null)}
                     empty={<EmptyState icon={SCREEN_ICONS.handovers}>Aucune remise.</EmptyState>}
                 />
             </Section>
@@ -218,11 +232,17 @@ export default function Handovers({ sessions, to_remit, handovers, remittances, 
     );
 }
 
-/** Étape 2 d'une remise : qui a versé à la Direction, qui a reçu, quand. */
+/** Une confirmation (gérant ou Direction) : qui et quand ; « À confirmer » tant que personne n'a confirmé. */
+function confirmation(h: CashHandover, name: string | null, date: string | null) {
+    if (name !== null) return who(name, date);
+
+    return h.status === 'pending' ? <Badge variant="warning">À confirmer</Badge> : '—';
+}
+
+/** Versement d'une remise reçue par le gérant : qui a versé à la Direction, qui a reçu, quand. */
 function RemittanceStage({ handover }: { handover: CashHandover }) {
     const r = handover.remittance;
     if (r === null) return '—';
-    if (r.status === 'direct') return <span className="text-pd-muted text-sm">Reçue par la Direction</span>;
     if (r.status === 'to_remit') return <Badge variant="warning">Chez le gérant</Badge>;
 
     return (
@@ -341,6 +361,11 @@ function ConfirmDialog({ confirming, onClose }: { confirming: Confirming; onClos
                         <DialogTitle>Confirmer {confirming.number}</DialogTitle>
                         <DialogDescription>{confirming.description} La confirmation est définitive.</DialogDescription>
                     </DialogHeader>
+                    {confirming.announced !== undefined && (
+                        <p className="flex items-baseline justify-between text-sm font-medium">
+                            Montant annoncé <span className="text-xl font-bold tabular-nums">{formatFcfa(confirming.announced)}</span>
+                        </p>
+                    )}
                     <OnlineFieldset>
                         <Field id="received-amount" label="Montant reçu (FCFA)" error={formErrors.received_amount ?? formErrors.action}>
                             <Input

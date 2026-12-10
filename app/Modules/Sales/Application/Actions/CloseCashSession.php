@@ -112,7 +112,7 @@ final class CloseCashSession
         $values = [
             'number' => $this->codes->handover(), 'session_id' => (string) $session->id, 'status' => 'confirmed', 'kept_amount' => 0,
             'declared_amount' => $count->total, 'declared_by' => $actorId, 'declared_at' => $now,
-            'received_amount' => $count->total, 'received_by' => $actorId, 'received_at' => $now, 'gap_amount' => 0,
+            'direction_amount' => $count->total, 'direction_by' => $actorId, 'direction_at' => $now, 'direction_gap' => 0,
         ];
         DB::table('cash_handovers')->insert($values + ['id' => $id, 'site_id' => (string) $session->site_id] + $this->book->common($actorId));
         $this->book->trace($actorId, 'sales.handover.confirmed', 'cash_handovers', $id, 1, (string) $session->site_id, null, $values);

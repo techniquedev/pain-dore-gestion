@@ -13,17 +13,15 @@ use Illuminate\Support\Facades\DB;
 use stdClass;
 
 /**
- * Remises des recettes, en deux étapes : vendeur → gérant du site (remise), gérant → direction
- * (versement). Chaque confirmation se fait à l'aveugle. L'historique dit qui a remis, qui a reçu
- * et quand ; les montants et les écarts n'y figurent que pour la direction (sales.session.view_gaps).
+ * Remises des recettes : le vendeur remet ; le gérant du site et la direction confirment chacun ce qu'ils
+ * reçoivent, dans n'importe quel ordre. Le gérant verse ensuite à la direction ce qu'elle n'a pas déjà reçu.
+ * Le gérant confirme à l'aveugle ; la direction voit les montants annoncés. L'historique dit qui a remis, qui a
+ * reçu et quand ; les montants et les écarts n'y figurent que pour la direction (sales.session.view_gaps).
  * Le gérant ne connaît que le total qu'il verse, au moment de le verser.
  */
 final class Handovers
 {
     private const LIMIT = 100;
-
-    /** @var array<string, bool> site => a un gérant actif */
-    private array $managed = [];
 
     public function __construct(
         private readonly SalesAccess $access,
@@ -66,37 +64,44 @@ final class Handovers
     /** @return list<array<string, mixed>> remises à confirmer d'abord, puis les plus récentes */
     public function list(string $userId): array
     {
-        $managerOf = $this->siteIds($userId, Permissions::HANDOVER_CONFIRM);
+        $confirmer = $this->siteIds($userId, Permissions::HANDOVER_CONFIRM);
         $direction = $this->siteIds($userId, Permissions::REMITTANCE_CONFIRM);
         $gaps = $this->siteIds($userId, Permissions::CASH_GAP_VIEW);
         $rows = DB::table('cash_handovers as h')->join('cash_sessions as c', 'c.id', '=', 'h.session_id')
             ->leftJoin('cash_remittances as r', 'r.id', '=', 'h.remittance_id')
-            ->where(fn (Builder $q) => $q->whereIn('h.site_id', [...$managerOf, ...$direction, ...$gaps])->orWhere('h.declared_by', $userId))
+            ->where(fn (Builder $q) => $q->whereIn('h.site_id', [...$confirmer, ...$direction, ...$gaps])->orWhere('h.declared_by', $userId))
             ->orderByRaw("CASE WHEN h.status = 'pending' THEN 0 ELSE 1 END")->orderByDesc('h.declared_at')->orderByDesc('h.number')->limit(self::LIMIT)
             ->get([
                 'h.*', 'c.number as session_number', 'r.number as r_number', 'r.status as r_status', 'r.declared_by as r_declared_by', 'r.declared_at as r_declared_at',
                 'r.declared_amount as r_declared_amount', 'r.received_by as r_received_by', 'r.received_at as r_received_at',
                 'r.received_amount as r_received_amount', 'r.gap_amount as r_gap_amount',
             ]);
-        $names = $this->names([...$rows->pluck('declared_by')->all(), ...$rows->pluck('received_by')->all(), ...$rows->pluck('r_declared_by')->all(), ...$rows->pluck('r_received_by')->all()]);
+        $names = $this->names([
+            ...$rows->pluck('declared_by')->all(), ...$rows->pluck('received_by')->all(), ...$rows->pluck('direction_by')->all(),
+            ...$rows->pluck('r_declared_by')->all(), ...$rows->pluck('r_received_by')->all(),
+        ]);
         $sites = $this->siteLabels();
 
-        return array_values($rows->map(function (stdClass $h) use ($userId, $managerOf, $direction, $gaps, $names, $sites) {
+        return array_values($rows->map(function (stdClass $h) use ($userId, $confirmer, $direction, $gaps, $names, $sites) {
             $siteId = (string) $h->site_id;
             $int = fn (mixed $v) => $v === null ? null : (int) $v;
-            $confirmer = in_array($siteId, $managerOf, true) || (in_array($siteId, $direction, true) && ! $this->hasManager($siteId));
+            $asDirection = in_array($siteId, $direction, true);
+            $open = $asDirection ? $h->direction_by === null && $h->remittance_id === null : $h->received_by === null;
 
             return [
                 'id' => (string) $h->id, 'number' => (string) $h->number, 'session_number' => (string) $h->session_number, 'status' => (string) $h->status,
                 'site' => $sites[$siteId] ?? '',
                 'declared_by' => $names[(string) $h->declared_by] ?? null, 'declared_at' => self::iso((string) $h->declared_at),
+                // Confirmation du gérant du site, puis celle de la direction : indépendantes.
                 'received_by' => $names[(string) $h->received_by] ?? null, 'received_at' => self::date($h->received_at),
-                'can_confirm' => $h->status === 'pending' && (string) $h->declared_by !== $userId && $confirmer,
-                // Étape 2 : direct (reçue par la direction), to_remit (chez le gérant), pending ou confirmed (versement).
+                'direction_by' => $names[(string) $h->direction_by] ?? null, 'direction_at' => self::date($h->direction_at),
+                'can_confirm' => $open && (string) $h->declared_by !== $userId && in_array($siteId, $confirmer, true),
+                // Versement du gérant : to_remit (chez le gérant), pending ou confirmed ; null si rien à verser.
                 'remittance' => self::stage2($h, $names),
             ] + (in_array($siteId, $gaps, true) ? [
                 'declared_amount' => (int) $h->declared_amount, 'kept_amount' => (int) $h->kept_amount,
                 'received_amount' => $int($h->received_amount), 'gap_amount' => $int($h->gap_amount),
+                'direction_amount' => $int($h->direction_amount), 'direction_gap' => $int($h->direction_gap),
             ] : []);
         })->all());
     }
@@ -130,22 +135,23 @@ final class Handovers
         })->all());
     }
 
-    /** Ce qui attend l'utilisateur : remises à confirmer, remises à verser, versements à confirmer. */
+    /**
+     * Ce qui attend l'utilisateur : remises que personne n'a encore confirmées, remises à verser, versements à confirmer.
+     * Une remise déjà confirmée par l'autre côté reste confirmable, sans être comptée ici.
+     */
     public function pending(string $userId): int
     {
-        $managerOf = $this->siteIds($userId, Permissions::HANDOVER_CONFIRM);
         $direction = $this->siteIds($userId, Permissions::REMITTANCE_CONFIRM);
-        $confirmable = [...$managerOf, ...array_filter($direction, fn (string $id) => ! $this->hasManager($id))];
 
-        return DB::table('cash_handovers')->where('status', 'pending')->where('declared_by', '<>', $userId)->whereIn('site_id', $confirmable)->count()
+        return DB::table('cash_handovers')->where('status', 'pending')->where('declared_by', '<>', $userId)
+            ->whereIn('site_id', $this->siteIds($userId, Permissions::HANDOVER_CONFIRM))->count()
             + $this->toRemitQuery($userId)->count()
             + DB::table('cash_remittances')->where('status', 'pending')->where('declared_by', '<>', $userId)->whereIn('site_id', $direction)->count();
     }
 
     private function toRemitQuery(string $userId): Builder
     {
-        return DB::table('cash_handovers as h')->where('h.status', 'confirmed')->where('h.needs_remittance', true)
-            ->where('h.received_by', $userId)->whereNull('h.remittance_id')
+        return DB::table('cash_handovers as h')->where('h.received_by', $userId)->whereNull('h.direction_by')->whereNull('h.remittance_id')
             ->whereIn('h.site_id', $this->siteIds($userId, Permissions::HANDOVER_CONFIRM));
     }
 
@@ -155,11 +161,8 @@ final class Handovers
      */
     private static function stage2(stdClass $h, array $names): ?array
     {
-        if ($h->status !== 'confirmed') {
+        if ($h->received_by === null || $h->direction_by !== null) {
             return null;
-        }
-        if (! $h->needs_remittance) {
-            return ['status' => 'direct'];
         }
         if ($h->r_number === null) {
             return ['status' => 'to_remit'];
@@ -170,11 +173,6 @@ final class Handovers
             'declared_by' => $names[(string) $h->r_declared_by] ?? null, 'declared_at' => self::iso((string) $h->r_declared_at),
             'received_by' => $names[(string) $h->r_received_by] ?? null, 'received_at' => self::date($h->r_received_at),
         ];
-    }
-
-    private function hasManager(string $siteId): bool
-    {
-        return $this->managed[$siteId] ??= $this->accounts->holders(Permissions::HANDOVER_CONFIRM, $siteId) !== [];
     }
 
     /** @return list<string> */

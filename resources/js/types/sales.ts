@@ -83,9 +83,8 @@ export interface HandoverSession {
     counted_amount: number;
 }
 
-/** Étape 2 d'une remise confirmée : reçue directement par la Direction, chez le gérant, ou dans un versement. */
+/** Versement d'une remise reçue par le gérant, et pas par la Direction : chez le gérant, ou dans un versement. */
 export type HandoverRemittance =
-    | { status: 'direct' }
     | { status: 'to_remit' }
     | {
           status: 'pending' | 'confirmed';
@@ -96,7 +95,7 @@ export type HandoverRemittance =
           received_at: string | null;
       };
 
-/** Montants « ? » : pour la Direction seulement. */
+/** Deux confirmations indépendantes : le gérant du site (received_*) et la Direction (direction_*). Montants « ? » : pour la Direction seulement. */
 export interface CashHandover {
     id: string;
     number: string;
@@ -107,12 +106,16 @@ export interface CashHandover {
     declared_at: string;
     received_by: string | null;
     received_at: string | null;
+    direction_by: string | null;
+    direction_at: string | null;
     can_confirm: boolean;
     remittance: HandoverRemittance | null;
     declared_amount?: number;
     kept_amount?: number;
     received_amount?: number | null;
     gap_amount?: number | null;
+    direction_amount?: number | null;
+    direction_gap?: number | null;
 }
 
 /** Remises reçues par le gérant sur un site, à verser à la Direction. Le total est ce qu'il a lui-même compté. */

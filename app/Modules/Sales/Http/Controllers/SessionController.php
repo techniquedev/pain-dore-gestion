@@ -76,8 +76,8 @@ final class SessionController extends Controller
 
     public function confirm(Request $request, string $handover, ConfirmHandover $action): RedirectResponse
     {
-        // Le gérant du site, ou la direction sur un site sans gérant : l'Action tranche.
-        $this->authorizeScreen([Permissions::HANDOVER_CONFIRM, Permissions::REMITTANCE_CONFIRM]);
+        // Le gérant du site ou la direction, chacun de son côté : l'Action tranche.
+        $this->authorize(Permissions::HANDOVER_CONFIRM);
         $data = $request->validate(['received_amount' => ['required', 'integer', 'min:0', 'max:1000000000']], [], ['received_amount' => 'montant reçu']);
         $action->handle($this->currentUser($request)->id, $handover, (int) $data['received_amount']);
 
