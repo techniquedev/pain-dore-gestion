@@ -29,14 +29,51 @@ export const defaultUnit = (m: Workshop['materials'][number]): Unit => (m.is_flo
 
 type Material = Workshop['materials'][number];
 
+const inStock = (m: Material) => Number(m.stock) > 0;
+
 /**
- * Matières affichées d'office : celles des recettes des produits, plus la farine (rendement).
- * Sans aucune recette connue, toutes les matières de l'atelier.
+ * Matières affichées d'office : celles des recettes des produits, plus la farine (toujours en pétrissée,
+ * pour le rendement ; ailleurs si l'atelier en a). Sans aucune recette connue, les matières en stock dans l'atelier.
  */
 export function usualMaterials(workshop: Workshop, products: WorkshopProduct[]): Material[] {
     const ids = new Set(products.flatMap((p) => p.ingredients));
 
-    return ids.size === 0 ? workshop.materials : workshop.materials.filter((m) => ids.has(m.id) || m.is_flour);
+    return workshop.materials.filter(
+        (m) => (ids.size === 0 ? inStock(m) : ids.has(m.id)) || (m.is_flour && (workshop.line === 'bakery' || inStock(m))),
+    );
+}
+
+const number = (value: number) => value.toLocaleString('fr-FR', { maximumFractionDigits: 3 });
+
+/** Quantité déclarée au-delà du stock de l'atelier, en unité de stock ; 0 sinon. */
+function excessOf(m: Material, entry: MaterialEntries[string] | undefined): number {
+    const typed = Number((entry?.quantity ?? '').replace(',', '.'));
+    if (!(typed > 0)) {
+        return 0;
+    }
+    const quantity = entry?.unit === 'purchase' && m.purchase_factor ? typed * Number(m.purchase_factor) : typed;
+
+    return Math.max(0, Math.round((quantity - Number(m.stock)) * 1000) / 1000);
+}
+
+/** Matières déclarées au-delà du stock de l'atelier, avec l'excédent lisible. */
+export function excesses(workshop: Workshop, entries: MaterialEntries): { name: string; excess: string }[] {
+    return workshop.materials
+        .map((m) => ({ m, excess: excessOf(m, entries[m.id]) }))
+        .filter(({ excess }) => excess > 0)
+        .map(({ m, excess }) => ({ name: m.name, excess: `${number(excess)} ${m.stock_unit_plural}` }));
+}
+
+/** Avertissement sous une ligne : la quantité dépasse le stock de l'atelier. */
+function ExcessNote({ material: m, entry }: { material: Material; entry: MaterialEntries[string] }) {
+    const excess = excessOf(m, entry);
+
+    return excess > 0 ? (
+        <p role="status" className="bg-pd-warning-soft text-pd-warning col-span-full rounded-md px-3 py-2 text-sm">
+            Dépasse le stock de l’atelier ({m.stock_label}). Le stock passera à 0 et {number(excess)} {m.stock_unit_plural} seront notés « consommé
+            sans sortie », signalés à la direction.
+        </p>
+    ) : null;
 }
 
 /** Saisie d'une matière : quantité et unité. Vide = non utilisée. */
@@ -73,8 +110,9 @@ function MaterialRow({
 }
 
 /**
- * Matières consommées : celles des recettes d'office, puis « Ajouter une matière » pour les autres
- * matières présentes dans l'atelier. Pas de saisie libre ; le serveur limite au stock de l'atelier.
+ * Matières consommées : celles des recettes d'office, puis « Ajouter une matière » pour toute autre
+ * matière active du catalogue, avec le stock de l'atelier (0 si aucun). Le boulanger déclare ce qu'il a
+ * utilisé : au-delà du stock, l'excédent est accepté et signalé (voir ExcessNote).
  */
 export function MaterialFields({
     workshop,
@@ -91,11 +129,7 @@ export function MaterialFields({
     const [added, setAdded] = useState<string[]>([]);
 
     if (workshop.materials.length === 0) {
-        return (
-            <p className="text-pd-muted text-sm">
-                Aucune matière dans l’atelier. Confirmez d’abord un bon de sortie dans « Réception des matières ».
-            </p>
-        );
+        return <p className="text-pd-muted text-sm">Aucune matière première active au catalogue.</p>;
     }
 
     const entryOf = (m: Material) => entries[m.id] ?? { quantity: '', unit: defaultUnit(m) };
@@ -126,6 +160,7 @@ export function MaterialFields({
                         </span>
                         <MaterialRow material={m} entry={entryOf(m)} onChange={(patch) => set(m, patch)} />
                         {added.length > 0 && <span />}
+                        <ExcessNote material={m} entry={entryOf(m)} />
                     </li>
                 ))}
                 {added.map((id, i) => {
@@ -160,17 +195,22 @@ export function MaterialFields({
                             >
                                 <Trash2 className="size-4" />
                             </Button>
+                            {m && <ExcessNote material={m} entry={entryOf(m)} />}
                         </li>
                     );
                 })}
             </ul>
-            {others.length > added.length && (
-                <div>
-                    <Button type="button" variant="outline" onClick={() => setAdded([...added, ''])} className="h-11">
-                        <Plus className="size-4" /> Ajouter une matière
-                    </Button>
-                </div>
-            )}
+            <div>
+                <Button
+                    type="button"
+                    variant="outline"
+                    disabled={others.length <= added.length}
+                    onClick={() => setAdded([...added, ''])}
+                    className="h-11"
+                >
+                    <Plus className="size-4" /> Ajouter une matière
+                </Button>
+            </div>
         </div>
     );
 }

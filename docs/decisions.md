@@ -138,3 +138,12 @@ Choix faits en l'absence de réponse de la cliente (**à confirmer**) :
 - Le serveur refuse (403) la réception, même par appel direct de l'Action, à qui porte la portée tous sites, le droit de créer ou d'envoyer des bons, ou a lui-même créé ou envoyé ce bon. Un rôle d'agent commercial ajouté sur le site n'y change rien.
 - Le bouton « Réceptionner » n'apparaît que pour ces utilisateurs. La direction garde le suivi : état, écarts, historique, demandes de modification, annulation avant réception.
 - Démo : un bon « En cours de livraison » vers SITE-02 reste toujours à réceptionner par agent.site2 ; le jeu de démo le recrée s'il n'y en a plus.
+
+## 10/12/2026 : consommation au-delà du stock de l'atelier
+
+**Demandé** : à la pétrissée et à la production pâtisserie, le boulanger déclare ce qu'il a réellement utilisé, pas ce qu'il a reçu. Cette section l'emporte sur les précédentes.
+
+- « Ajouter une matière » est toujours visible et propose toutes les matières premières actives du catalogue (hors celles déjà affichées), avec le stock de l'atelier (0 si aucun).
+- **Quantité au-delà du stock de l'atelier : acceptée.** Le stock de l'atelier descend à 0, jamais en négatif. L'excédent est enregistré comme « consommé sans sortie » (`production_run_inputs.unissued_quantity`, compris dans la quantité consommée) et affiché sur le lot.
+- Une alerte `unissued_consumption` (élevée) part à la direction : matière, quantité, lot, boulanger. L'écran prévient avant validation, ligne par ligne et au-dessus du bouton.
+- **Contrôle sorti / consommé** (fin de journée) : le consommé sans sortie est retiré du consommé comparé, puisqu'il est déjà signalé ; il reste rappelé dans la phrase d'un écart.

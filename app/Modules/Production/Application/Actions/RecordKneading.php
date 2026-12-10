@@ -57,6 +57,7 @@ final class RecordKneading
                 'yield_per_bag' => $yield->perBag(), 'min_yield' => (int) $minimum, 'comment' => ProductionBook::comment($comment),
             ]);
             $id = $this->book->batch($actorId, $run, $number, $workshop, $shaped, $infos, null);
+            $this->book->unissuedAlert($actorId, $run, $workshop, ['type' => ProductionBook::BATCH, 'id' => $id, 'number' => $number], [$number]);
 
             if ($yield->isBelow($minimum)) {
                 $this->alerts->open($actorId, 'low_yield', 'high', $workshop['site_id'], sprintf(

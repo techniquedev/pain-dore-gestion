@@ -166,12 +166,13 @@ it('enregistre une pétrissée : stock d’atelier, rendement, lot créé (RG-01
     $this->post("/production/batches/{$batch}/oven")->assertSessionHasErrors('action');
 });
 
-it('propose les matières de la recette d’office et accepte une autre matière de l’atelier', function () {
+it('propose les matières de la recette d’office et toute autre matière du catalogue', function () {
     prodStock('E04', ['MP-0001' => '500', 'MP-0002' => '10', 'MP-0007' => '20']);
     prodAs('boulanger');
     $this->get('/production/kneading')->assertInertia(fn (Assert $p) => $p->component('production/kneading')
         ->where('form.products.0.ingredients', [prodSku('MP-0001'), prodSku('MP-0002'), prodSku('MP-0003'), prodSku('MP-0004'), prodSku('MP-0008')])
-        ->where('form.workshops.0.materials.2.id', prodSku('MP-0007'))->where('form.workshops.0.materials.2.stock', '20'));
+        ->where('form.workshops.0.materials.2.id', prodSku('MP-0003'))->where('form.workshops.0.materials.2.stock', '0')   // absente de l'atelier
+        ->where('form.workshops.0.materials.6.id', prodSku('MP-0007'))->where('form.workshops.0.materials.6.stock', '20'));
 
     // Margarine : hors recette, ajoutée par le boulanger. Sortie du stock d'atelier et comptée comme les autres.
     $post = fn (string $quantity) => $this->post('/production/kneading', [
@@ -179,7 +180,6 @@ it('propose les matières de la recette d’office et accepte une autre matière
         'materials' => [['product_id' => prodSku('MP-0001'), 'quantity' => '1', 'unit' => 'purchase'], ['product_id' => prodSku('MP-0007'), 'quantity' => $quantity, 'unit' => 'stock']],
         'products' => [['product_id' => prodSku('PF-0001'), 'quantity' => 500]],
     ]);
-    $post('21')->assertSessionHasErrors('action');
     $post('2')->assertSessionHasNoErrors();
     expect(prodLevel('E04', 'MP-0007'))->toBe('18.000')
         ->and(DB::table('production_run_inputs')->where('product_id', prodSku('MP-0007'))->value('quantity'))->toBe('2.000');
@@ -201,12 +201,11 @@ it('ouvre une alerte sous le seuil de rendement, réglable par site', function (
     $this->post('/production/thresholds', ['min_eps_per_bag' => '1'])->assertForbidden();
 });
 
-it('refuse une pétrissée sans farine, au-delà du stock d’atelier ou hors catégorie', function () {
+it('refuse une pétrissée sans farine ou hors catégorie', function () {
     prodStock('E04', ['MP-0001' => '50', 'MP-0002' => '5']);
     $knead = fn (array $materials, array $shaped) => fn () => app(RecordKneading::class)->handle(prodUser('boulanger'), prodWarehouse('E04'), $materials, $shaped);
 
     expect($knead([new MaterialInput(prodSku('MP-0002'), '1')], [prodSku('PF-0001') => 100]))->toThrow(BusinessRuleViolation::class, 'farine')
-        ->and($knead([new MaterialInput(prodSku('MP-0001'), '2', 'purchase')], [prodSku('PF-0001') => 800]))->toThrow(BusinessRuleViolation::class, 'Stock insuffisant')
         ->and($knead([new MaterialInput(prodSku('MP-0001'), '50')], [prodSku('PF-0011') => 100]))->toThrow(BusinessRuleViolation::class, 'ne se fabrique pas')
         ->and(fn () => app(RecordKneading::class)->handle(prodUser('directeur'), prodWarehouse('E04'), [new MaterialInput(prodSku('MP-0001'), '50')], [prodSku('PF-0001') => 400]))
         ->toThrow(AuthorizationException::class)
@@ -295,6 +294,39 @@ it('fabrique des yaourts : un lot par produit, DLC, stock, écart avec la recett
     $produce('1', ['PF-0011' => 60, 'PF-0014' => 40])->assertSessionHasErrors('action');   // deux catégories
     DB::table('products')->where('sku', 'PF-0011')->update(['shelf_life_days' => null]);
     $produce('1', ['PF-0011' => 60])->assertSessionHasErrors('action');
+});
+
+it('accepte une consommation au-delà du stock d’atelier : stock à 0, excédent sur le lot, alerte direction', function () {
+    prodStock('E02', ['MP-0001' => '150']);
+    prodAs('magasinier.site1');
+    prodIssue();                                                                     // 100 kg de farine vers E04
+    prodAs('boulanger');
+    $this->post('/production/materials/'.DB::table('workshop_issues')->value('id').'/confirm')->assertSessionHasNoErrors();
+    $this->post('/production/kneading', [
+        'workshop_id' => prodWarehouse('E04'),
+        'materials' => [
+            ['product_id' => prodSku('MP-0001'), 'quantity' => '120', 'unit' => 'stock'],
+            ['product_id' => prodSku('MP-0007'), 'quantity' => '3', 'unit' => 'stock'],     // aucune margarine dans l'atelier
+        ],
+        'products' => [['product_id' => prodSku('PF-0001'), 'quantity' => 1000]],
+    ])->assertSessionHasNoErrors();
+
+    $batch = DB::table('production_batches')->sole();
+    $input = fn (string $sku) => DB::table('production_run_inputs')->where('product_id', prodSku($sku))->first();
+    expect(prodLevel('E04', 'MP-0001'))->toBe('0.000')
+        ->and(prodLevel('E04', 'MP-0007'))->toBeNull()
+        ->and($input('MP-0001'))->quantity->toBe('120.000')->unissued_quantity->toBe('20.000')
+        ->and($input('MP-0007'))->quantity->toBe('3.000')->unissued_quantity->toBe('3.000')
+        ->and(DB::table('alerts')->where('type', 'unissued_consumption')->sole())->severity->toBe('high')->subject_number->toBe($batch->number)
+        ->detail->toContain("Lot {$batch->number}")->toContain('Boulanger (démo)')
+        ->toContain('Farine de blé type 55 : 20 kg consommé sans sortie')->toContain('Margarine');
+
+    $this->get("/production/batches/{$batch->id}")->assertInertia(fn (Assert $p) => $p->where('batch.materials', fn ($materials) => collect($materials)
+        ->contains(fn ($m) => $m['name'] === 'Farine de blé type 55' && $m['unissued'] === '20 kg')));
+
+    // Sorti 100 kg, consommé 120 kg dont 20 sans sortie, déjà signalés : pas d'écart de consommation.
+    $this->artisan('production:check-consumption')->assertSuccessful();
+    expect(DB::table('alerts')->where('type', 'consumption_gap')->count())->toBe(0);
 });
 
 it('contrôle en fin de journée les matières sorties et consommées, sans doublon', function () {

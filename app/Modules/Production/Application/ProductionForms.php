@@ -29,11 +29,12 @@ final class ProductionForms
         $workshops = array_map(function (array $w) use ($materials) {
             $levels = $this->stock->levels($w['id']);
 
+            // Toutes les matières actives : le boulanger déclare ce qu'il a utilisé, même absent du stock de l'atelier.
             return $w + ['materials' => array_values(array_map(fn (ProductStockInfo $m) => [
-                'id' => $m->id, 'name' => $m->name, 'stock' => $levels[$m->id], 'stock_label' => $m->display($levels[$m->id]), 'is_flour' => $m->isFlour,
+                'id' => $m->id, 'name' => $m->name, 'stock' => $levels[$m->id] ?? '0', 'stock_label' => $m->display($levels[$m->id] ?? '0'), 'is_flour' => $m->isFlour,
                 'stock_unit_code' => $m->stockUnitCode, 'stock_unit_plural' => $m->stockUnitPlural,
                 'purchase_unit_label' => $m->purchaseUnitLabel, 'purchase_unit_plural' => $m->purchaseUnitPlural, 'purchase_factor' => $m->purchaseFactor,
-            ], array_filter($materials, fn (ProductStockInfo $m) => isset($levels[$m->id]))))];
+            ], $materials))];
         }, $this->book->workshops($userId, $lines));
         $values = array_map(fn (ProductionLine $l) => $l->value, $lines);
 

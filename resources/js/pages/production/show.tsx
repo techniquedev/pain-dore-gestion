@@ -18,6 +18,7 @@ export default function BatchShow({ batch }: { batch: BatchDetail }) {
     const { errors } = usePage<SharedData>().props;
     const bakery = batch.line === 'bakery';
     const hasExpected = batch.materials.some((m) => m.expected !== undefined);
+    const hasUnissued = batch.materials.some((m) => m.unissued !== undefined);
     const facts: [string, ReactNode][] = [
         ['Site', batch.site],
         [bakery ? 'Pétrissée' : 'Fabrication', `${batch.kneaded_by ?? '—'}, ${formatDateTime(batch.produced_at)}`],
@@ -140,6 +141,16 @@ export default function BatchShow({ batch }: { batch: BatchDetail }) {
                                           header: 'Recette',
                                           align: 'right' as const,
                                           cell: (m: BatchDetail['materials'][number]) => m.expected ?? '—',
+                                      },
+                                  ]
+                                : []),
+                            ...(hasUnissued
+                                ? [
+                                      {
+                                          key: 'unissued',
+                                          header: 'Consommé sans sortie',
+                                          align: 'right' as const,
+                                          cell: (m: BatchDetail['materials'][number]) => m.unissued ?? '—',
                                       },
                                   ]
                                 : []),

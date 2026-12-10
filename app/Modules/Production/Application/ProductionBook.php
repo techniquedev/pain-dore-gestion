@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Production\Application;
 
+use App\Modules\Identity\Application\Accounts;
 use App\Modules\Identity\Application\AuditTrail;
 use App\Modules\Identity\Application\Authorizer;
 use App\Modules\Identity\Application\Sites;
@@ -11,12 +12,14 @@ use App\Modules\Production\Application\Data\MaterialInput;
 use App\Modules\Production\Domain\BatchStatus;
 use App\Modules\Production\Domain\ProductionLine;
 use App\Modules\Shared\Application\CodeGenerator;
+use App\Modules\Shared\Application\Contracts\AlertBook;
 use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
 use App\Modules\Shared\Application\Contracts\ProductStockInfo;
 use App\Modules\Shared\Application\Contracts\StockMove;
 use App\Modules\Shared\Application\Contracts\WorkshopStock;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
+use App\Modules\Shared\Domain\Decimal;
 use App\Modules\Shared\Domain\Id;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +41,8 @@ final class ProductionBook
         private readonly ProductLookup $products,
         private readonly WorkshopStock $stock,
         private readonly Sites $sites,
+        private readonly AlertBook $alerts,
+        private readonly Accounts $accounts,
     ) {}
 
     /** @return list<string> sites actifs où l'utilisateur a ce droit */
@@ -146,6 +151,8 @@ final class ProductionBook
 
     /**
      * Enregistre la fabrication et sort les matières du stock de l'atelier.
+     * Le boulanger déclare ce qu'il a utilisé, pas ce qu'il a reçu : au-delà du stock de l'atelier,
+     * le stock descend à 0 et l'excédent est noté « consommé sans sortie » (voir unissuedAlert()).
      *
      * @param  array{id: string, site_id: string, line: string}  $workshop
      * @param  array<string, array{info: ProductStockInfo, quantity: string}>  $inputs
@@ -159,6 +166,7 @@ final class ProductionBook
         $values = ['line' => $workshop['line'], 'workshop_id' => $workshop['id']] + $values;
         DB::table('production_runs')->insert(['id' => $id, 'site_id' => $workshop['site_id'], 'produced_at' => now('UTC')] + $values + $common);
         $consumed = [];
+        $unissued = [];
         $moves = [];
         // Matière de la recette non déclarée : consommée 0, pour que l'écart reste lisible sur le lot.
         foreach (array_diff_key($expected ?? [], $inputs) as $productId => $quantity) {
@@ -166,21 +174,58 @@ final class ProductionBook
                 'id' => Id::generate(), 'run_id' => $id, 'product_id' => $productId, 'quantity' => '0', 'expected_quantity' => $quantity,
             ] + $common);
         }
+        $levels = $this->stock->levels($workshop['id']);
         foreach ($inputs as $productId => $input) {
+            $available = $levels[$productId] ?? '0';
+            $taken = Decimal::compare($input['quantity'], $available) > 0 ? $available : $input['quantity'];
+            $excess = Decimal::sub($input['quantity'], $taken);
             DB::table('production_run_inputs')->insert([
-                'id' => Id::generate(), 'run_id' => $id, 'product_id' => $productId, 'quantity' => $input['quantity'],
+                'id' => Id::generate(), 'run_id' => $id, 'product_id' => $productId, 'quantity' => $input['quantity'], 'unissued_quantity' => $excess,
                 'expected_quantity' => $expected === null ? null : ($expected[$productId] ?? '0'),
             ] + $common);
             $consumed[$productId] = $input['quantity'];
-            $moves[] = new StockMove($workshop['id'], $productId, false, $input['quantity'], $label);
+            if (Decimal::compare($excess, '0') > 0) {
+                $unissued[$productId] = $excess;
+            }
+            if (Decimal::compare($taken, '0') > 0) {
+                $moves[] = new StockMove($workshop['id'], $productId, false, $taken, $label);
+            }
         }
-        $this->stock->move($actorId, $permission, $moves, ['type' => self::RUN, 'id' => $id]);
+        if ($moves !== []) {
+            $this->stock->move($actorId, $permission, $moves, ['type' => self::RUN, 'id' => $id]);
+        }
 
-        $after = $values + ['inputs' => $consumed];
+        $after = $values + ['inputs' => $consumed] + ($unissued === [] ? [] : ['unissued' => $unissued]);
         $this->audit->record($actorId, 'production.run.recorded', 'production_runs', $id, $workshop['site_id'], null, $after);
         $this->outbox->record('production.run.recorded', 'production_runs', $id, 1, $after, $workshop['site_id']);
 
         return $id;
+    }
+
+    /**
+     * Alerte direction pour les matières consommées sans sortie de stock : matière, quantité, lot, boulanger.
+     *
+     * @param  array{id: string, site_id: string, name?: string}  $workshop
+     * @param  array{type: string, id: string, number: string}  $batch  premier lot de la fabrication
+     * @param  list<string>  $numbers  tous les lots de la fabrication
+     */
+    public function unissuedAlert(string $actorId, string $runId, array $workshop, array $batch, array $numbers): void
+    {
+        $rows = DB::table('production_run_inputs')->where('run_id', $runId)->where('unissued_quantity', '>', 0)->orderBy('id')->get(['product_id', 'unissued_quantity']);
+        if ($rows->isEmpty()) {
+            return;
+        }
+        $infos = $this->products->stockInfos(array_values($rows->map(fn (stdClass $r) => (string) $r->product_id)->all()));
+        $lines = array_values($rows->map(function (stdClass $r) use ($infos) {
+            $info = $infos[(string) $r->product_id] ?? null;
+
+            return sprintf('%s : %s consommé sans sortie', $info->name ?? 'Matière inconnue', $info?->display((string) $r->unissued_quantity) ?? (string) $r->unissued_quantity);
+        })->all());
+        $baker = $this->accounts->names([$actorId])[$actorId] ?? 'Utilisateur inconnu';
+        $this->alerts->open($actorId, 'unissued_consumption', 'high', $workshop['site_id'], sprintf(
+            "Lot %s, %s, déclaré par %s : stock de l’atelier insuffisant.\n%s",
+            implode(', ', $numbers), $workshop['name'] ?? 'atelier', $baker, implode("\n", $lines),
+        ), $batch);
     }
 
     /**

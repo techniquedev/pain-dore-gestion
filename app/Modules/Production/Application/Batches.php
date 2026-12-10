@@ -164,6 +164,7 @@ final class Batches
                 $info = $infos[(string) $i->product_id] ?? null;
 
                 return ['name' => $info->name ?? 'Matière inconnue', 'quantity' => $info?->display((string) $i->quantity) ?? (string) $i->quantity]
+                    + (Decimal::compare((string) $i->unissued_quantity, '0') > 0 ? ['unissued' => $info?->display((string) $i->unissued_quantity) ?? (string) $i->unissued_quantity] : [])
                     + ($director && $i->expected_quantity !== null ? ['expected' => $info?->display((string) $i->expected_quantity)] : []);
             })->all()),
             'scraps' => array_values($scraps->map(fn (stdClass $s) => ['line_id' => (string) $s->batch_line_id] + $this->scrap($s))->all()),

@@ -109,7 +109,7 @@ export interface Scrap {
 export interface BatchDetail extends Batch {
     comment: string | null;
     other_batches: { id: string; number: string }[];
-    materials: { name: string; quantity: string; expected?: string }[];
+    materials: { name: string; quantity: string; expected?: string; unissued?: string }[];
     scraps: (Scrap & { line_id: string })[];
     can: { oven: boolean; bake: boolean };
 }

@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * US-20 critère 3 : par atelier, matières reçues du magasin dans la journée contre
  * matières déclarées consommées. Une alerte par atelier et par jour, au plus.
+ * Le consommé sans sortie (au-delà du stock de l'atelier) est déjà signalé à la saisie :
+ * il est retiré du consommé comparé, et rappelé dans la phrase de l'écart.
  */
 final class ConsumptionControl
 {
@@ -56,11 +58,13 @@ final class ConsumptionControl
     {
         $issued = $this->stock->issued($workshopId, $from, $to);
         $consumed = [];
+        $unissued = [];
         $rows = DB::table('production_run_inputs as i')->join('production_runs as r', 'r.id', '=', 'i.run_id')->where('r.workshop_id', $workshopId)
             ->where('r.produced_at', '>=', $from->utc()->format('Y-m-d H:i:s.u'))->where('r.produced_at', '<', $to->utc()->format('Y-m-d H:i:s.u'))
-            ->groupBy('i.product_id')->selectRaw('i.product_id, SUM(i.quantity) AS quantity')->get();
+            ->groupBy('i.product_id')->selectRaw('i.product_id, SUM(i.quantity - i.unissued_quantity) AS quantity, SUM(i.unissued_quantity) AS unissued')->get();
         foreach ($rows as $row) {
             $consumed[(string) $row->product_id] = (string) $row->quantity;
+            $unissued[(string) $row->product_id] = (string) $row->unissued;
         }
 
         $gaps = [];
@@ -68,7 +72,9 @@ final class ConsumptionControl
             $out = $issued[$id] ?? '0';
             $used = $consumed[$id] ?? '0';
             if (Gap::exceeds($out, $used, $tolerance)) {
-                $gaps[] = sprintf('%s : sorti %s, consommé %s, écart %s', $info->name, $info->display($out), $info->display($used), $info->display(Decimal::sub($out, $used)));
+                $extra = $unissued[$id] ?? '0';
+                $gaps[] = sprintf('%s : sorti %s, consommé %s, écart %s', $info->name, $info->display($out), $info->display($used), $info->display(Decimal::sub($out, $used)))
+                    .(Decimal::compare($extra, '0') > 0 ? sprintf(' (plus %s consommé sans sortie)', $info->display($extra)) : '');
             }
         }
 

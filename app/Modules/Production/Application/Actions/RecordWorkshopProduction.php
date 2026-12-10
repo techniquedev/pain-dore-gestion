@@ -72,6 +72,9 @@ final class RecordWorkshopProduction
                 $this->book->stockAndClose($actorId, Permissions::PASTRY_OPERATE, $id, $workshop['site_id'], [$productId => $count], "Production {$number}");
                 $first ??= ['type' => ProductionBook::BATCH, 'id' => $id, 'number' => $number];
             }
+            if ($first !== null) {
+                $this->book->unissuedAlert($actorId, $run, $workshop, $first, array_values($numbers));
+            }
 
             $gaps = $expected === null ? [] : $this->gaps($inputs, $expected, $this->thresholds->for($workshop['site_id'])['max_recipe_gap_percent']);
             if ($gaps !== [] && $first !== null) {
