@@ -129,3 +129,12 @@ Choix faits en l'absence de réponse de la cliente (**à confirmer**) :
 - **Gérant** : il voit les sessions de son site et leur fond, pour clôturer une caisse oubliée. Il ne voit ni les totaux, ni l'écart, ni le comptage d'un autre.
 - **Tolérance** : colonne `max_cash_gap` de `production_thresholds`, pour tous les sites ou par site. Sales la lit par le contrat `CashTolerance`.
 - **Mise en rayon** : immédiate, sans double validation, à la pièce entière. Elle ne compte ni en entrée ni en sortie dans l'évolution du stock d'un site.
+
+## 10/12/2026 : qui réceptionne un bon de livraison
+
+**Demandé** : seul un utilisateur du site destinataire, avec le droit de réception, réceptionne un bon. La direction et le magasinier central ne réceptionnent jamais, même s'ils ont créé ou envoyé le bon. Cette section l'emporte sur les précédentes.
+
+- `inventory.delivery.receive` quitte le rôle Directeur Général (migration `director_never_receives`).
+- Le serveur refuse (403) la réception, même par appel direct de l'Action, à qui porte la portée tous sites, le droit de créer ou d'envoyer des bons, ou a lui-même créé ou envoyé ce bon. Un rôle d'agent commercial ajouté sur le site n'y change rien.
+- Le bouton « Réceptionner » n'apparaît que pour ces utilisateurs. La direction garde le suivi : état, écarts, historique, demandes de modification, annulation avant réception.
+- Démo : un bon « En cours de livraison » vers SITE-02 reste toujours à réceptionner par agent.site2 ; le jeu de démo le recrée s'il n'y en a plus.

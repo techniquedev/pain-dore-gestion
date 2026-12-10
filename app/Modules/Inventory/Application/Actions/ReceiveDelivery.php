@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Modules\Inventory\Application\Actions;
 
 use App\Modules\Identity\Application\AuditTrail;
-use App\Modules\Identity\Application\Authorizer;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Inventory\Application\Data\MovementLine;
 use App\Modules\Inventory\Application\Data\ReceptionData;
@@ -40,7 +39,6 @@ use stdClass;
 final class ReceiveDelivery
 {
     public function __construct(
-        private readonly Authorizer $authorizer,
         private readonly Outbox $outbox,
         private readonly AuditTrail $audit,
         private readonly ProductLookup $products,
@@ -53,7 +51,7 @@ final class ReceiveDelivery
     public function handle(string $actorId, string $deliveryId, ReceptionData $data): void
     {
         $this->rules->ensureCentral();
-        $this->authorizer->ensure($actorId, Permissions::DELIVERY_RECEIVE, (string) $this->rules->find($deliveryId)->to_site_id);
+        $this->rules->ensureReceiver($actorId, $this->rules->find($deliveryId));
 
         $driver = trim($data->driverName);
         if ($driver === '' || mb_strlen($driver) > 100) {
@@ -63,6 +61,7 @@ final class ReceiveDelivery
 
         Transaction::run(function () use ($actorId, $deliveryId, $data, $driver, $receivedAt) {
             $delivery = $this->rules->lock($deliveryId, DeliveryStatus::Sent);
+            $this->rules->ensureReceiver($actorId, $delivery);
             $now = CarbonImmutable::now('UTC');
             // L'écran saisit l'heure à la minute près.
             $sentAt = CarbonImmutable::parse((string) $delivery->sent_at, 'UTC');

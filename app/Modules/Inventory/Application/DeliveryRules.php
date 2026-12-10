@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Modules\Inventory\Application;
 
+use App\Modules\Identity\Application\Authorizer;
+use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Inventory\Application\Data\DeliveryLine;
 use App\Modules\Inventory\Domain\DeliveryStatus;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
 use App\Modules\Shared\Domain\Decimal;
 use App\Modules\Shared\Infrastructure\Site\CurrentSite;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use stdClass;
 
@@ -19,7 +22,35 @@ final class DeliveryRules
     public function __construct(
         private readonly CurrentSite $currentSite,
         private readonly ProductLookup $products,
+        private readonly Authorizer $authorizer,
     ) {}
+
+    /**
+     * Seul un utilisateur du site destinataire, avec le droit de réception, réceptionne un bon
+     * (décision du 10/12/2026). Jamais la direction (portée tous sites) ni ceux qui créent ou
+     * envoient les bons (magasinier central), même s'ils ont aussi un rôle sur ce site.
+     */
+    public function canReceive(string $userId, stdClass $delivery): bool
+    {
+        if (in_array($userId, [(string) $delivery->created_by, (string) $delivery->sent_by], true)) {
+            return false;
+        }
+        foreach ([Permissions::ALL_SITES, Permissions::DELIVERY_CREATE, Permissions::DELIVERY_SEND] as $excluded) {
+            if ($this->authorizer->holdsAnywhere($userId, $excluded)) {
+                return false;
+            }
+        }
+
+        return $this->authorizer->allows($userId, Permissions::DELIVERY_RECEIVE, (string) $delivery->to_site_id);
+    }
+
+    /** @throws AuthorizationException */
+    public function ensureReceiver(string $userId, stdClass $delivery): void
+    {
+        if (! $this->canReceive($userId, $delivery)) {
+            throw new AuthorizationException('Seul un agent du site destinataire peut réceptionner ce bon.');
+        }
+    }
 
     /** Un bon touche les stocks de deux sites : ses étapes et ses alertes se traitent sur le central. */
     public function ensureCentral(): void

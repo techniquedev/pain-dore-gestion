@@ -44,7 +44,7 @@ it('applique la matrice B.3 de la semaine 4', function () {
         Permissions::ISSUE_CREATE, Permissions::BAKERY_OPERATE, Permissions::PASTRY_OPERATE, Permissions::THRESHOLD_MANAGE, Permissions::SALE_CREATE,
     ];
 
-    expect(array_values(array_diff(array_keys(Permissions::all()), rolePermissions('director'))))->toEqualCanonicalizing([Permissions::BAKERY_OPERATE, Permissions::PASTRY_OPERATE, Permissions::SALE_CREATE])
+    expect(array_values(array_diff(array_keys(Permissions::all()), rolePermissions('director'))))->toEqualCanonicalizing([Permissions::BAKERY_OPERATE, Permissions::PASTRY_OPERATE, Permissions::SALE_CREATE, Permissions::DELIVERY_RECEIVE])
         // La direction peut tout ce que font les achats.
         ->and(array_diff(rolePermissions('purchasing'), rolePermissions('director')))->toBe([])
         ->and(rolePermissions('site_storekeeper'))->toContain(Permissions::ISSUE_CREATE)

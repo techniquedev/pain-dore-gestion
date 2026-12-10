@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\Inventory\Application\Actions\CreateDelivery;
+use App\Modules\Inventory\Application\Actions\ReceiveDelivery;
+use App\Modules\Inventory\Application\Data\ReceptionData;
 use App\Modules\Inventory\Application\Actions\RecordStockMovement;
 use App\Modules\Inventory\Application\Data\DeliveryLine;
 use App\Modules\Inventory\Application\Data\MovementLine;
 use App\Modules\Inventory\Domain\MovementType;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
+use App\Modules\Shared\Domain\Id;
+use Illuminate\Auth\Access\AuthorizationException;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -388,6 +392,28 @@ it('refuse chaque étape aux autres rôles et aux autres sites', function () {
     deliveryAs($d['agent3']);
     $this->post("/stocks/deliveries/{$id}/receive", reception($id))->assertForbidden();
     expect(DB::table('stock_transfers')->where('id', $id)->value('status'))->toBe('sent');
+});
+
+it('ne laisse jamais la direction ni le magasinier central réceptionner, même avec un rôle sur le site', function () {
+    $d = deliveryDemo();
+    $id = $d['sent'];      // bon de SITE-02, créé par la direction et envoyé par le magasinier central
+
+    deliveryAs($d['director']);
+    $this->get("/stocks/deliveries/{$id}")->assertInertia(fn (Assert $page) => $page->where('delivery.can.receive', false)->where('delivery.can.cancel', true));
+    $this->post("/stocks/deliveries/{$id}/receive", reception($id))->assertForbidden();
+
+    // Même avec un rôle d'agent commercial sur SITE-02 : appel HTTP et appel direct de l'Action.
+    $agentRole = (string) DB::table('roles')->where('code', 'sales_agent')->value('id');
+    foreach (['director', 'storekeeper'] as $who) {
+        DB::table('user_site_roles')->insert(['id' => Id::generate(), 'user_id' => $d[$who], 'site_id' => $d['site2'], 'role_id' => $agentRole, 'created_at' => now(), 'updated_at' => now()]);
+        deliveryAs($d[$who]);
+        $this->post("/stocks/deliveries/{$id}/receive", reception($id))->assertForbidden();
+        expect(fn () => app(ReceiveDelivery::class)->handle($d[$who], $id, new ReceptionData('Koffi', now('UTC'), [])))->toThrow(AuthorizationException::class);
+    }
+    expect(deliveryStatus($id))->toBe('sent');
+
+    deliveryAs($d['agent2']);
+    $this->get("/stocks/deliveries/{$id}")->assertInertia(fn (Assert $page) => $page->where('delivery.can.receive', true));
 });
 
 it('imprime le bon du livreur sans quantités ni prix, même pour la direction', function () {

@@ -36,6 +36,7 @@ final class Deliveries
         private readonly Accounts $accounts,
         private readonly ProductLookup $products,
         private readonly StockLots $lots,
+        private readonly DeliveryRules $rules,
     ) {}
 
     /** @return array<string, int> statut => nombre de bons, pour les statuts que l'utilisateur peut voir */
@@ -147,7 +148,7 @@ final class Deliveries
                 'update' => $manage && $prepare,
                 'decide' => $manage && $t->status === DeliveryStatus::ChangeRequested->value,
                 'cancel' => $manage && ($prepare || $t->status === DeliveryStatus::Sent->value),
-                'receive' => $t->status === DeliveryStatus::Sent->value && $this->authorizer->allows($userId, Permissions::DELIVERY_RECEIVE, (string) $t->to_site_id),
+                'receive' => $t->status === DeliveryStatus::Sent->value && $this->rules->canReceive($userId, $t),
                 'print' => in_array($t->status, self::PRINTABLE, true),
             ],
         ] + ($received && $viewReceived ? ['comment' => $t->comment] : []);

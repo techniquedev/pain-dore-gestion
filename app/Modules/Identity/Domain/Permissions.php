@@ -180,9 +180,9 @@ final class Permissions
         ];
 
         return [
-            // Tout, sauf la saisie de production et la vente (B.3 : lecture et validation).
+            // Tout, sauf la saisie de production, la vente et la réception des bons (B.3 : lecture et validation).
             'director' => ['label' => 'Directeur Général', 'permissions' => array_values(array_diff(
-                array_keys(self::all()), [self::BAKERY_OPERATE, self::PASTRY_OPERATE, self::SALE_CREATE],
+                array_keys(self::all()), [self::BAKERY_OPERATE, self::PASTRY_OPERATE, self::SALE_CREATE, self::DELIVERY_RECEIVE],
             ))],
             'manager' => ['label' => 'Gérant', 'permissions' => [
                 self::USER_VIEW, self::SITE_VIEW, self::PRODUCT_VIEW, self::RECIPE_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::PRODUCTION_VIEW,

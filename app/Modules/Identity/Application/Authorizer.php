@@ -21,6 +21,12 @@ final class Authorizer
         return $this->resolver->has($userId, $permission, $siteId);
     }
 
+    /** Permission tenue sur au moins un site, quel que soit le site courant. */
+    public function holdsAnywhere(string $userId, string $permission): bool
+    {
+        return isset($this->resolver->permissionsFor($userId, null)[$permission]);
+    }
+
     /** @throws AuthorizationException */
     public function ensure(string $userId, string $permission, ?string $siteId = null): void
     {
