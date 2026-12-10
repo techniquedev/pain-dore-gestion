@@ -13,5 +13,5 @@
 - **Données de démo** : si elles changent, relancer aussi tous les tests qui les utilisent (`grep -rlE "DemoSeeder|stockDemo" tests app/Modules/*/Tests`) : plusieurs comptent mouvements, alertes ou ventes de la démo.
 - **Fonctions de test** : pas de fonction globale dans un fichier de test sans un préfixe propre au fichier (`shelfFinished()` dans `ShelfTest.php`). Pest charge tous les fichiers ensemble : deux fonctions du même nom font planter la CI.
 - **Vérification visuelle** : pas de captures d'écran ni de vérification visuelle automatique.
-- **Avant chaque commit** : toujours lancer `npm run format:check` (`npm run format` pour corriger). et `vendor/bin/pest --list-tests` (charge tous les tests sans les exécuter, quelques secondes).
+- **Avant chaque commit** : toujours lancer `npm run format:check` (`npm run format` pour corriger). et `vendor/bin/pest --list-tests` (charge tous les tests sans les exécuter, quelques secondes), puis `vendor/bin/pest tests/Arch` (règles d'architecture, rapide).
 - **Secrets** : jamais de secret dans le dépôt (mot de passe, clé, jeton). Ils restent dans `.env`, ignoré par git, comme `phpunit.xml`.

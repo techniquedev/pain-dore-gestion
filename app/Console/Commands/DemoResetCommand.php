@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Modules\Shared\Application\DemoResets;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * Remet la démo à zéro (migrate:fresh puis DemoSeeder) une seule fois par jeton : lancé au démarrage du conteneur
@@ -20,7 +19,7 @@ final class DemoResetCommand extends Command
 
     protected $description = 'Réinitialise la base de démonstration une fois par nouveau jeton (refusé en production)';
 
-    public function handle(): int
+    public function handle(DemoResets $resets): int
     {
         $token = trim((string) $this->argument('token'));
         if ($token === '') {
@@ -39,7 +38,7 @@ final class DemoResetCommand extends Command
             return self::FAILURE;
         }
 
-        if (Schema::hasTable('demo_resets') && DB::table('demo_resets')->where('token', $token)->exists()) {
+        if ($resets->applied($token)) {
             $this->line("[pain-dore] DEMO_RESET « {$token} » déjà appliqué : pas de réinitialisation");
 
             return self::SUCCESS;
@@ -54,7 +53,7 @@ final class DemoResetCommand extends Command
         }
 
         // Après migrate:fresh, la table ne contient que ce jeton : seul le dernier compte.
-        DB::table('demo_resets')->insert(['token' => $token, 'reset_at' => now()]);
+        $resets->record($token);
         $this->info('[pain-dore] Démo réinitialisée.');
 
         return self::SUCCESS;
