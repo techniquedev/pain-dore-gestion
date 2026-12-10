@@ -166,6 +166,25 @@ it('enregistre une pétrissée : stock d’atelier, rendement, lot créé (RG-01
     $this->post("/production/batches/{$batch}/oven")->assertSessionHasErrors('action');
 });
 
+it('propose les matières de la recette d’office et accepte une autre matière de l’atelier', function () {
+    prodStock('E04', ['MP-0001' => '500', 'MP-0002' => '10', 'MP-0007' => '20']);
+    prodAs('boulanger');
+    $this->get('/production/kneading')->assertInertia(fn (Assert $p) => $p->component('production/kneading')
+        ->where('form.products.0.ingredients', [prodSku('MP-0001'), prodSku('MP-0002'), prodSku('MP-0003'), prodSku('MP-0004'), prodSku('MP-0008')])
+        ->where('form.workshops.0.materials.2.id', prodSku('MP-0007'))->where('form.workshops.0.materials.2.stock', '20'));
+
+    // Margarine : hors recette, ajoutée par le boulanger. Sortie du stock d'atelier et comptée comme les autres.
+    $post = fn (string $quantity) => $this->post('/production/kneading', [
+        'workshop_id' => prodWarehouse('E04'),
+        'materials' => [['product_id' => prodSku('MP-0001'), 'quantity' => '1', 'unit' => 'purchase'], ['product_id' => prodSku('MP-0007'), 'quantity' => $quantity, 'unit' => 'stock']],
+        'products' => [['product_id' => prodSku('PF-0001'), 'quantity' => 500]],
+    ]);
+    $post('21')->assertSessionHasErrors('action');
+    $post('2')->assertSessionHasNoErrors();
+    expect(prodLevel('E04', 'MP-0007'))->toBe('18.000')
+        ->and(DB::table('production_run_inputs')->where('product_id', prodSku('MP-0007'))->value('quantity'))->toBe('2.000');
+});
+
 it('ouvre une alerte sous le seuil de rendement, réglable par site', function () {
     prodKnead(['PF-0001' => 300]);                                                  // 308 EPS par sac
     expect(DB::table('alerts')->sole())->type->toBe('low_yield')->subject_number->toStartWith('LOT-')

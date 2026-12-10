@@ -59,6 +59,8 @@ export interface WorkshopProduct {
     category: string | null;
     grams: string | null;
     shelf_life_days: number | null;
+    /** Matières de la recette actuelle, vide sans recette. */
+    ingredients: string[];
 }
 
 export interface ProductionForm {

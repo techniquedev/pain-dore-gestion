@@ -6,7 +6,7 @@ import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
 import { type Workshop, type WorkshopProduct } from '@/types/production';
 import { router, usePage } from '@inertiajs/react';
 import { type FormEventHandler, type ReactNode, useState } from 'react';
-import { type MaterialEntries, MaterialFields, type ProductEntries, ProductFields, runPayload } from './run-fields';
+import { type MaterialEntries, MaterialFields, type ProductEntries, ProductFields, runPayload, usualMaterials } from './run-fields';
 
 interface Props {
     url: string;
@@ -42,7 +42,7 @@ export function RunForm({ url, workshop, products, productsTitle, productHint, s
             <OnlineFieldset>
                 <div className="grid items-start gap-5 xl:grid-cols-2">
                     <Card title="Matières consommées">
-                        <MaterialFields workshop={workshop} entries={materials} onChange={setMaterials} />
+                        <MaterialFields workshop={workshop} usual={usualMaterials(workshop, products)} entries={materials} onChange={setMaterials} />
                     </Card>
                     <Card title={productsTitle}>
                         {products.length === 0 ? (

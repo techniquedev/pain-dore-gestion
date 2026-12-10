@@ -42,6 +42,8 @@ final class ProductionForms
             'products' => array_values(array_map(fn (ProductStockInfo $p) => [
                 'id' => $p->id, 'title' => $p->title(), 'line' => $p->productionLine, 'category_id' => $p->categoryId, 'category' => $p->category,
                 'grams' => $p->unitWeightGrams === null ? null : Decimal::trim($p->unitWeightGrams), 'shelf_life_days' => $p->shelfLifeDays,
+                // Matières de la recette : affichées d'office ; les autres matières de l'atelier s'ajoutent à la main.
+                'ingredients' => array_keys($this->products->recipeNeeds([$p->id => 1]) ?? []),
             ], array_filter($this->products->finishedProducts(), fn (ProductStockInfo $p) => in_array($p->productionLine, $values, true)))),
         ];
     }
