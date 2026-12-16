@@ -57,6 +57,28 @@ final class DatabaseWorkshopStock implements WorkshopStock
         ), $moves), $reference, null, $permission);
     }
 
+    public function confirmedIssues(array $workshopIds): array
+    {
+        return array_values(DB::table('workshop_issues')->whereIn('workshop_id', $workshopIds)
+            ->where('status', IssueStatus::Confirmed->value)->orderByDesc('decided_at')->orderByDesc('number')
+            ->get(['id', 'number', 'workshop_id'])->map(fn (object $issue) => [
+                'id' => (string) $issue->id, 'number' => (string) $issue->number, 'workshop_id' => (string) $issue->workshop_id,
+            ])->all());
+    }
+
+    public function issueQuantities(string $issueId): array
+    {
+        return DB::table('workshop_issue_lines')->where('issue_id', $issueId)->groupBy('product_id')
+            ->selectRaw('product_id, SUM(quantity) AS quantity')->pluck('quantity', 'product_id')
+            ->map(fn (mixed $quantity) => Decimal::trim((string) $quantity))->all();
+    }
+
+    public function lockConfirmedIssue(string $issueId): ?string
+    {
+        return DB::table('workshop_issues')->where('id', $issueId)->where('status', IssueStatus::Confirmed->value)
+            ->lockForUpdate()->value('workshop_id');
+    }
+
     public function issued(string $workshopId, DateTimeInterface $from, DateTimeInterface $to): array
     {
         $utc = fn (DateTimeInterface $d) => CarbonImmutable::instance($d)->utc()->format('Y-m-d H:i:s.u');

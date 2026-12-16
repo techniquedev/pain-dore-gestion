@@ -140,7 +140,7 @@ it('n’enregistre qu’une vente pour un panier envoyé deux fois', function ()
     expect(DB::table('sales')->count())->toBe(1)->and(Fixtures::level(shelf(), saleSku('PF-0001')))->toBe('18.000');
 });
 
-it('clôture à l’aveugle : l’écart et l’alerte vont à la direction, la caissière ne voit que son comptage', function () {
+it('calcule la caisse théorique en espèces et transmet la recette réelle à la clôture', function () {
     shelve('PF-0001', '100');
     openRegister();
     sellCash('PF-0001', 10, 1500);
@@ -149,11 +149,16 @@ it('clôture à l’aveugle : l’écart et l’alerte vont à la direction, la 
     postSale('PF-0001', 2, 300, ['method' => 'mobile_money', 'received' => null, 'operator' => 'moov', 'reference' => 'X1'])->assertSessionHasNoErrors();
 
     $hidden = ['expected_amount', 'gap_amount', 'cash_total', 'mobile_total', 'sales_count', 'cancelled_count'];
-    $this->get('/shop/register')->assertInertia(fn (Assert $page) => $page->where('session', fn ($s) => collect($s)->keys()->sort()->values()->all() === ['number', 'opened_at', 'site', 'warehouse_id']));
+    $this->get('/shop/register')->assertInertia(fn (Assert $page) => $page->where('session.opening_amount', 10000)->where('session.expected_amount', 11500)->missing('session.gap_amount'));
 
     // Attendu : 10 000 + 1 500 ; compté : 11 000.
-    $this->post('/shop/register/close', ['counts' => ['10000' => 1, '500' => 2, '50' => null]])->assertSessionHasNoErrors()
-        ->assertSessionHas('success', 'Caisse clôturée : votre comptage est enregistré.');
+    $counts = ['10000' => 1, '500' => 2, '50' => null];
+    $this->post('/shop/register/close', ['counts' => $counts, 'kept_amount' => 12000])->assertSessionHasErrors('action');
+    expect(DB::table('cash_sessions')->sole()->status)->toBe('open')
+        ->and(DB::table('cash_handovers')->count())->toBe(0);
+    $this->post('/shop/register/close', ['counts' => $counts, 'kept_amount' => 10000])
+        ->assertSessionHasNoErrors()->assertRedirect('/shop/handovers');
+    expect(DB::table('cash_handovers')->sole())->status->toBe('pending')->declared_amount->toBe(1000);
     expect(DB::table('cash_sessions')->first())->status->toBe('closed')->counted_amount->toBe(11000)->expected_amount->toBe(11500)->gap_amount->toBe(-500)
         ->cash_total->toBe(1500)->mobile_total->toBe(300)->sales_count->toBe(2)->cancelled_count->toBe(1)
         ->and(DB::table('alerts')->first())->type->toBe('cash_gap')->detail->toContain('Manquant de 500 F CFA');

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Auth\DemoAccountController;
 use App\Modules\Identity\Application\Accounts;
 use App\Modules\Identity\Application\MoneyGuard;
 use App\Modules\Identity\Domain\Permissions;
@@ -90,6 +91,15 @@ final class HomeController extends Controller
         // Tous les sites actifs Production et Boutique, même sans magasin matières.
         $sites = $access->dashboardSites($userId);
         $selected = isset($filters['site']) && in_array($filters['site'], array_column($sites, 'id'), true) ? (string) $filters['site'] : null;
+        if (DemoAccountController::enabled($request) && $request->user()?->email === 'directeur@paindore.demo') {
+            $default = array_column($sites, 'id', 'code')['SITE-01'] ?? null;
+            if (! $request->has('site') && ! $request->boolean('all')) {
+                $saved = $request->session()->get('demo_site', $default);
+                $selected = in_array($saved, array_column($sites, 'id'), true) ? $saved : null;
+            }
+            $request->session()->put('demo_site', $selected ?? 'all');
+            Inertia::share('demoFocus', $selected === null ? null : array_column($sites, null, 'id')[$selected]);
+        }
         $visible = $access->visibleSiteIds($userId);
         $stock = $overview->build($selected !== null ? [$selected] : $visible);
 

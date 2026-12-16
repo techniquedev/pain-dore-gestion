@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 import { type NavGroup } from '@/types';
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import {
     ArrowLeftRight,
     Banknote,
@@ -112,6 +112,8 @@ export function activeGroupKey(groups: NavGroup[], currentUrl: string): NavGroup
 
 /** Liste des écrans d'un groupe (panneau de sous-menu et tiroir mobile). */
 export function ScreenList({ group, currentUrl, onNavigate }: { group: NavGroup; currentUrl: string; onNavigate?: () => void }) {
+    const focus = usePage<{ demoFocus?: { id: string } | null }>().props.demoFocus;
+    const scoped = ['stock', 'movements', 'evolution', 'production', 'sales'];
     const activeUrl = activeScreenUrl(group.screens, currentUrl);
 
     return (
@@ -123,8 +125,7 @@ export function ScreenList({ group, currentUrl, onNavigate }: { group: NavGroup;
                 return (
                     <li key={screen.key}>
                         <Link
-                            href={screen.url}
-                            prefetch
+                            href={focus && scoped.includes(screen.key) ? route(screen.route, { site: focus.id }) : screen.url}
                             onClick={onNavigate}
                             aria-current={active ? 'page' : undefined}
                             className={cn(

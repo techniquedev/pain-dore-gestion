@@ -21,6 +21,18 @@ interface WorkshopStock
     /** Emplacement « Stock produits finis » (STK-PF) du site, ou null. */
     public function finishedGoods(string $siteId): ?string;
 
+    /**
+     * @param  list<string>  $workshopIds
+     * @return list<array{id: string, number: string, workshop_id: string}>
+     */
+    public function confirmedIssues(array $workshopIds): array;
+
+    /** @return array<string, string> matière => quantité en unité de stock */
+    public function issueQuantities(string $issueId): array;
+
+    /** Verrouille le bon confirmé pendant son utilisation. */
+    public function lockConfirmedIssue(string $issueId): ?string;
+
     /** @return array<string, string> produit => quantité en stock (positives seulement) */
     public function levels(string $warehouseId): array;
 

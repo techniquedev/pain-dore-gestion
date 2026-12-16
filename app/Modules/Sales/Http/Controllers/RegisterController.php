@@ -97,10 +97,15 @@ final class RegisterController extends Controller
     public function close(Request $request, CloseCashSession $action): RedirectResponse
     {
         $this->authorize(Permissions::SALE_CREATE);
-        $data = $request->validate(self::countRules(), [], self::COUNT_NAMES);
-        $action->handle($this->currentUser($request)->id, CashCount::of(array_map(intval(...), (array) $data['counts'])));
+        $data = $request->validate(self::countRules() + [
+            'kept_amount' => ['sometimes', 'required', 'integer', 'min:0', 'max:100000000'],
+        ], [], self::COUNT_NAMES + ['kept_amount' => 'fond de caisse à conserver']);
+        $kept = isset($data['kept_amount']) ? (int) $data['kept_amount'] : null;
+        $action->handle($this->currentUser($request)->id, CashCount::of(array_map(intval(...), (array) $data['counts'])), $kept);
+        if ($kept !== null) {
+            return to_route('shop.handovers.index')->with('success', 'Caisse clôturée et recette transmise.');
+        }
 
-        // Même message quel que soit l'écart : il est réservé à la direction.
         return to_route('shop.sessions.index')->with('success', 'Caisse clôturée : votre comptage est enregistré.');
     }
 }

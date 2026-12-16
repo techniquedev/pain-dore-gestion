@@ -5,16 +5,14 @@ declare(strict_types=1);
 namespace App\Modules\Sales\Application;
 
 use App\Modules\Identity\Application\Sites;
+use App\Modules\Sales\Domain\PaymentMethod;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
 use App\Modules\Shared\Application\Contracts\ProductPrices;
 use App\Modules\Shared\Application\Contracts\SalesStock;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
-/**
- * Lecture pour l'écran de caisse. Aucun total de la session n'en sort : la clôture se
- * fait à l'aveugle (US-28).
- */
+/** Lecture de la caisse ouverte et des produits disponibles. */
 final class Register
 {
     public function __construct(
@@ -24,17 +22,21 @@ final class Register
         private readonly Sites $sites,
     ) {}
 
-    /** @return array{number: string, site: string, warehouse_id: string, opened_at: string}|null session ouverte de la personne */
+    /** @return array{number: string, site: string, warehouse_id: string, opened_at: string, opening_amount: int, expected_amount: int}|null session ouverte de la personne */
     public function session(string $userId): ?array
     {
-        $session = DB::table('cash_sessions')->where('cashier_id', $userId)->where('status', 'open')->first(['number', 'site_id', 'warehouse_id', 'opened_at']);
+        $session = DB::table('cash_sessions')->where('cashier_id', $userId)->where('status', 'open')->first(['id', 'number', 'site_id', 'warehouse_id', 'opened_at', 'opening_amount']);
         if ($session === null) {
             return null;
         }
+        $cash = (int) DB::table('sales')->where('session_id', $session->id)
+            ->where('status', 'completed')->where('payment_method', PaymentMethod::Cash->value)->sum('total_amount');
         $site = $this->sites->find((string) $session->site_id);
 
         return [
             'number' => (string) $session->number, 'site' => $site === null ? '' : "{$site['code']} · {$site['name']}",
+            'opening_amount' => (int) $session->opening_amount,
+            'expected_amount' => (int) $session->opening_amount + $cash,
             'warehouse_id' => (string) $session->warehouse_id,
             'opened_at' => CarbonImmutable::parse((string) $session->opened_at, 'UTC')->toIso8601ZuluString(),
         ];

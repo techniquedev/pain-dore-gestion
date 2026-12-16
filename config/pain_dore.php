@@ -7,6 +7,9 @@ return [
     | Rôle de l'instance : "central" (PlanetHoster) ou "site" (boulangerie).
     | Une seule base de code, deux modes.
     */
+    'demo_boutique_scope' => env('PAIN_DORE_DEMO_BOUTIQUE_SCOPE', false),
+    'demo_login' => env('PAIN_DORE_DEMO_LOGIN', false),
+
     'role' => env('APP_ROLE', 'site'),
 
     /* Identifiant UUIDv7 du site, écrit par `php artisan site:register`. */

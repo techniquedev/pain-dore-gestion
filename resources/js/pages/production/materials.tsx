@@ -11,7 +11,7 @@ import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { type SharedData } from '@/types';
 import { type Issue } from '@/types/production';
-import { router, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { Check, X } from 'lucide-react';
 import { type FormEventHandler, useState } from 'react';
 
@@ -70,7 +70,17 @@ export default function Materials({ issues }: { issues: Issue[] }) {
             {done.length > 0 && (
                 <section className="mt-8">
                     <h2 className="text-pd-ink mb-3 text-base font-semibold">Bons traités</h2>
-                    <IssueList issues={done} />
+                    <IssueList
+                        issues={done}
+                        actions={(issue) =>
+                            issue.bakery &&
+                            issue.status === 'confirmed' && (
+                                <Button asChild variant="outline" className="mt-4">
+                                    <Link href={route('production.kneading', { issue: issue.id })}>Utiliser ce bon pour une cuisson</Link>
+                                </Button>
+                            )
+                        }
+                    />
                 </section>
             )}
             {refusing && <RefuseDialog issue={refusing} onClose={() => setRefusing(null)} />}

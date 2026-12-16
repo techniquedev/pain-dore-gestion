@@ -177,7 +177,8 @@ final class ProductionBook
         $levels = $this->stock->levels($workshop['id']);
         foreach ($inputs as $productId => $input) {
             $available = $levels[$productId] ?? '0';
-            $taken = Decimal::compare($input['quantity'], $available) > 0 ? $available : $input['quantity'];
+            $taken = ! isset($values['workshop_issue_id']) && Decimal::compare($input['quantity'], $available) > 0
+                ? $available : $input['quantity'];
             $excess = Decimal::sub($input['quantity'], $taken);
             DB::table('production_run_inputs')->insert([
                 'id' => Id::generate(), 'run_id' => $id, 'product_id' => $productId, 'quantity' => $input['quantity'], 'unissued_quantity' => $excess,
@@ -271,6 +272,15 @@ final class ProductionBook
         }
 
         return $batch;
+    }
+
+    /** @param array{dough_grams: string, eps: string, yield_per_bag: string} $values */
+    public function recordYield(string $actorId, string $runId, string $siteId, array $values): void
+    {
+        $version = (int) DB::table('production_runs')->where('id', $runId)->value('version') + 1;
+        DB::table('production_runs')->where('id', $runId)->update($values + ['version' => $version, 'updated_at' => now('UTC')]);
+        $this->audit->record($actorId, 'production.run.yield_recorded', 'production_runs', $runId, $siteId, null, $values);
+        $this->outbox->record('production.run.yield_recorded', 'production_runs', $runId, $version, $values, $siteId);
     }
 
     /**

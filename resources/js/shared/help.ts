@@ -211,12 +211,12 @@ const ISSUES: HelpSection = {
 };
 
 const KNEADING: HelpSection = {
-    title: 'Nouvelle pétrissée',
+    title: 'Lancer une cuisson',
     items: [
-        { text: 'Remplissez seulement les matières utilisées. Elles sortent du stock de votre atelier.' },
-        { text: 'Indiquez ensuite les baguettes façonnées, avant cuisson, pour chaque format.' },
-        { term: 'EPS', text: 'Équivalent pain standard : 146 g de pâte. Il permet de comparer des formats différents.' },
-        { text: 'La validation crée un lot, à mettre au four dans l’écran Cuisson.' },
+        { text: 'Choisissez un bon confirmé et le format de pain. Les quantités du bon sont reprises automatiquement.' },
+        { text: 'Le nombre de pains attendus est calculé à partir de la farine reçue et de la recette du format choisi.' },
+        { text: 'Le lancement crée un lot et le place au four. Déclarez le résultat dans l’écran Cuisson.' },
+        { term: 'EPS', text: 'Un équivalent pain standard correspond à 146 g de pâte.' },
     ],
 };
 
@@ -224,7 +224,8 @@ const OVEN: HelpSection = {
     title: 'Cuisson',
     items: [
         { text: 'Tout boulanger du site peut mettre un lot au four et déclarer sa cuisson.' },
-        { text: 'Le compte doit être juste : baguettes façonnées = baguettes cuites conformes + rebuts.' },
+        { text: 'Pour un lot lancé depuis un bon, saisissez les pains conformes et les rebuts effectivement obtenus.' },
+        { text: 'Pour un lot avec un façonnage déjà saisi, les pains conformes et les rebuts doivent correspondre au total façonné.' },
         { text: 'Chaque rebut a un motif et une photo. Pour deux motifs, ajoutez deux rebuts.' },
         { text: 'Après validation, les baguettes conformes entrent dans le stock de produits finis.' },
     ],
@@ -256,7 +257,10 @@ const REGISTER: HelpSection = {
         { text: 'Touchez un produit pour l’ajouter au panier. Un produit sans stock ne peut pas être vendu.' },
         { term: 'Espèces', text: 'Saisissez ce que le client vous donne : la monnaie à rendre est calculée.' },
         { term: 'Mobile Money', text: 'Recopiez la référence du message de l’opérateur. Une référence ne sert qu’une fois.' },
-        { term: 'Clôture', text: 'Comptez vos billets et pièces, puis validez. Une caisse clôturée ne se rouvre pas.' },
+        {
+            term: 'Clôture',
+            text: 'Comparez le fond initial et les ventes en espèces au total compté. Indiquez le fond à conserver, puis clôturez et transmettez la recette calculée.',
+        },
         { text: 'Une erreur sur un ticket ? Le gérant ou la Direction peut l’annuler tant que la caisse est ouverte.' },
     ],
 };
@@ -291,7 +295,9 @@ const HANDOVERS: HelpSection = {
         {
             text: 'Le gérant du site et la Direction confirment chacun, dans n’importe quel ordre, ce qu’ils ont reçu. Sur un site sans gérant, la Direction confirme seule.',
         },
-        { text: 'Le gérant compte sans voir le montant annoncé. La Direction voit le montant annoncé, compte, puis saisit ce qu’elle a reçu.' },
+        {
+            text: 'Le gérant et la Direction voient le montant annoncé et saisissent chacun le montant effectivement reçu. La Direction voit les écarts.',
+        },
         { text: 'Le gérant verse ensuite à la Direction les remises qu’il a reçues et qu’elle n’a pas déjà reçues : « Remettre à la Direction ».' },
         { text: 'On ne confirme pas sa propre remise. Une confirmation ou un versement enregistré ne change plus.' },
         { text: 'Le Mobile Money n’est pas à remettre : il est déjà sur le compte de l’entreprise.' },

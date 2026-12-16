@@ -34,6 +34,7 @@ final class RecordBaking
         private readonly CodeGenerator $codes,
         private readonly ProductLookup $products,
         private readonly AlertBook $alerts,
+        private readonly RecordKneading $kneading,
     ) {}
 
     /** @param array<string, BakingEntry> $entries ligne du lot => résultat */
@@ -46,7 +47,9 @@ final class RecordBaking
             $siteId = (string) $batch->site_id;
             $lines = DB::table('production_batch_lines')->where('batch_id', $batchId)->orderBy('position')->get();
             $infos = $this->products->stockInfos(array_values($lines->map(fn ($l) => (string) $l->product_id)->all()));
+            $fromIssue = DB::table('production_runs')->where('id', $batch->run_id)->whereNotNull('workshop_issue_id')->exists();
             $good = [];
+            $actual = [];
             $scrapTotal = 0;
             $reasons = [];
 
@@ -54,26 +57,34 @@ final class RecordBaking
                 $title = isset($infos[(string) $line->product_id]) ? $infos[(string) $line->product_id]->title() : 'ce format';
                 $entry = $entries[(string) $line->id] ?? throw new BusinessRuleViolation("Résultat de cuisson manquant pour {$title}.");
                 $scrapped = $this->scraps($actorId, (string) $line->id, $entry, $title, $reasons);
-                if ($entry->good < 0 || $entry->good + $scrapped !== (int) $line->shaped_quantity) {
+                if ($entry->good < 0 || (! $fromIssue && $entry->good + $scrapped !== (int) $line->shaped_quantity)) {
                     throw new BusinessRuleViolation(sprintf(
                         '%s : %d baguettes façonnées, mais %d cuites conformes + %d rebuts. Les deux doivent être égaux.',
                         $title, $line->shaped_quantity, $entry->good, $scrapped,
                     ));
                 }
                 DB::table('production_batch_lines')->where('id', $line->id)
-                    ->update(['good_quantity' => $entry->good, 'version' => (int) $line->version + 1, 'updated_at' => now('UTC')]);
+                    ->update([
+                        'good_quantity' => $entry->good,
+                        'shaped_quantity' => $fromIssue ? $entry->good + $scrapped : (int) $line->shaped_quantity,
+                        'version' => (int) $line->version + 1, 'updated_at' => now('UTC'),
+                    ]);
                 $good[(string) $line->product_id] = $entry->good;
+                $actual[(string) $line->product_id] = $entry->good + $scrapped;
                 $scrapTotal += $scrapped;
             }
 
             $maximum = $this->thresholds->for($siteId)['max_scrap_percent'];
+            $shaped = array_sum($actual);
+            if ($fromIssue) {
+                $this->kneading->recordActualYield($actorId, (string) $batch->run_id, $siteId, $batchId, (string) $batch->number, $actual);
+            }
             $this->book->advance($actorId, $batchId, BatchStatus::Baked, [
-                'good_total' => array_sum($good), 'scrap_total' => $scrapTotal, 'max_scrap_percent' => $maximum,
+                'shaped_total' => $shaped, 'good_total' => array_sum($good), 'scrap_total' => $scrapTotal, 'max_scrap_percent' => $maximum,
                 'baked_by' => $actorId, 'baked_at' => now('UTC')->format('Y-m-d H:i:s.u'),
             ]);
             $this->book->stockAndClose($actorId, Permissions::BAKERY_OPERATE, $batchId, $siteId, $good, "Cuisson {$batch->number}");
 
-            $shaped = (int) $batch->shaped_total;
             if (Decimal::compare($scrapTotal * 100, Decimal::mul($shaped, $maximum)) > 0) {
                 $detail = [];
                 foreach ($reasons as $reason => $count) {

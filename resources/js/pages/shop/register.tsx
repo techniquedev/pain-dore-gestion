@@ -19,7 +19,7 @@ import { useState } from 'react';
 
 interface Props {
     /** null : caisse fermée. */
-    session: { number: string; site: string; opened_at: string } | null;
+    session: { number: string; site: string; opened_at: string; opening_amount: number; expected_amount: number } | null;
     locations: Warehouse[];
     products: SaleProduct[];
     operators: Option[];
@@ -35,7 +35,7 @@ const plain = (text: string) =>
         .replace(/\p{Diacritic}/gu, '')
         .toLowerCase();
 
-/** Boutique › Caisse : ouverture, vente et clôture. Aucun total de la session n'est affiché (clôture à l'aveugle). */
+/** Boutique › Caisse : ouverture, vente et clôture. */
 export default function Register({ session, locations, products, operators, denominations, lastSale }: Props) {
     const [cart, setCart] = useState<Record<string, number>>({});
     const [search, setSearch] = useState('');
@@ -159,7 +159,7 @@ export default function Register({ session, locations, products, operators, deno
                 </section>
                 <Checkout cart={cart} products={products} operators={operators} onQuantity={setQuantity} onSold={() => setCart({})} />
             </div>
-            {closing && <CloseDialog denominations={denominations} onClose={() => setClosing(false)} />}
+            {closing && <CloseDialog denominations={denominations} ownSession={session} onClose={() => setClosing(false)} />}
         </AppLayout>
     );
 }

@@ -30,11 +30,11 @@ final class CashSessions
     ) {}
 
     /** @return list<array<string, mixed>> caisses ouvertes d'abord, puis les plus récentes */
-    public function list(string $userId): array
+    public function list(string $userId, ?string $site = null): array
     {
         $gaps = array_column($this->access->sites($userId, Permissions::CASH_GAP_VIEW), 'id');
         $closes = array_column($this->access->sites($userId, Permissions::SESSION_CLOSE), 'id');
-        $rows = array_values(DB::table('cash_sessions')
+        $rows = array_values(DB::table('cash_sessions')->when($site, fn (Builder $query) => $query->where('site_id', $site))
             ->where(fn (Builder $q) => $q->whereIn('site_id', [...$gaps, ...$closes])->orWhere('cashier_id', $userId)->orWhere('closed_by', $userId))
             ->orderByRaw("CASE WHEN status = 'open' THEN 0 ELSE 1 END")->orderByDesc('opened_at')->orderByDesc('number')->limit(self::LIMIT)->get()->all());
         $names = $this->names($rows);

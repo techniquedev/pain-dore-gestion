@@ -33,7 +33,14 @@ export interface Attention {
     can_unlock: boolean;
 }
 
+export interface DemoAccount {
+    id: string;
+    name: string;
+}
+
 export interface SharedData {
+    demoFocus?: { id: string; code: string; name: string } | null;
+    demoAccounts?: DemoAccount[];
     name: string;
     auth: Auth;
     navigation: NavGroup[];

@@ -15,9 +15,8 @@ use stdClass;
 /**
  * Remises des recettes : le vendeur remet ; le gérant du site et la direction confirment chacun ce qu'ils
  * reçoivent, dans n'importe quel ordre. Le gérant verse ensuite à la direction ce qu'elle n'a pas déjà reçu.
- * Le gérant confirme à l'aveugle ; la direction voit les montants annoncés. L'historique dit qui a remis, qui a
- * reçu et quand ; les montants et les écarts n'y figurent que pour la direction (sales.session.view_gaps).
- * Le gérant ne connaît que le total qu'il verse, au moment de le verser.
+ * Le gérant et la direction voient le montant annoncé. Les écarts et les montants
+ * effectivement reçus dans l’historique relèvent de sales.session.view_gaps.
  */
 final class Handovers
 {
@@ -62,7 +61,7 @@ final class Handovers
     }
 
     /** @return list<array<string, mixed>> remises à confirmer d'abord, puis les plus récentes */
-    public function list(string $userId): array
+    public function list(string $userId, ?string $site = null): array
     {
         $confirmer = $this->siteIds($userId, Permissions::HANDOVER_CONFIRM);
         $direction = $this->siteIds($userId, Permissions::REMITTANCE_CONFIRM);
@@ -70,6 +69,7 @@ final class Handovers
         $rows = DB::table('cash_handovers as h')->join('cash_sessions as c', 'c.id', '=', 'h.session_id')
             ->leftJoin('cash_remittances as r', 'r.id', '=', 'h.remittance_id')
             ->where(fn (Builder $q) => $q->whereIn('h.site_id', [...$confirmer, ...$direction, ...$gaps])->orWhere('h.declared_by', $userId))
+            ->when($site, fn (Builder $query) => $query->where('h.site_id', $site))
             ->orderByRaw("CASE WHEN h.status = 'pending' THEN 0 ELSE 1 END")->orderByDesc('h.declared_at')->orderByDesc('h.number')->limit(self::LIMIT)
             ->get([
                 'h.*', 'c.number as session_number', 'r.number as r_number', 'r.status as r_status', 'r.declared_by as r_declared_by', 'r.declared_at as r_declared_at',
@@ -98,8 +98,10 @@ final class Handovers
                 'can_confirm' => $open && (string) $h->declared_by !== $userId && in_array($siteId, $confirmer, true),
                 // Versement du gérant : to_remit (chez le gérant), pending ou confirmed ; null si rien à verser.
                 'remittance' => self::stage2($h, $names),
-            ] + (in_array($siteId, $gaps, true) ? [
-                'declared_amount' => (int) $h->declared_amount, 'kept_amount' => (int) $h->kept_amount,
+            ] + (in_array($siteId, [...$confirmer, ...$direction, ...$gaps], true) ? [
+                'declared_amount' => (int) $h->declared_amount,
+            ] : []) + (in_array($siteId, $gaps, true) ? [
+                'kept_amount' => (int) $h->kept_amount,
                 'received_amount' => $int($h->received_amount), 'gap_amount' => $int($h->gap_amount),
                 'direction_amount' => $int($h->direction_amount), 'direction_gap' => $int($h->direction_gap),
             ] : []);
@@ -107,12 +109,13 @@ final class Handovers
     }
 
     /** @return list<array<string, mixed>> versements à confirmer d'abord, puis les plus récents : ceux de l'utilisateur, tous pour la direction */
-    public function remittances(string $userId): array
+    public function remittances(string $userId, ?string $site = null): array
     {
         $direction = $this->siteIds($userId, Permissions::REMITTANCE_CONFIRM);
         $gaps = $this->siteIds($userId, Permissions::CASH_GAP_VIEW);
         $rows = DB::table('cash_remittances as r')
             ->where(fn (Builder $q) => $q->whereIn('r.site_id', [...$direction, ...$gaps])->orWhere('r.declared_by', $userId))
+            ->when($site, fn (Builder $query) => $query->where('r.site_id', $site))
             ->orderByRaw("CASE WHEN r.status = 'pending' THEN 0 ELSE 1 END")->orderByDesc('r.declared_at')->orderByDesc('r.number')->limit(self::LIMIT)->get();
         $handovers = DB::table('cash_handovers')->whereIn('remittance_id', $rows->pluck('id')->all())->orderBy('number')->get(['remittance_id', 'number'])->groupBy('remittance_id');
         $names = $this->names([...$rows->pluck('declared_by')->all(), ...$rows->pluck('received_by')->all()]);
@@ -136,15 +139,19 @@ final class Handovers
     }
 
     /**
-     * Ce qui attend l'utilisateur : remises que personne n'a encore confirmées, remises à verser, versements à confirmer.
-     * Une remise déjà confirmée par l'autre côté reste confirmable, sans être comptée ici.
+     * Remises à confirmer ou à verser par l'utilisateur et versements à confirmer.
      */
     public function pending(string $userId): int
     {
         $direction = $this->siteIds($userId, Permissions::REMITTANCE_CONFIRM);
 
-        return DB::table('cash_handovers')->where('status', 'pending')->where('declared_by', '<>', $userId)
-            ->whereIn('site_id', $this->siteIds($userId, Permissions::HANDOVER_CONFIRM))->count()
+        $confirmers = $this->siteIds($userId, Permissions::HANDOVER_CONFIRM);
+
+        return DB::table('cash_handovers')->where('declared_by', '<>', $userId)
+            ->where(fn (Builder $q) => $q
+                ->where(fn (Builder $q) => $q->whereIn('site_id', array_diff($confirmers, $direction))->whereNull('received_by'))
+                ->orWhere(fn (Builder $q) => $q->whereIn('site_id', array_intersect($confirmers, $direction))->whereNull('direction_by')->whereNull('remittance_id')))
+            ->count()
             + $this->toRemitQuery($userId)->count()
             + DB::table('cash_remittances')->where('status', 'pending')->where('declared_by', '<>', $userId)->whereIn('site_id', $direction)->count();
     }

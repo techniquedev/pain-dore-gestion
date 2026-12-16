@@ -17,7 +17,7 @@ import {
 } from '@/shared/attention-cards';
 import { Card } from '@/shared/card';
 import { EmptyState } from '@/shared/empty-state';
-import { greeting } from '@/shared/format';
+
 import { OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { type Attention, type SharedData } from '@/types';
@@ -40,7 +40,7 @@ interface Props {
 export default function Home({ stock, attention, pendingDeliveries, pendingIssues, pendingHandovers, ovenBatches, openExpiries }: Props) {
     const { auth, navigation } = usePage<SharedData>().props;
     const [moving, setMoving] = useState(false);
-    const firstName = auth.user.name.split(' ')[0];
+    const profile = usePage<SharedData>().props.demoAccounts?.find((account) => account.id === auth.user.id);
     const context = [auth.user.role_label, auth.user.site_name].filter(Boolean).join(' · ');
     const shortcuts = navigation.flatMap((group) => group.screens.map((screen) => ({ ...screen, group })));
     const cards = compact([
@@ -58,8 +58,8 @@ export default function Home({ stock, attention, pendingDeliveries, pendingIssue
         <AppLayout title="Accueil">
             <PageHeader
                 icon={SCREEN_ICONS.home}
-                title={`${greeting()} ${firstName} !`}
-                subtitle={context || 'Aucun poste attribué pour le moment.'}
+                title={profile?.name ?? auth.user.name}
+                subtitle={profile ? (auth.user.site_name ?? context) : context}
                 actions={
                     stock?.movementForm && (
                         <OnlineOnly>
@@ -73,11 +73,6 @@ export default function Home({ stock, attention, pendingDeliveries, pendingIssue
 
             <ActionCards cards={cards} />
 
-            {stock && (
-                <section aria-label="Stocks de mes sites" className="mb-6">
-                    <StockCards overview={stock.overview} />
-                </section>
-            )}
             {moving && stock?.movementForm && <MovementDialog form={stock.movementForm} onClose={() => setMoving(false)} />}
 
             {shortcuts.length === 0 ? (
@@ -88,27 +83,41 @@ export default function Home({ stock, attention, pendingDeliveries, pendingIssue
                     </EmptyState>
                 </Card>
             ) : (
-                <section aria-label="Raccourcis" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                    {shortcuts.map((s) => {
-                        const Icon = SCREEN_ICONS[s.key] ?? GROUP_ICONS[s.group.key];
+                <div className="grid gap-6">
+                    {navigation.map((group) => (
+                        <section key={group.key}>
+                            <h2 className="text-pd-ink mb-3 font-semibold">{group.label}</h2>
+                            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                                {group.screens.map((s) => {
+                                    const Icon = SCREEN_ICONS[s.key] ?? GROUP_ICONS[group.key];
 
-                        return (
-                            <Link
-                                key={s.key}
-                                href={s.url}
-                                className="group border-pd-line hover:border-pd-accent focus-visible:ring-pd-accent flex items-center gap-4 rounded-[14px] border bg-white px-6 py-5 transition-colors focus-visible:ring-2 focus-visible:outline-none"
-                            >
-                                <span className="bg-pd-accent-soft text-pd-accent-strong flex size-10 items-center justify-center rounded-[10px]">
-                                    <Icon className="size-5" aria-hidden />
-                                </span>
-                                <span className="min-w-0 flex-1">
-                                    <span className="text-pd-muted block text-xs">{s.group.label}</span>
-                                    <span className="text-pd-ink block text-[15px] font-semibold">{s.label}</span>
-                                </span>
-                                <ArrowRight className="text-pd-muted size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
-                            </Link>
-                        );
-                    })}
+                                    return (
+                                        <Link
+                                            key={s.key}
+                                            href={s.url}
+                                            className="group border-pd-line hover:border-pd-accent focus-visible:ring-pd-accent flex items-center gap-4 rounded-[14px] border bg-white px-4 py-3 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                                        >
+                                            <span className="bg-pd-accent-soft text-pd-accent-strong flex size-10 items-center justify-center rounded-[10px]">
+                                                <Icon className="size-5" aria-hidden />
+                                            </span>
+                                            <span className="min-w-0 flex-1">
+                                                <span className="text-pd-ink block text-[15px] font-semibold">{s.label}</span>
+                                            </span>
+                                            <ArrowRight
+                                                className="text-pd-muted size-4 transition-transform group-hover:translate-x-0.5"
+                                                aria-hidden
+                                            />
+                                        </Link>
+                                    );
+                                })}
+                            </div>
+                        </section>
+                    ))}
+                </div>
+            )}
+            {stock && (
+                <section aria-label="Stocks de mes sites" className="mt-6">
+                    <StockCards overview={stock.overview} />
                 </section>
             )}
         </AppLayout>

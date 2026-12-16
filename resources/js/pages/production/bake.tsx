@@ -36,8 +36,9 @@ export default function Bake({ batch, reasons }: { batch: BatchDetail; reasons: 
     const missing = data.lines.map(
         (l, i) => batch.lines[i].shaped - Number(l.good || 0) - l.scraps.reduce((sum, s) => sum + Number(s.quantity || 0), 0),
     );
+    const estimated = batch.expected_pieces !== null;
     const complete =
-        missing.every((m) => m === 0) &&
+        (estimated || missing.every((m) => m === 0)) &&
         data.lines.every(
             (l) => l.good !== '' && l.scraps.every((s) => Number(s.quantity) > 0 && s.reason && s.photo && (s.reason !== 'other' || s.note.trim())),
         );
@@ -52,7 +53,11 @@ export default function Bake({ batch, reasons }: { batch: BatchDetail; reasons: 
             <PageHeader
                 icon={SCREEN_ICONS.oven}
                 title={`Cuisson du lot ${batch.number}`}
-                subtitle={`${pieces(batch.shaped)} baguettes façonnées par ${batch.kneaded_by ?? '—'}`}
+                subtitle={
+                    estimated
+                        ? `${pieces(batch.shaped)} baguettes attendues`
+                        : `${pieces(batch.shaped)} baguettes façonnées par ${batch.kneaded_by ?? '—'}`
+                }
             />
             <form onSubmit={submit}>
                 <OnlineFieldset>
@@ -64,7 +69,7 @@ export default function Bake({ batch, reasons }: { batch: BatchDetail; reasons: 
                                 key={line.id}
                                 title={line.product}
                                 actions={
-                                    missing[i] === 0 ? (
+                                    estimated ? null : missing[i] === 0 ? (
                                         <Badge variant="success">Compte juste</Badge>
                                     ) : (
                                         <Badge variant="warning">
@@ -75,7 +80,9 @@ export default function Bake({ batch, reasons }: { batch: BatchDetail; reasons: 
                             >
                                 <div className="grid items-end gap-4 sm:grid-cols-2">
                                     <div>
-                                        <span className="text-pd-muted block text-[13px]">Baguettes façonnées</span>
+                                        <span className="text-pd-muted block text-[13px]">
+                                            {estimated ? 'Baguettes attendues' : 'Baguettes façonnées'}
+                                        </span>
                                         <span className="text-pd-ink text-3xl font-bold tabular-nums">{pieces(line.shaped)}</span>
                                     </div>
                                     <Field id={`good-${i}`} label="Baguettes cuites conformes" error={formErrors[`lines.${i}.good`]}>
@@ -182,7 +189,7 @@ export default function Bake({ batch, reasons }: { batch: BatchDetail; reasons: 
                                 Valider la cuisson
                             </Button>
                         </OnlineOnly>
-                        {!complete && (
+                        {!estimated && !complete && (
                             <p className="text-pd-muted mt-2 text-[13px]">
                                 Pour valider : baguettes façonnées = baguettes cuites conformes + rebuts, avec un motif et une photo par rebut.
                             </p>

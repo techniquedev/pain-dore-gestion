@@ -9,22 +9,28 @@ import { type CashSession } from '@/types/sales';
 import { useForm } from '@inertiajs/react';
 import { type FormEventHandler } from 'react';
 
-/** Clôture à l'aveugle : comptage par coupure, sans montant attendu. */
+/** Comptage des espèces et transmission de la recette de sa propre caisse. */
 export function CloseDialog({
     denominations,
     session,
+    ownSession,
     onClose,
 }: {
     denominations: number[];
     /** Caisse oubliée d'un autre vendeur : motif obligatoire. Absent : sa propre caisse. */
     session?: CashSession;
+    ownSession?: { opening_amount: number; expected_amount: number };
     onClose: () => void;
 }) {
-    const { data, setData, post, processing, errors } = useForm<{ counts: Record<string, string>; reason: string }>({
+    const { data, setData, post, processing, errors } = useForm<{ counts: Record<string, string>; reason: string; kept_amount?: string }>({
         reason: '',
+        ...(ownSession ? { kept_amount: String(ownSession.opening_amount) } : {}),
         counts: Object.fromEntries(denominations.map((d) => [d, ''])),
     });
     const total = denominations.reduce((sum, d) => sum + d * (Number(data.counts[d]) || 0), 0);
+
+    const kept = Number(data.kept_amount ?? 0);
+    const canSend = !ownSession || (data.kept_amount !== '' && kept <= total);
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
@@ -34,7 +40,7 @@ export function CloseDialog({
 
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="max-h-[90dvh] overflow-y-auto">
+            <DialogContent className="max-h-[92dvh] gap-0 overflow-y-auto sm:max-w-2xl">
                 <form onSubmit={submit} className="grid gap-5">
                     <DialogHeader>
                         <DialogTitle>{session ? `Clôturer la caisse de ${session.cashier ?? 'ce vendeur'}` : 'Clôturer ma caisse'}</DialogTitle>
@@ -56,34 +62,91 @@ export function CloseDialog({
                                 />
                             </Field>
                         )}
-                        <div className="grid grid-cols-2 gap-x-6 gap-y-2 max-sm:grid-cols-1">
-                            {denominations.map((d) => (
-                                <label key={d} className="flex items-center justify-between gap-3 text-sm">
-                                    <span className="tabular-nums">{formatFcfa(d)} ×</span>
+                        {ownSession && (
+                            <dl className="border-pd-line bg-pd-cream grid gap-2 rounded-xl border p-4 text-sm tabular-nums">
+                                <div className="flex justify-between">
+                                    <dt>Fond initial</dt>
+                                    <dd>{formatFcfa(ownSession.opening_amount)}</dd>
+                                </div>
+                                <div className="flex justify-between">
+                                    <dt>Ventes en espèces</dt>
+                                    <dd>{formatFcfa(ownSession.expected_amount - ownSession.opening_amount)}</dd>
+                                </div>
+                                <div className="border-pd-line flex flex-wrap items-baseline justify-between gap-x-3 border-t pt-2 font-semibold">
+                                    <dt>Disponible théorique</dt>
+                                    <dd className="text-pd-accent-strong text-xl">{formatFcfa(ownSession.expected_amount)}</dd>
+                                </div>
+                            </dl>
+                        )}
+                        <fieldset className="border-pd-line rounded-xl border px-3 pb-3 sm:px-4">
+                            <legend className="px-2 text-sm font-semibold">Comptage des espèces</legend>
+                            <div className="grid grid-cols-2 gap-2 sm:gap-x-5">
+                                {denominations.map((d) => (
+                                    <label key={d} className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
+                                        <span className="tabular-nums">{formatFcfa(d)} ×</span>
+                                        <Input
+                                            type="number"
+                                            inputMode="numeric"
+                                            min={0}
+                                            step={1}
+                                            placeholder="0"
+                                            className="w-full text-right tabular-nums sm:w-20"
+                                            value={data.counts[d]}
+                                            onChange={(e) => setData('counts', { ...data.counts, [d]: e.target.value })}
+                                        />
+                                    </label>
+                                ))}
+                            </div>
+                            <p
+                                className="border-pd-line mt-3 flex flex-wrap items-baseline justify-between gap-x-3 border-t pt-3 text-sm font-medium"
+                                aria-live="polite"
+                            >
+                                Total compté <span className="text-xl font-bold tabular-nums">{formatFcfa(total)}</span>
+                            </p>
+                        </fieldset>
+                        {ownSession && (
+                            <>
+                                <Field
+                                    id="close-kept"
+                                    label="Fond laissé dans le tiroir (FCFA)"
+                                    error={errors.kept_amount}
+                                    hint={kept > total ? 'Le fond conservé doit être inférieur ou égal au montant compté.' : undefined}
+                                >
                                     <Input
+                                        id="close-kept"
                                         type="number"
                                         inputMode="numeric"
                                         min={0}
+                                        max={total}
                                         step={1}
-                                        placeholder="0"
-                                        className="w-24 text-right"
-                                        value={data.counts[d]}
-                                        onChange={(e) => setData('counts', { ...data.counts, [d]: e.target.value })}
+                                        required
+                                        value={data.kept_amount}
+                                        onChange={(event) => setData('kept_amount', event.target.value)}
                                     />
-                                </label>
-                            ))}
-                        </div>
-                        <p className="border-pd-line flex items-baseline justify-between border-t pt-3 text-sm font-medium" aria-live="polite">
-                            Total compté <span className="text-xl font-bold tabular-nums">{formatFcfa(total)}</span>
-                        </p>
+                                </Field>
+                                <dl
+                                    className="border-pd-accent/25 bg-pd-cream grid gap-2 rounded-xl border p-4 text-sm tabular-nums"
+                                    aria-live="polite"
+                                >
+                                    <div className="flex justify-between">
+                                        <dt>Recette théorique à reverser</dt>
+                                        <dd>{formatFcfa(Math.max(0, ownSession.expected_amount - kept))}</dd>
+                                    </div>
+                                    <div className="border-pd-line flex flex-wrap items-baseline justify-between gap-x-3 border-t pt-2 font-semibold">
+                                        <dt>Recette réelle à transmettre</dt>
+                                        <dd className="text-pd-accent-strong text-xl">{canSend ? formatFcfa(total - kept) : '—'}</dd>
+                                    </div>
+                                </dl>
+                            </>
+                        )}
                     </OnlineFieldset>
-                    <DialogFooter className="gap-2">
+                    <DialogFooter className="border-pd-line gap-2 border-t pt-4">
                         <Button type="button" variant="outline" onClick={onClose}>
                             Annuler
                         </Button>
                         <OnlineOnly>
-                            <Button type="submit" disabled={processing}>
-                                Clôturer la caisse
+                            <Button type="submit" disabled={processing || !canSend}>
+                                {ownSession ? 'Clôturer et transmettre la recette' : 'Clôturer la caisse'}
                             </Button>
                         </OnlineOnly>
                     </DialogFooter>

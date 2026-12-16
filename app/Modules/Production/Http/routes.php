@@ -16,6 +16,7 @@ Route::middleware(['web', 'auth'])->prefix('production')->name('production.')->g
     // Boulanger. « Réception des matières » est servie par Inventory.
     Route::get('kneading', [WorkshopController::class, 'kneading'])->name('kneading');
     Route::post('kneading', [WorkshopController::class, 'storeKneading'])->name('kneading.store');
+    Route::post('kneading/from-issue', [WorkshopController::class, 'startIssue'])->name('kneading.from-issue');
     Route::get('oven', [WorkshopController::class, 'oven'])->name('oven');
     Route::post('batches/{batch}/oven', [WorkshopController::class, 'sendToOven'])->whereUuid('batch')->name('batches.oven');
     Route::get('batches/{batch}/bake', [WorkshopController::class, 'bake'])->whereUuid('batch')->name('batches.bake');

@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Remise des recettes : le gérant du site et la direction confirment chacun ce qu'ils reçoivent, indépendamment
- * et dans n'importe quel ordre. Le gérant compte sans connaître le montant remis ; la direction le voit.
+ * et dans n'importe quel ordre. Chacun saisit le montant qu'il a effectivement reçu.
  * Une remise reçue par le gérant, et pas par la direction, lui reste à verser. La direction ne confirme plus
  * une remise déjà versée : elle confirme le versement. Tout écart ouvre une alerte à la direction.
  */

@@ -17,6 +17,7 @@ import { type ReactNode } from 'react';
 export default function BatchShow({ batch }: { batch: BatchDetail }) {
     const { errors } = usePage<SharedData>().props;
     const bakery = batch.line === 'bakery';
+    const pendingQuantity = batch.expected_pieces !== null && batch.good === null;
     const hasExpected = batch.materials.some((m) => m.expected !== undefined);
     const hasUnissued = batch.materials.some((m) => m.unissued !== undefined);
     const facts: [string, ReactNode][] = [
@@ -51,6 +52,7 @@ export default function BatchShow({ batch }: { batch: BatchDetail }) {
                   ['Fabriqué le', formatDay(batch.manufactured_on)],
                   ['Date limite', formatDay(batch.expires_on)],
               ] as [string, ReactNode][])),
+        ...(batch.expected_pieces === null ? [] : ([['Pains attendus', pieces(batch.expected_pieces)]] as [string, ReactNode][])),
         ...(batch.comment ? ([['Commentaire', batch.comment]] as [string, ReactNode][]) : []),
     ];
 
@@ -114,7 +116,7 @@ export default function BatchShow({ batch }: { batch: BatchDetail }) {
                                 ? [
                                       {
                                           key: 'shaped',
-                                          header: 'Façonnées',
+                                          header: pendingQuantity ? 'Attendues' : 'Façonnées',
                                           align: 'right' as const,
                                           cell: (l: BatchDetail['lines'][number]) => pieces(l.shaped),
                                       },

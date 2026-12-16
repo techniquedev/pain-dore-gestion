@@ -21,9 +21,7 @@ use Illuminate\Support\Facades\DB;
 use stdClass;
 
 /**
- * Clôture à l'aveugle (US-28) : espèces comptées par coupure, sans connaître le montant
- * attendu. L'écart et les totaux sont figés ; au-delà de la tolérance, alerte à la
- * direction. Rien n'est rendu à l'appelant.
+ * Clôture par comptage des espèces. L’écart est figé et signalé à la direction au-delà de la tolérance.
  */
 final class CloseCashSession
 {
@@ -34,17 +32,21 @@ final class CloseCashSession
         private readonly CashBook $book,
         private readonly CashTolerance $tolerance,
         private readonly AlertBook $alerts,
+        private readonly DeclareHandover $handovers,
     ) {}
 
     /** Par la personne qui tient la caisse. */
-    public function handle(string $actorId, CashCount $count): void
+    public function handle(string $actorId, CashCount $count, ?int $keptAmount = null): void
     {
         $this->codes->ensureAvailable();
 
-        Transaction::run(function () use ($actorId, $count) {
+        Transaction::run(function () use ($actorId, $count, $keptAmount) {
             $session = $this->book->lockMine($actorId);
             $this->authorizer->ensure($actorId, Permissions::SALE_CREATE, (string) $session->site_id);
             $this->close($actorId, $session, $count, null);
+            if ($keptAmount !== null) {
+                $this->handovers->handle($actorId, (string) $session->id, $keptAmount);
+            }
         });
     }
 

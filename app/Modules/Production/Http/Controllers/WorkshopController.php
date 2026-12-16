@@ -17,6 +17,7 @@ use App\Modules\Production\Application\Data\ScrapEntry;
 use App\Modules\Production\Application\ProductionForms;
 use App\Modules\Production\Domain\ProductionLine;
 use App\Modules\Production\Domain\ScrapReason;
+use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Infrastructure\PhotoStore;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -44,11 +45,17 @@ final class WorkshopController extends Controller
         'products.*.product_id' => 'produit', 'products.*.quantity' => 'quantité', 'comment' => 'commentaire',
     ];
 
-    public function kneading(Request $request, ProductionForms $forms): Response
+    public function kneading(Request $request, ProductionForms $forms, RecordKneading $action): Response
     {
         $this->authorize(Permissions::BAKERY_OPERATE);
 
-        return Inertia::render('production/kneading', ['form' => $forms->build($this->currentUser($request)->id, [ProductionLine::Bakery])]);
+        $form = $forms->build($this->currentUser($request)->id, [ProductionLine::Bakery]);
+
+        return Inertia::render('production/kneading', [
+            'form' => $form,
+            'issues' => $action->availableIssues($form['workshops'], $form['products']),
+            'selectedIssue' => $request->query('issue'),
+        ]);
     }
 
     public function storeKneading(Request $request, RecordKneading $action): RedirectResponse
@@ -58,6 +65,25 @@ final class WorkshopController extends Controller
         $batch = $action->handle($this->currentUser($request)->id, (string) $data['workshop_id'], $this->materials($data), $this->products($data), $data['comment'] ?? null);
 
         return to_route('production.oven')->with('success', "Lot {$batch['number']} créé.");
+    }
+
+    public function startIssue(Request $request, RecordKneading $action, SendToOven $oven): RedirectResponse
+    {
+        $this->authorize(Permissions::BAKERY_OPERATE);
+        $data = $request->validate([
+            'issue_id' => ['required', 'uuid'],
+            'product_id' => ['required', 'uuid'],
+            'comment' => ['nullable', 'string', 'max:2000'],
+        ]);
+        $actorId = $this->currentUser($request)->id;
+        $batch = Transaction::run(function () use ($action, $oven, $actorId, $data) {
+            $batch = $action->fromIssue($actorId, $data['issue_id'], $data['product_id'], $data['comment'] ?? null);
+            $oven->handle($actorId, $batch['id']);
+
+            return $batch;
+        });
+
+        return to_route('production.oven')->with('success', "Lot {$batch['number']} mis au four.");
     }
 
     public function oven(Request $request, Batches $batches): Response

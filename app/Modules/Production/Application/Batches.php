@@ -69,7 +69,9 @@ final class Batches
         $group = ['site' => 'b.site_id', 'day' => 'b.manufactured_on', 'baker' => 'b.kneaded_by'][$by];
         $rows = $this->filtered($siteIds, $from, $to, $baker)->where('b.line', ProductionLine::Bakery->value)
             ->join('production_runs as r', 'r.id', '=', 'b.run_id')->groupByRaw($group)
-            ->selectRaw("{$group} AS key, COUNT(*) AS kneadings, SUM(r.eps) AS eps, SUM(r.dough_grams) AS dough, SUM(r.flour_bags) AS bags, SUM(b.shaped_total) AS shaped,
+            ->selectRaw("{$group} AS key, COUNT(*) AS kneadings, SUM(r.eps) AS eps, SUM(r.dough_grams) AS dough, SUM(r.flour_bags) AS bags,
+                SUM(r.flour_bags) FILTER (WHERE r.dough_grams IS NOT NULL) AS measured_bags,
+                SUM(b.shaped_total) FILTER (WHERE r.dough_grams IS NOT NULL) AS shaped,
                 COALESCE(SUM(b.good_total), 0) AS good, COALESCE(SUM(b.scrap_total), 0) AS scrap")->get()->keyBy(fn (stdClass $r) => (string) $r->key);
         $others = [];
         if ($by !== 'baker') {
@@ -98,7 +100,7 @@ final class Batches
                 'kneadings' => (int) ($r->kneadings ?? 0),
                 'shaped' => (int) ($r->shaped ?? 0),
                 'bags' => $r === null ? '0' : Decimal::trim((string) $r->bags),
-                'yield' => $r === null ? null : self::perBag((string) $r->dough, (string) $r->bags),
+                'yield' => self::perBag($r?->dough, $r?->measured_bags),
                 'good' => $good,
                 'scrap' => $scrap,
                 'scrap_percent' => $good + $scrap === 0 ? null : Decimal::trim(Gap::percent($scrap, $good + $scrap)),
@@ -116,10 +118,11 @@ final class Batches
     public function yield(array $siteIds, string $from, string $to): array
     {
         $row = $this->filtered($siteIds, $from, $to, null)->where('b.line', ProductionLine::Bakery->value)->join('production_runs as r', 'r.id', '=', 'b.run_id')
-            ->selectRaw('SUM(r.dough_grams) AS dough, SUM(r.flour_bags) AS bags')->first();
+            ->selectRaw('SUM(r.dough_grams) AS dough, SUM(r.flour_bags) AS bags,
+                SUM(r.flour_bags) FILTER (WHERE r.dough_grams IS NOT NULL) AS measured_bags')->first();
 
         return $row === null || $row->bags === null ? ['yield' => null, 'bags' => '0']
-            : ['yield' => self::perBag((string) $row->dough, (string) $row->bags), 'bags' => Decimal::trim((string) $row->bags)];
+            : ['yield' => self::perBag($row->dough, $row->measured_bags), 'bags' => Decimal::trim((string) $row->bags)];
     }
 
     /**
@@ -227,7 +230,7 @@ final class Batches
     private function rows(string $userId, Builder $query, int $limit = 200): array
     {
         $rows = $query->join('production_runs as pr', 'pr.id', '=', 'b.run_id')->orderByDesc('b.created_at')->orderByDesc('b.number')->limit($limit)
-            ->get(['b.*', 'pr.eps', 'pr.flour_bags', 'pr.yield_per_bag', 'pr.min_yield', 'pr.produced_at']);
+            ->get(['b.*', 'pr.eps', 'pr.flour_bags', 'pr.yield_per_bag', 'pr.min_yield', 'pr.produced_at', 'pr.expected_pieces']);
         $lines = DB::table('production_batch_lines')->whereIn('batch_id', $rows->pluck('id')->all())->orderBy('position')->get()->groupBy('batch_id');
         $infos = $this->products->stockInfos(array_values($lines->flatten(1)->map(fn (stdClass $l) => (string) $l->product_id)->unique()->all()));
         $names = $this->accounts->names(array_values($rows->pluck('kneaded_by')->merge($rows->pluck('baked_by'))->filter()->map(fn ($id) => (string) $id)->unique()->all()));
@@ -254,6 +257,7 @@ final class Batches
                 'kneaded_by' => $names[(string) $b->kneaded_by] ?? null,
                 'baked_by' => $names[(string) $b->baked_by] ?? null,
                 'shaped' => (int) $b->shaped_total,
+                'expected_pieces' => $b->expected_pieces === null ? null : (int) $b->expected_pieces,
                 'good' => $b->good_total === null ? null : (int) $b->good_total,
                 'scrap' => $b->scrap_total === null ? null : (int) $b->scrap_total,
                 'scrap_percent' => $number($percent),
@@ -282,8 +286,12 @@ final class Batches
         ];
     }
 
-    private static function perBag(string $dough, string $bags): string
+    private static function perBag(?string $dough, ?string $bags): ?string
     {
+        if ($dough === null || $bags === null || Decimal::compare($bags, '0') === 0) {
+            return null;
+        }
+
         return Decimal::trim(Decimal::round(Decimal::div($dough, Decimal::mul('146', $bags)), 1));
     }
 

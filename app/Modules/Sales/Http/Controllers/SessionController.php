@@ -28,7 +28,7 @@ final class SessionController extends Controller
         $this->authorizeScreen([Permissions::SALE_CREATE, Permissions::SESSION_CLOSE, Permissions::CASH_GAP_VIEW]);
 
         return Inertia::render('shop/sessions', [
-            'sessions' => $sessions->list($this->currentUser($request)->id),
+            'sessions' => $sessions->list($this->currentUser($request)->id, $request->attributes->get('demo_site')),
             'denominations' => CashCount::DENOMINATIONS,
             'can' => ['view_gaps' => Gate::allows(Permissions::CASH_GAP_VIEW), 'close' => Gate::allows(Permissions::SESSION_CLOSE)],
         ]);
@@ -60,7 +60,7 @@ final class SessionController extends Controller
 
         return Inertia::render('shop/handovers', [
             'sessions' => $handovers->toDeclare($userId), 'to_remit' => $handovers->toRemit($userId),
-            'handovers' => $handovers->list($userId), 'remittances' => $handovers->remittances($userId),
+            'handovers' => $handovers->list($userId, $request->attributes->get('demo_site')), 'remittances' => $handovers->remittances($userId, $request->attributes->get('demo_site')),
             'can' => ['view_gaps' => Gate::allows(Permissions::CASH_GAP_VIEW)],
         ]);
     }

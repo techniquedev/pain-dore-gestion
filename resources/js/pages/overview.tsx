@@ -7,14 +7,15 @@ import { belowMinimumCard, compact, lockedAccountsCard } from '@/shared/attentio
 import { Badge, type BadgeVariant } from '@/shared/badge';
 import { Card } from '@/shared/card';
 import { type Column, DataTable } from '@/shared/data-table';
-import { formatDateTime, formatFcfa, formatMovementQuantity, formatQuantity, formatUnits, greeting, type MovementQuantity } from '@/shared/format';
+import { formatDateTime, formatFcfa, formatMovementQuantity, formatQuantity, formatUnits, type MovementQuantity } from '@/shared/format';
 import { KpiCard } from '@/shared/kpi-card';
 import { PageHeader } from '@/shared/page-header';
 import { SegmentedControl } from '@/shared/segmented-control';
-import { type Attention, type SharedData } from '@/types';
+import { type Attention } from '@/types';
 import { type AlertRow } from '@/types/delivery';
 import { type ProductionTotal } from '@/types/production';
-import { Link, router, usePage } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
+import { useState } from 'react';
 
 type Mode = 'day' | 'month' | 'year';
 
@@ -108,10 +109,6 @@ const siteColumns: Column<SiteRow>[] = [
                 <span className="tabular-nums">{formatFcfa(s.value)}</span>
             ),
     },
-    { key: 'orders', header: 'Bons en attente / écarts', align: 'right', cell: () => dash },
-    { key: 'bdl', header: 'BDL en transit / avec écart', align: 'right', cell: () => dash },
-    { key: 'out', header: 'Références en rupture', align: 'right', cell: () => dash },
-    { key: 'losses', header: 'Pertes boutique', align: 'right', cell: () => dash },
 ];
 
 const salesColumns = (period: string): Column<SalesRow>[] => [
@@ -173,15 +170,6 @@ const movementColumns: Column<MovementRow>[] = [
     { key: 'author', header: 'Par', cell: (m) => m.author ?? '—' },
 ];
 
-function Upcoming({ title, when }: { title: string; when: string }) {
-    return (
-        <Card className="bg-pd-head" title={<span className="text-pd-muted">{title}</span>}>
-            <p className="text-pd-muted text-sm font-medium">{when}</p>
-        </Card>
-    );
-}
-
-/** Tableau de bord Direction Générale (maquette §3) : stock, production et ventes réels, autres indicateurs annoncés par lot. */
 export default function Overview({
     period,
     sites,
@@ -195,34 +183,38 @@ export default function Overview({
     alerts,
     deliveryChanges,
 }: Props) {
-    const firstName = usePage<SharedData>().props.auth.user.name.split(' ')[0];
+    const [detail, setDetail] = useState<'sales' | 'production' | 'stock' | 'movements'>('sales');
+    const site = sites.find((item) => item.id === selectedSite);
+    const scope = selectedSite ? { site: selectedSite } : {};
+
     const stocksHref = route('stocks.index', selectedSite ? { site: selectedSite } : {});
     const cards = compact([belowMinimumCard(stock.below_count, stocksHref), lockedAccountsCard(attention)]);
     const visit = (patch: Record<string, string | null>) => {
         const next: Record<string, string | null> = { site: selectedSite, mode: period.mode, date: period.date, ...patch };
-        router.get(route('overview'), Object.fromEntries(Object.entries(next).filter(([, v]) => v)), { preserveState: true, replace: true });
+        router.get(
+            route('overview'),
+            { ...Object.fromEntries(Object.entries(next).filter(([, v]) => v)), ...(next.site ? {} : { all: '1' }) },
+            { preserveState: true, replace: true },
+        );
     };
 
     return (
         <AppLayout title="Tableau de bord">
-            <PageHeader
-                icon={SCREEN_ICONS.overview}
-                title={`${greeting()} ${firstName} !`}
-                subtitle={`Tableau de bord — période : ${period.label}, vue consolidée des ${sites.length} sites ou par site`}
-            />
-
-            <ActionCards cards={cards} />
-
-            <div className="mb-6 flex flex-wrap items-center gap-3">
-                <SegmentedControl
-                    label="Sites"
-                    options={[
-                        { value: 'all', label: `Vue consolidée (${sites.length} sites)` },
-                        ...sites.map((s) => ({ value: s.id, label: s.code })),
-                    ]}
-                    value={selectedSite ?? 'all'}
-                    onChange={(v) => visit({ site: v === 'all' ? null : v })}
-                />
+            <PageHeader icon={SCREEN_ICONS.overview} title="Tableau de bord" subtitle={site ? site.name : 'Tous les sites'} />
+            <div className="mb-5 flex flex-wrap items-center gap-3">
+                <select
+                    aria-label="Site"
+                    className="border-pd-line text-pd-ink h-11 w-full max-w-full rounded-xl border bg-white px-3 text-sm font-medium sm:w-auto"
+                    value={selectedSite ?? ''}
+                    onChange={(event) => visit({ site: event.target.value || null })}
+                >
+                    {sites.map((item) => (
+                        <option key={item.id} value={item.id}>
+                            {item.code} · {item.name}
+                        </option>
+                    ))}
+                    <option value="">Tous les sites</option>
+                </select>
                 <SegmentedControl
                     label="Période"
                     options={[
@@ -242,13 +234,13 @@ export default function Overview({
                 />
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-3 min-[430px]:grid-cols-2 xl:grid-cols-4">
                 <KpiCard
-                    label={`Ventes boutiques, ${period.label}`}
+                    label="Chiffre d’affaires"
                     value={formatFcfa(sales.turnover)}
-                    sub={`${sales.tickets} ${sales.tickets > 1 ? 'tickets' : 'ticket'} · aujourd’hui ${formatFcfa(sales.turnover_today)}`}
+                    sub={`${sales.tickets} ${sales.tickets > 1 ? 'tickets' : 'ticket'} · ${period.label}`}
                 />
-                <KpiCard label="Encaissements tournées (espèces / Mobile Money)" available={false} availableLabel="Disponible en S5" />
+
                 <KpiCard
                     label="Rendement boulangerie"
                     value={production.yield === null ? '—' : formatQuantity(production.yield)}
@@ -270,93 +262,98 @@ export default function Overview({
                         }
                     />
                 )}
-                {deliveryChanges !== null && (
-                    <KpiCard
-                        label="Modifications à valider"
-                        value={deliveryChanges}
-                        sub={
-                            <Link
-                                href={route('stocks.deliveries.index', { status: 'change_requested' })}
-                                className="text-pd-accent hover:text-pd-accent-strong font-semibold"
-                            >
-                                Voir les bons concernés
-                            </Link>
-                        }
-                    />
-                )}
-                <KpiCard label="Dépenses validées / en attente" available={false} availableLabel="Disponible en S6" />
                 {stock.value !== undefined && (
                     <KpiCard label="Valeur du stock matières" value={formatFcfa(stock.value)} sub="au coût de référence, à ce jour" />
                 )}
-                <KpiCard
-                    label="Matières sous le minimum"
-                    value={stock.below_count}
-                    sub={
-                        stock.below.length === 0 ? (
-                            'Aucune'
-                        ) : (
-                            <Link href={stocksHref} className="text-pd-accent hover:text-pd-accent-strong font-semibold">
-                                Voir le magasin et les stocks
-                            </Link>
-                        )
-                    }
+            </div>
+            <div className="mt-5">
+                <ActionCards cards={cards} />
+            </div>
+            <div className="text-pd-accent-strong my-5 flex flex-wrap gap-3 text-sm font-semibold">
+                <Link className="border-pd-line rounded-xl border bg-white px-4 py-3 hover:underline" href={route('shop.handovers.index')}>
+                    Vérifier les remises
+                </Link>
+                {deliveryChanges !== null && deliveryChanges > 0 && (
+                    <Link
+                        className="border-pd-line rounded-xl border bg-white px-4 py-3 hover:underline"
+                        href={route('stocks.deliveries.index', { status: 'change_requested' })}
+                    >
+                        Bons à modifier · {deliveryChanges} (réseau)
+                    </Link>
+                )}
+            </div>
+            <div className="overflow-x-auto">
+                <SegmentedControl
+                    label="Détail de l’activité"
+                    className="max-sm:grid max-sm:grid-cols-2"
+                    value={detail}
+                    onChange={setDetail}
+                    options={[
+                        { value: 'sales', label: 'Ventes' },
+                        { value: 'production', label: 'Production' },
+                        { value: 'stock', label: 'Stocks' },
+                        { value: 'movements', label: 'Mouvements' },
+                    ]}
                 />
             </div>
-
-            <section className="mt-8">
+            <section hidden={detail !== 'sales'} className="mt-4">
                 <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
-                    <h2 className="text-pd-ink text-base font-semibold">Chiffre d’affaires des boutiques</h2>
-                    <Link href={route('shop.sales.index')} className="text-pd-accent hover:text-pd-accent-strong text-sm font-semibold">
-                        Voir les tickets
+                    <h2 className="text-pd-ink text-base font-semibold">Ventes de la période</h2>
+                    <Link
+                        href={route('shop.sales.index', { ...scope, date: period.date })}
+                        className="text-pd-accent hover:text-pd-accent-strong text-sm font-semibold"
+                    >
+                        Tickets du jour sélectionné
                     </Link>
                 </div>
                 <DataTable columns={salesColumns(period.label)} rows={sales.rows} rowKey={(r) => r.id} empty="Aucun site dans ce périmètre." />
             </section>
 
-            <section className="mt-8">
+            <section hidden={detail !== 'production'} className="mt-4">
                 <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
                     <h2 className="text-pd-ink text-base font-semibold">Production</h2>
-                    <Link href={route('production.index')} className="text-pd-accent hover:text-pd-accent-strong text-sm font-semibold">
+                    <Link href={route('production.index', scope)} className="text-pd-accent hover:text-pd-accent-strong text-sm font-semibold">
                         Voir les lots
                     </Link>
                 </div>
                 <DataTable columns={productionColumns} rows={production.rows} rowKey={(r) => r.key} empty="Aucun site dans ce périmètre." />
             </section>
 
-            <section className="mt-8">
-                <h2 className="text-pd-ink mb-3 text-base font-semibold">Magasins de site et boutiques</h2>
+            <section hidden={detail !== 'stock'} className="mt-4">
+                <h2 className="text-pd-ink mb-3 text-base font-semibold">État des stocks</h2>
                 <DataTable columns={siteColumns} rows={siteRows} rowKey={(s) => s.id} empty="Aucun site dans ce périmètre." />
             </section>
 
-            <section className="mt-8">
+            <section hidden={detail !== 'movements'} className="mt-4">
                 <h2 className="text-pd-ink mb-3 text-base font-semibold">Derniers mouvements de stock</h2>
                 <DataTable columns={movementColumns} rows={movements} rowKey={(m) => m.id} empty="Aucun mouvement sur la période." />
             </section>
 
-            <div className="mt-8 grid gap-4 lg:grid-cols-2">
-                <Upcoming title="Tournées des livreurs" when="Disponible en S5" />
+            <div className="mt-6">
                 {alerts && (
-                    <Card title="Alertes ouvertes">
-                        <p className="text-pd-muted -mt-2 mb-3 text-[13px]">Jamais visibles par les opérateurs concernés</p>
-                        {alerts.latest.length === 0 ? (
-                            <p className="text-pd-muted text-sm">Aucune alerte ouverte.</p>
-                        ) : (
-                            <ul className="divide-pd-line grid divide-y">
-                                {alerts.latest.map((a) => (
-                                    <li key={a.id} className="py-3 first:pt-0 last:pb-0">
-                                        <Link href={route('alerts.index')} className="hover:text-pd-accent-strong block text-sm">
-                                            <span className="mb-1 flex flex-wrap items-center gap-2">
-                                                <span className="font-semibold">{a.number}</span>
-                                                <Badge variant={a.severity === 'high' ? 'danger' : 'warning'}>{a.severity_label}</Badge>
-                                                <span className="text-pd-muted text-xs">{formatDateTime(a.created_at)}</span>
-                                            </span>
-                                            {a.type_label} — {a.subject_number} ({a.site})
-                                        </Link>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </Card>
+                    <details>
+                        <summary className="cursor-pointer font-semibold">Détail des alertes ouvertes ({alerts.open_count})</summary>
+                        <Card className="mt-3">
+                            {alerts.latest.length === 0 ? (
+                                <p className="text-pd-muted text-sm">Aucune alerte ouverte.</p>
+                            ) : (
+                                <ul className="divide-pd-line grid divide-y">
+                                    {alerts.latest.map((a) => (
+                                        <li key={a.id} className="py-3 first:pt-0 last:pb-0">
+                                            <Link href={route('alerts.index')} className="hover:text-pd-accent-strong block text-sm">
+                                                <span className="mb-1 flex flex-wrap items-center gap-2">
+                                                    <span className="font-semibold">{a.number}</span>
+                                                    <Badge variant={a.severity === 'high' ? 'danger' : 'warning'}>{a.severity_label}</Badge>
+                                                    <span className="text-pd-muted text-xs">{formatDateTime(a.created_at)}</span>
+                                                </span>
+                                                {a.type_label} — {a.subject_number} ({a.site})
+                                            </Link>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </Card>
+                    </details>
                 )}
             </div>
         </AppLayout>

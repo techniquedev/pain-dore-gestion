@@ -51,7 +51,9 @@ export default function Oven({ batches }: { batches: Batch[] }) {
                                         {b.lines.map((l) => (
                                             <li key={l.id} className="flex justify-between gap-3 py-2 text-[15px]">
                                                 <span>{l.product}</span>
-                                                <span className="font-semibold tabular-nums">{pieces(l.shaped)} façonnées</span>
+                                                <span className="font-semibold tabular-nums">
+                                                    {pieces(l.shaped)} {b.expected_pieces === null ? 'façonnées' : 'attendues'}
+                                                </span>
                                             </li>
                                         ))}
                                     </ul>

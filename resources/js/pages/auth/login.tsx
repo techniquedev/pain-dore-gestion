@@ -1,5 +1,7 @@
+import { DemoAccountPicker } from '@/components/demo-account-picker';
 import { OnlineOnly } from '@/shared/online-only';
-import { Link, useForm } from '@inertiajs/react';
+import { type SharedData } from '@/types';
+import { Link, useForm, usePage } from '@inertiajs/react';
 import { LoaderCircle } from 'lucide-react';
 import { type FormEventHandler } from 'react';
 
@@ -13,6 +15,7 @@ type LoginForm = {
 };
 
 export default function Login({ status, canResetPassword }: { status?: string; canResetPassword: boolean }) {
+    const { demoAccounts = [] } = usePage<SharedData>().props;
     const { data, setData, post, processing, errors, reset } = useForm<LoginForm>({
         email: '',
         password: '',
@@ -27,6 +30,12 @@ export default function Login({ status, canResetPassword }: { status?: string; c
     return (
         <AuthLayout title="Connexion" description="Saisissez votre adresse e-mail et votre mot de passe.">
             {status && <div className="bg-pd-success-soft text-pd-success mb-6 rounded-[10px] px-4 py-3 text-sm font-medium">{status}</div>}
+
+            {demoAccounts.length > 0 && (
+                <div className="border-pd-line bg-pd-cream mb-6 rounded-xl border p-4">
+                    <DemoAccountPicker accounts={demoAccounts} />
+                </div>
+            )}
 
             <form className="grid gap-5" onSubmit={submit} noValidate>
                 <div className="grid gap-1.5">

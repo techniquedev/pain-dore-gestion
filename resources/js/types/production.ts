@@ -13,6 +13,7 @@ export interface IssueLine {
 
 /** Bon de sortie de matières vers un atelier. */
 export interface Issue {
+    bakery: boolean;
     id: string;
     number: string;
     status: 'issued' | 'confirmed' | 'refused';
@@ -71,6 +72,7 @@ export interface ProductionForm {
 export type BatchStatus = 'created' | 'in_oven' | 'baked' | 'stocked' | 'closed';
 
 export interface Batch {
+    expected_pieces: number | null;
     id: string;
     number: string;
     line: Workshop['line'];

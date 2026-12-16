@@ -9,7 +9,7 @@ import { checkNow } from './online-status';
 
 const PENDING_LOGOUT_KEY = 'pd.pendingLogout';
 
-function purge(): Promise<string[]> {
+export function clearOfflineSession(): Promise<string[]> {
     const cacheStorage = typeof caches === 'undefined' ? undefined : caches;
     const worker = 'serviceWorker' in navigator ? navigator.serviceWorker.controller : null;
 
@@ -17,7 +17,7 @@ function purge(): Promise<string[]> {
 }
 
 export async function switchUser(): Promise<void> {
-    await purge();
+    await clearOfflineSession();
     if (await checkNow()) {
         router.post(route('logout'));
 
@@ -43,7 +43,7 @@ export function hasPendingLogout(): boolean {
 export async function completePendingLogout(): Promise<boolean> {
     if (!hasPendingLogout() || !navigator.onLine) return false;
     try {
-        await purge();
+        await clearOfflineSession();
         const response = await fetch('/logout', {
             method: 'POST',
             credentials: 'same-origin',

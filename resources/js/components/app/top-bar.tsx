@@ -1,4 +1,5 @@
 import { ConnectionStatus } from '@/components/app/connection';
+import { DemoAccountPicker } from '@/components/demo-account-picker';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
@@ -11,11 +12,10 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useInstallPrompt } from '@/pwa/install';
 import { switchUser } from '@/pwa/session';
-import { Badge } from '@/shared/badge';
 import { formatDateTime } from '@/shared/format';
-import { type User } from '@/types';
-import { Link } from '@inertiajs/react';
-import { ChevronDown, Download, KeyRound, LogOut, Menu, RefreshCw, Share, Smartphone, SquarePlus, UserRound } from 'lucide-react';
+import { type SharedData, type User } from '@/types';
+import { Link, usePage } from '@inertiajs/react';
+import { ArrowRightLeft, ChevronDown, Download, KeyRound, LogOut, Menu, Share, Smartphone, SquarePlus, UserRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 function useNow(intervalMs = 30_000): Date {
@@ -41,6 +41,8 @@ function initials(name: string): string {
 }
 
 export function TopBar({ user, onOpenMenu }: { user: User; onOpenMenu: () => void }) {
+    const { demoAccounts = [] } = usePage<SharedData>().props;
+    const [accountPicker, setAccountPicker] = useState(false);
     const now = useNow();
     const context = [user.role_label, user.site_name].filter(Boolean).join(' · ');
     const { canInstall, showIosHelp, install } = useInstallPrompt();
@@ -53,15 +55,25 @@ export function TopBar({ user, onOpenMenu }: { user: User; onOpenMenu: () => voi
                 <Menu className="size-5" />
             </Button>
 
+            {demoAccounts.length > 0 && (
+                <Button
+                    variant="outline"
+                    size="sm"
+                    className="min-w-0 gap-2"
+                    onClick={() => setAccountPicker(true)}
+                    aria-label="Changer de compte"
+                    title="Changer de compte"
+                >
+                    <ArrowRightLeft className="size-4 shrink-0" />
+                    <span className="truncate">{demoAccounts.find((account) => account.id === user.id)?.name ?? 'Changer de compte'}</span>
+                </Button>
+            )}
             <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
-                <time dateTime={now.toISOString()} className="text-pd-muted hidden text-sm tabular-nums xl:block" title="Heure de Porto-Novo">
-                    {formatDateTime(now)}
-                </time>
-                {/* Statique pour l'instant : l'état réel arrivera avec la synchronisation. */}
-                <Badge variant="success" className="hidden md:inline-flex">
-                    <RefreshCw className="size-3" aria-hidden />
-                    Synchronisé
-                </Badge>
+                {demoAccounts.length === 0 && (
+                    <time dateTime={now.toISOString()} className="text-pd-muted hidden text-sm tabular-nums xl:block" title="Heure de Porto-Novo">
+                        {formatDateTime(now)}
+                    </time>
+                )}
                 <ConnectionStatus />
                 <DropdownMenu>
                     <DropdownMenuTrigger
@@ -98,6 +110,11 @@ export function TopBar({ user, onOpenMenu }: { user: User; onOpenMenu: () => voi
                                 <KeyRound className="size-4" aria-hidden /> Mot de passe
                             </Link>
                         </DropdownMenuItem>
+                        {demoAccounts.some((account) => account.id !== user.id) && (
+                            <DropdownMenuItem className="touch:min-h-11" onSelect={() => setAccountPicker(true)}>
+                                <ArrowRightLeft className="size-4" aria-hidden /> Changer de compte
+                            </DropdownMenuItem>
+                        )}
                         {canInstall && (
                             <DropdownMenuItem className="touch:min-h-11" onSelect={() => void install()} data-test="install-app">
                                 <Download className="size-4" aria-hidden /> Installer l’application
@@ -124,6 +141,16 @@ export function TopBar({ user, onOpenMenu }: { user: User; onOpenMenu: () => voi
                     </DropdownMenuContent>
                 </DropdownMenu>
             </div>
+
+            <Dialog open={accountPicker} onOpenChange={setAccountPicker}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Changer de compte</DialogTitle>
+                        <DialogDescription>Sélectionnez le compte de démonstration à ouvrir.</DialogDescription>
+                    </DialogHeader>
+                    <DemoAccountPicker accounts={demoAccounts} currentId={user.id} />
+                </DialogContent>
+            </Dialog>
 
             <Dialog open={iosHelp} onOpenChange={setIosHelp}>
                 <DialogContent>

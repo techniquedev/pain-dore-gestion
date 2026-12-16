@@ -1,91 +1,147 @@
 import { SCREEN_ICONS } from '@/components/app/navigation';
-import { type MaterialEntries, type ProductEntries, WorkshopSelect } from '@/components/production/run-fields';
-import { RunForm } from '@/components/production/run-form';
+import { FormError } from '@/components/delivery/form-error';
+import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { Card } from '@/shared/card';
 import { EmptyState } from '@/shared/empty-state';
+import { Field, NativeSelect } from '@/shared/form';
 import { formatQuantity } from '@/shared/format';
+import { OnlineFieldset } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
-import { type ProductionForm, type Workshop, type WorkshopProduct } from '@/types/production';
-import { useState } from 'react';
+import { type ProductionForm } from '@/types/production';
+import { Link, useForm } from '@inertiajs/react';
+import { Flame } from 'lucide-react';
+import { type FormEvent } from 'react';
 
-const EPS_GRAMS = 146;
-const BAG_GRAMS = 50_000;
-
-const grams = (value: string) => Math.round(Number(value.replace(',', '.')) * 1000) || 0;
-
-/** Aperçu du calcul (RG-01) ; le serveur refait le calcul exact à la validation. */
-function preview(workshop: Workshop, products: WorkshopProduct[], materials: MaterialEntries, made: ProductEntries) {
-    const dough = products.reduce((sum, p) => sum + Number(made[p.id] || 0) * Number(p.grams ?? 0), 0);
-    const flour = workshop.materials
-        .filter((m) => m.is_flour)
-        .reduce((sum, m) => {
-            const entry = materials[m.id];
-            const base = entry ? grams(entry.quantity) * (entry.unit === 'purchase' ? Number(m.purchase_factor ?? 1) : 1) : 0;
-
-            return sum + (m.stock_unit_code === 'g' ? base / 1000 : base);
-        }, 0);
-
-    return {
-        pieces: products.reduce((sum, p) => sum + Number(made[p.id] || 0), 0),
-        dough: (dough / 1000).toFixed(1),
-        eps: (dough / EPS_GRAMS).toFixed(0),
-        perBag: flour > 0 ? (dough / EPS_GRAMS / (flour / BAG_GRAMS)).toFixed(0) : null,
-    };
+interface ConfirmedIssue {
+    id: string;
+    number: string;
+    workshop_id: string;
+    materials: { name: string; quantity: string }[];
+    expected: Record<string, number>;
 }
 
-/** Boulanger : matières consommées et baguettes façonnées par format. */
-export default function Kneading({ form }: { form: ProductionForm }) {
-    const [workshopId, setWorkshopId] = useState(form.workshops[0]?.id ?? '');
-    const workshop = form.workshops.find((w) => w.id === workshopId);
-    const products = form.products.filter((p) => p.grams !== null);
+export default function Kneading({ form, issues, selectedIssue }: { form: ProductionForm; issues: ConfirmedIssue[]; selectedIssue: string | null }) {
+    const issueId = issues.find((issue) => issue.id === selectedIssue)?.id ?? (selectedIssue ? '' : (issues[0]?.id ?? ''));
+    const initialFormat = Object.keys(issues.find((issue) => issue.id === issueId)?.expected ?? {})[0] ?? '';
+    const { data, setData, post, processing, errors } = useForm({ issue_id: issueId, product_id: initialFormat, comment: '' });
+    const issue = issues.find((item) => item.id === data.issue_id);
+    const workshopNames = Object.fromEntries(form.workshops.map((workshop) => [workshop.id, workshop.name]));
+    const formats = form.products.filter((product) => issue?.expected[product.id]);
+    const expected = issue?.expected[data.product_id];
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+        post(route('production.kneading.from-issue'));
+    }
 
     return (
-        <AppLayout title="Nouvelle pétrissée">
+        <AppLayout title="Lancer une cuisson">
             <PageHeader
                 icon={SCREEN_ICONS.kneading}
-                title="Nouvelle pétrissée"
-                subtitle="Les matières utilisées, puis les baguettes façonnées par format"
+                title="Lancer une cuisson"
+                actions={
+                    <Button asChild variant="outline">
+                        <Link href={route('production.materials')}>Voir les réceptions</Link>
+                    </Button>
+                }
             />
-            {workshop ? (
-                <div className="grid gap-5">
-                    <WorkshopSelect workshops={form.workshops} value={workshopId} onChange={setWorkshopId} />
-                    <RunForm
-                        key={workshop.id}
-                        url={route('production.kneading.store')}
-                        workshop={workshop}
-                        products={products}
-                        productsTitle="Baguettes façonnées"
-                        productHint={(p) => `${formatQuantity(p.grams ?? '0')} g de pâte`}
-                        submitLabel="Valider la pétrissée"
-                        summary={(materials, made) => {
-                            const s = preview(workshop, products, materials, made);
-
-                            return (
-                                <dl className="border-pd-line grid grid-cols-2 gap-4 rounded-[14px] border bg-white px-6 py-5 sm:grid-cols-4">
-                                    <Figure label="Baguettes façonnées" value={formatQuantity(String(s.pieces))} />
-                                    <Figure label="Poids de pâte" value={formatQuantity(s.dough, 'kg')} />
-                                    <Figure label="Équivalent pain standard" value={formatQuantity(s.eps, 'EPS')} />
-                                    <Figure label="Rendement" value={s.perBag === null ? '—' : formatQuantity(s.perBag, 'EPS/sac')} />
-                                </dl>
-                            );
-                        }}
-                    />
-                </div>
-            ) : (
+            {issues.length === 0 ? (
                 <Card>
-                    <EmptyState icon={SCREEN_ICONS.kneading}>Votre site n’a pas d’atelier boulangerie actif.</EmptyState>
+                    <EmptyState icon={SCREEN_ICONS.kneading}>Aucun bon confirmé à utiliser.</EmptyState>
                 </Card>
+            ) : (
+                <form onSubmit={submit}>
+                    <OnlineFieldset>
+                        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                            <Card title="Préparer le lot">
+                                <div className="grid gap-5">
+                                    {selectedIssue && !issueId && <FormError>Ce bon n’est plus disponible pour une nouvelle cuisson.</FormError>}
+                                    <Field id="issue" label="Bon de sortie confirmé" error={errors.issue_id}>
+                                        <NativeSelect
+                                            id="issue"
+                                            required
+                                            value={data.issue_id}
+                                            onChange={(event) => {
+                                                const id = event.target.value;
+                                                const next = issues.find((item) => item.id === id);
+                                                setData({ ...data, issue_id: id, product_id: Object.keys(next?.expected ?? {})[0] ?? '' });
+                                            }}
+                                        >
+                                            <option value="">Choisir un bon…</option>
+                                            {issues.map((item) => (
+                                                <option key={item.id} value={item.id}>
+                                                    {item.number} · {workshopNames[item.workshop_id]}
+                                                </option>
+                                            ))}
+                                        </NativeSelect>
+                                    </Field>
+                                    {issue && (
+                                        <>
+                                            {formats.length ? (
+                                                <Field id="format" label="Format de pain" error={errors.product_id}>
+                                                    <NativeSelect
+                                                        id="format"
+                                                        value={data.product_id}
+                                                        onChange={(event) => setData('product_id', event.target.value)}
+                                                    >
+                                                        {formats.map((product) => (
+                                                            <option key={product.id} value={product.id}>
+                                                                {product.title}
+                                                            </option>
+                                                        ))}
+                                                    </NativeSelect>
+                                                </Field>
+                                            ) : (
+                                                <FormError>
+                                                    Aucun format ne peut être calculé avec la farine de ce bon et les recettes du catalogue.
+                                                </FormError>
+                                            )}
+                                        </>
+                                    )}
+                                    <Field id="comment" label="Commentaire (facultatif)" error={errors.comment}>
+                                        <textarea
+                                            id="comment"
+                                            rows={2}
+                                            maxLength={2000}
+                                            value={data.comment}
+                                            onChange={(event) => setData('comment', event.target.value)}
+                                            className="border-input w-full rounded-md border px-3 py-2"
+                                        />
+                                    </Field>
+                                    <FormError>{(errors as Record<string, string>).action}</FormError>
+                                </div>
+                            </Card>
+                            {issue && (
+                                <div className="grid gap-5">
+                                    {expected !== undefined && (
+                                        <div className="border-pd-accent/25 bg-pd-cream rounded-xl border p-5" aria-live="polite">
+                                            <p className="text-pd-ink text-sm font-semibold">Pains attendus</p>
+                                            <p className="text-pd-accent-strong mt-1 text-4xl font-bold tabular-nums">
+                                                {formatQuantity(String(expected))}
+                                            </p>
+                                            <p className="text-pd-muted mt-2 text-sm">Calculés à partir de la farine reçue et de la recette.</p>
+                                        </div>
+                                    )}
+                                    <Card title="Matières du bon">
+                                        <dl className="divide-pd-line divide-y">
+                                            {issue.materials.map((material) => (
+                                                <div key={material.name} className="flex justify-between gap-4 py-2.5 text-sm first:pt-0 last:pb-0">
+                                                    <dt className="text-pd-muted">{material.name}</dt>
+                                                    <dd className="text-right font-semibold tabular-nums">{material.quantity}</dd>
+                                                </div>
+                                            ))}
+                                        </dl>
+                                    </Card>
+                                </div>
+                            )}
+                        </div>
+                        <Button type="submit" size="lg" disabled={processing || !expected} className="w-full sm:w-auto sm:justify-self-start">
+                            <Flame aria-hidden="true" /> {processing ? 'Lancement…' : 'Lancer la cuisson'}
+                        </Button>
+                    </OnlineFieldset>
+                </form>
             )}
         </AppLayout>
-    );
-}
-
-function Figure({ label, value }: { label: string; value: string }) {
-    return (
-        <div>
-            <dt className="text-pd-muted text-[13px]">{label}</dt>
-            <dd className="text-pd-ink text-xl font-bold tabular-nums">{value}</dd>
-        </div>
     );
 }

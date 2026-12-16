@@ -27,7 +27,15 @@ final class Navigation
             }
             $groups[$screen['group']][] = [
                 'key' => $screen['key'],
-                'label' => $screen['label'],
+                'label' => match ($screen['key']) {
+                    'kneading' => 'Lancer une cuisson',
+                    'oven' => 'Fours et résultats',
+                    'issues' => 'Envoyer à l’atelier',
+                    'stock' => 'État des stocks',
+                    'production' => 'Lots et rendements',
+                    'handovers' => 'Remises de caisse',
+                    default => $screen['label'],
+                },
                 'url' => route($screen['route'], absolute: false),
                 'route' => $screen['route'],
             ];
@@ -39,6 +47,9 @@ final class Navigation
                 $result[] = ['key' => $key, 'label' => $label, 'screens' => $groups[$key]];
             }
         }
+
+        $order = ['pilotage', 'stocks', 'production', 'shop', 'commercial', 'purchasing', 'admin'];
+        usort($result, fn (array $a, array $b) => array_search($a['key'], $order, true) <=> array_search($b['key'], $order, true));
 
         return $result;
     }

@@ -31,7 +31,7 @@ interface Confirming {
     number: string;
     url: string;
     description: string;
-    /** Montant annoncé : envoyé par le serveur à la Direction seulement. */
+    /** Montant annoncé si le compte a accès à ce montant. */
     announced?: number;
 }
 
@@ -55,7 +55,7 @@ const who = (name: string | null, date: string | null) => (
     </span>
 );
 
-/** Colonnes de montants : la Direction seulement (le serveur ne les envoie pas aux autres). */
+/** Affiche les colonnes financières auxquelles le compte a accès. */
 function money<T>(show: boolean, columns: Column<T>[]): Column<T>[] {
     return show ? columns : [];
 }
@@ -72,10 +72,22 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 /**
  * Boutique › Remise des recettes : qui a compté remet l'argent ; le gérant du site et la Direction
  * confirment chacun ce qu'ils reçoivent, dans n'importe quel ordre. Le gérant verse ensuite à la
- * Direction ce qu'elle n'a pas déjà reçu. Le gérant confirme sans voir le montant annoncé ; la Direction le voit.
+ * Direction ce qu'elle n'a pas déjà reçu.
  */
 export default function Handovers({ sessions, to_remit, handovers, remittances, can }: Props) {
     const [confirming, setConfirming] = useState<Confirming | null>(null);
+
+    const pending = handovers.filter((handover) => handover.can_confirm);
+    const history = handovers.filter((handover) => !handover.can_confirm);
+
+    function confirmHandover(handover: CashHandover) {
+        setConfirming({
+            number: `la remise ${handover.number}`,
+            url: route('shop.handovers.confirm', handover.id),
+            description: `Comptez l’argent remis par ${handover.declared_by ?? 'le vendeur'}, puis saisissez ce que vous avez reçu.`,
+            announced: handover.declared_amount,
+        });
+    }
 
     const handoverColumns: Column<CashHandover>[] = [
         {
@@ -91,10 +103,11 @@ export default function Handovers({ sessions, to_remit, handovers, remittances, 
             ),
         },
         { key: 'declared', header: 'Remise par', cell: (h) => who(h.declared_by, h.declared_at) },
-        ...money<CashHandover>(can.view_gaps, [
-            { key: 'kept', header: 'Fond laissé', align: 'right', cell: (h) => amount(h.kept_amount) },
-            { key: 'amount', header: 'Montant remis', align: 'right', cell: (h) => amount(h.declared_amount) },
-        ]),
+        ...money<CashHandover>(can.view_gaps, [{ key: 'kept', header: 'Fond laissé', align: 'right', cell: (h) => amount(h.kept_amount) }]),
+        ...money<CashHandover>(
+            handovers.some((h) => h.declared_amount !== undefined),
+            [{ key: 'amount', header: 'Montant transmis', align: 'right', cell: (h) => amount(h.declared_amount) }],
+        ),
         {
             key: 'received',
             header: 'Reçue par le gérant',
@@ -102,7 +115,7 @@ export default function Handovers({ sessions, to_remit, handovers, remittances, 
         },
         ...money<CashHandover>(can.view_gaps, [
             { key: 'received_amount', header: 'Montant reçu', align: 'right', cell: (h) => amount(h.received_amount) },
-            { key: 'gap', header: 'Écart', align: 'right', cell: (h) => gap(h.gap_amount) },
+            { key: 'gap', header: 'Écart caissière / gérant', align: 'right', cell: (h) => gap(h.gap_amount) },
         ]),
         {
             key: 'direction',
@@ -114,29 +127,6 @@ export default function Handovers({ sessions, to_remit, handovers, remittances, 
             { key: 'direction_gap', header: 'Écart', align: 'right', cell: (h) => gap(h.direction_gap) },
         ]),
         { key: 'remittance', header: 'Versement à la Direction', cell: (h) => <RemittanceStage handover={h} /> },
-        {
-            key: 'actions',
-            header: <span className="sr-only">Actions</span>,
-            align: 'right',
-            cell: (h) =>
-                h.can_confirm && (
-                    <OnlineOnly>
-                        <Button
-                            size="sm"
-                            onClick={() =>
-                                setConfirming({
-                                    number: `la remise ${h.number}`,
-                                    url: route('shop.handovers.confirm', h.id),
-                                    description: `Comptez l’argent remis par ${h.declared_by ?? 'le vendeur'}, puis saisissez ce que vous avez reçu.`,
-                                    announced: h.declared_amount,
-                                })
-                            }
-                        >
-                            Confirmer
-                        </Button>
-                    </OnlineOnly>
-                ),
-        },
     ];
 
     const remittanceColumns: Column<CashRemittance>[] = [
@@ -189,11 +179,47 @@ export default function Handovers({ sessions, to_remit, handovers, remittances, 
 
     return (
         <AppLayout title="Remise des recettes">
-            <PageHeader
-                icon={SCREEN_ICONS.handovers}
-                title="Remise des recettes"
-                subtitle="Après la clôture, le gérant du site et la Direction confirment chacun ce qu’ils reçoivent. Le gérant verse à la Direction ce qu’elle n’a pas déjà reçu"
-            />
+            <PageHeader icon={SCREEN_ICONS.handovers} title="Remise des recettes" />
+            {pending.length > 0 && (
+                <Section title="Remises à confirmer">
+                    <ul className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+                        {pending.map((handover) => (
+                            <li key={handover.id}>
+                                <Card title={handover.number}>
+                                    <div className="grid gap-4">
+                                        <p className="text-pd-muted text-sm">
+                                            {handover.site} · Caisse {handover.session_number}
+                                        </p>
+                                        <dl className="grid gap-2 text-sm">
+                                            <div className="flex justify-between gap-3">
+                                                <dt className="text-pd-muted">Transmise par</dt>
+                                                <dd className="text-right">{who(handover.declared_by, handover.declared_at)}</dd>
+                                            </div>
+                                            {handover.declared_amount !== undefined && (
+                                                <div className="border-pd-line flex flex-wrap items-baseline justify-between gap-x-3 border-t pt-2">
+                                                    <dt>Montant transmis</dt>
+                                                    <dd className="text-pd-accent-strong text-xl font-bold">{amount(handover.declared_amount)}</dd>
+                                                </div>
+                                            )}
+                                            {handover.gap_amount != null && (
+                                                <div className="flex justify-between gap-3">
+                                                    <dt>Écart caissière / gérant</dt>
+                                                    <dd>{gap(handover.gap_amount)}</dd>
+                                                </div>
+                                            )}
+                                        </dl>
+                                        <OnlineOnly>
+                                            <Button className="w-full sm:w-auto sm:justify-self-start" onClick={() => confirmHandover(handover)}>
+                                                Confirmer la réception
+                                            </Button>
+                                        </OnlineOnly>
+                                    </div>
+                                </Card>
+                            </li>
+                        ))}
+                    </ul>
+                </Section>
+            )}
             {sessions.length > 0 && (
                 <section className="mb-8 grid gap-4 lg:grid-cols-2" aria-label="Recettes à remettre">
                     {sessions.map((s) => (
@@ -218,10 +244,10 @@ export default function Handovers({ sessions, to_remit, handovers, remittances, 
                     />
                 </Section>
             )}
-            <Section title="Remises des vendeurs">
+            <Section title="Historique des remises">
                 <DataTable
                     columns={handoverColumns}
-                    rows={handovers}
+                    rows={history}
                     rowKey={(h) => h.id}
                     rowTone={(h) => (h.gap_amount || h.direction_gap ? 'danger' : h.status === 'pending' ? 'warning' : null)}
                     empty={<EmptyState icon={SCREEN_ICONS.handovers}>Aucune remise.</EmptyState>}

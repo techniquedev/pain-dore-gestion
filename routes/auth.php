@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\ConfirmablePasswordController;
+use App\Http\Controllers\Auth\DemoAccountController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use Illuminate\Support\Facades\Route;
 
 // Pas d'inscription publique ni de vérification d'e-mail : les comptes sont
 // créés par un administrateur (permission identity.user.manage).
+
+Route::post('demo/account', [DemoAccountController::class, 'store'])->middleware('throttle:20,1')->name('demo.account');
 
 Route::middleware('guest')->group(function () {
     Route::get('login', [AuthenticatedSessionController::class, 'create'])

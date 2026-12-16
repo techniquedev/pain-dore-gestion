@@ -150,6 +150,32 @@ it('refuse un bon de sortie avec un motif, sans mouvement', function () {
         ->and(prodLevel('E02', 'MP-0001'))->toBe('150.000');
 });
 
+it('lance une seule cuisson depuis un bon confirmé et enregistre la production réelle', function () {
+    prodStock('E02', ['MP-0001' => '50']);
+    prodAs('magasinier.site1');
+    prodIssue(lines: ['MP-0001' => '50'])->assertSessionHasNoErrors();
+    $issue = DB::table('workshop_issues')->sole();
+    $productId = prodSku('PF-0001');
+    $payload = ['issue_id' => $issue->id, 'product_id' => $productId];
+
+    prodAs('boulanger');
+    $this->post('/production/kneading/from-issue', $payload)->assertSessionHasErrors('action');
+    $this->post("/production/materials/{$issue->id}/confirm")->assertSessionHasNoErrors();
+    $this->get('/production/kneading')->assertInertia(fn (Assert $p) => $p->where('issues.0.expected.'.$productId, 533));
+
+    $this->post('/production/kneading/from-issue', $payload)->assertSessionHasNoErrors()->assertRedirect('/production/oven');
+    $this->post('/production/kneading/from-issue', $payload)->assertSessionHasErrors('action');
+    $batch = DB::table('production_batches')->sole();
+    expect($batch)->status->toBe('in_oven')->shaped_total->toBe(533)
+        ->and(DB::table('production_run_inputs')->sole()->quantity)->toBe('50.000')
+        ->and(prodLevel('E04', 'MP-0001'))->toBe('0.000');
+
+    prodBake($batch->id, [['id' => prodLine($batch->id), 'good' => 500, 'scraps' => [prodScrap(5)]]])->assertSessionHasNoErrors();
+    expect(DB::table('production_batches')->sole())->status->toBe('closed')->shaped_total->toBe(505)
+        ->good_total->toBe(500)->scrap_total->toBe(5)
+        ->and(DB::table('production_runs')->sole())->expected_pieces->toBe(533)->yield_per_bag->toBe('518.84');
+});
+
 it('enregistre une pétrissée : stock d’atelier, rendement, lot créé (RG-01)', function () {
     $batch = prodKnead(['PF-0001' => 400, 'PF-0002' => 200]);
     $run = DB::table('production_runs')->first();

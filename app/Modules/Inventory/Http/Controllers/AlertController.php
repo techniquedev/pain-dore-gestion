@@ -23,7 +23,7 @@ final class AlertController extends Controller
         $manage = Gate::allows(Permissions::ALERT_MANAGE);
 
         return Inertia::render('alerts/index', [
-            'alerts' => $manage ? $alerts->list() : $alerts->expiries($this->currentUser($request)->id),
+            'alerts' => $manage ? $alerts->list(false, $request->attributes->get('demo_site')) : $alerts->expiries($this->currentUser($request)->id),
             'can' => ['manage' => $manage],
         ]);
     }
