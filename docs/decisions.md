@@ -175,3 +175,13 @@ Choix faits en l'absence de réponse de la cliente (**à confirmer**) :
 - **Historique** : les deux confirmations éventuelles (qui, date), puis le versement. Montants (reçu par le gérant, reçu par la direction, écarts) pour la direction seulement.
 - **Données existantes** : les remises confirmées qui n'étaient pas à verser (reçues par la direction, ou antérieures à la chaîne) passent du côté direction.
 - **Démo (SITE-01)** : ajout d'une remise reçue juste par la direction elle-même, que le gérant peut encore confirmer et qui n'est pas à verser.
+
+## 16/12/2026 : la caissière voit le montant attendu de sa caisse
+
+**Demandé** (retour de la cliente) : la caissière voit le montant attendu de sa caisse avant de la clôturer. Cette section l'emporte sur « Clôture à l'aveugle » du 08/12/2026.
+
+- **Exception limitée** : `expected_amount` (fond + ventes en espèces non annulées) n'est envoyé à la caissière que sur `/shop/register`, pour sa propre session ouverte. Il disparaît dès la clôture.
+- **Toujours réservés à la direction** : l'écart, l'attendu des sessions clôturées, les montants des remises dans l'historique. La caissière ne voit rien des autres caisses.
+- **Conséquence** : elle connaît l'attendu et son comptage, elle peut donc calculer son écart. L'écart ouvre toujours une alerte à la direction.
+- **À confirmer** : le boutiquier et l'agent commercial, qui tiennent aussi leur propre caisse, passent par le même écran et reçoivent le même montant.
+- Test : `tests/Feature/ConfidentialityTest.php`.

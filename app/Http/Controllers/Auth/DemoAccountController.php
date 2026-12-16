@@ -56,7 +56,8 @@ final class DemoAccountController extends Controller
 
     public function store(Request $request, RecordLoginAttempt $attempts): Response
     {
-        abort_unless(self::enabled($request), 404);
+        // Comptes de démo purgés (demo:purge) : la route n'existe plus, même en local.
+        abort_unless(self::enabled($request) && self::eligible()->exists(), 404);
         $data = $request->validate(['account' => ['required', 'uuid']]);
         $target = self::eligible()->whereKey($data['account'])->first();
         if ($target === null || ! password_verify(DemoSeeder::PASSWORD, $target->getAuthPassword())) {

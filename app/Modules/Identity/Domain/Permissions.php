@@ -108,7 +108,7 @@ final class Permissions
 
     public const SALE_CANCEL = 'sales.sale.cancel';
 
-    /** Montant attendu et écart des sessions de caisse (RG-10 : jamais pour qui tient la caisse). */
+    /** Montant attendu et écart des sessions de caisse (RG-10). Qui tient la caisse ne voit que l'attendu de sa propre session ouverte. */
     public const CASH_GAP_VIEW = 'sales.session.view_gaps';
 
     /** Caisse oubliée : clôturer celle d'un autre vendeur. */

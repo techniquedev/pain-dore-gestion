@@ -48,9 +48,6 @@ final class Navigation
             }
         }
 
-        $order = ['pilotage', 'stocks', 'production', 'shop', 'commercial', 'purchasing', 'admin'];
-        usort($result, fn (array $a, array $b) => array_search($a['key'], $order, true) <=> array_search($b['key'], $order, true));
-
         return $result;
     }
 }

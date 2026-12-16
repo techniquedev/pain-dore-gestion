@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\Identity\Application\MoneyGuard;
+use App\Modules\Sales\Application\Actions\OpenCashSession;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -65,7 +66,7 @@ it('réserve les montants en FCFA à la direction, sur tous les écrans', functi
         'magasinier.site1@paindore.demo' => [...$stocks, '/stocks/issues', '/stocks/shelf'],
         'gerant.site1@paindore.demo' => ['/production', $batch, '/stocks/shelf', '/shop/sales', $ticket, '/shop/sessions', '/shop/handovers'],
         'boulanger@paindore.demo' => ['/home', '/production/materials', '/production/kneading', '/production/oven', '/production/my-batches', '/production/scraps', '/production/yields', $batch],
-        // La caisse montre prix et totaux des tickets, jamais le chiffre d'affaires ni l'attendu.
+        // La caisse montre prix et totaux des tickets, jamais le chiffre d'affaires ; l'attendu, voir l'exception plus bas.
         'caissiere.site1@paindore.demo' => ['/home', '/shop/register', '/shop/sales', $ticket, '/shop/sessions', '/shop/handovers'],
         'patissiere@paindore.demo' => ['/home', '/production/materials', '/production/run', '/production/expiries', '/production/stock'],
     ];
@@ -74,6 +75,11 @@ it('réserve les montants en FCFA à la direction, sur tous les écrans', functi
         foreach ($urls as $url) {
             $money = array_diff([...MoneyGuard::FIELDS, 'amount'], ['value']);
             $props = propsFor($email, $url);
+            // Seule exception (décision du 16/12/2026) : l'attendu de sa propre session ouverte, à cet endroit précis.
+            if ($email === 'caissiere.site1@paindore.demo' && $url === '/shop/register') {
+                expect($props['session'])->toHaveKey('expected_amount');
+                unset($props['session']['expected_amount']);
+            }
             expect(forbiddenKeys($props, $money))->toBe([], "{$email} {$url}")
                 ->and(forbiddenKeys($props['overview'] ?? $props['stock']['overview'] ?? [], ['value']))->toBe([], "{$email} {$url}");
         }
@@ -85,6 +91,38 @@ it('réserve les montants en FCFA à la direction, sur tous les écrans', functi
         ->and(allKeys(propsFor('directeur@paindore.demo', '/overview')))->toContain('turnover', 'turnover_today')
         ->and(allKeys(propsFor('directeur@paindore.demo', '/shop/sessions')))->toContain('expected_amount', 'gap_amount')
         ->and(allKeys(propsFor('directeur@paindore.demo', '/stocks/evolution')))->toContain('values');
+});
+
+it('ne montre à la caissière que l’attendu de sa propre caisse ouverte, sans écart, remise ni autre caisse', function () {
+    $this->seed(DemoSeeder::class);
+    $email = 'caissiere.site1@paindore.demo';
+    $mine = DB::table('cash_sessions')->where('status', 'open')->where('cashier_id', DB::table('users')->where('email', $email)->value('id'))->sole();
+    $cash = (int) DB::table('sales')->where('session_id', $mine->id)->where('status', 'completed')->where('payment_method', 'cash')->sum('total_amount');
+
+    // Une collègue du même site a aussi sa caisse ouverte, avec un fond reconnaissable.
+    $colleague = Fixtures::user('cashier', (string) $mine->site_id);
+    app(OpenCashSession::class)->handle($colleague, (string) $mine->warehouse_id, 987650);
+    $other = DB::table('cash_sessions')->where('cashier_id', $colleague)->sole();
+
+    $session = propsFor($email, '/shop/register')['session'];
+    expect(array_keys($session))->toEqualCanonicalizing(['number', 'site', 'opening_amount', 'expected_amount', 'warehouse_id', 'opened_at'])
+        ->and($session['number'])->toBe($mine->number)
+        ->and($session['expected_amount'])->toBe((int) $mine->opening_amount + $cash);
+
+    $private = ['gap_amount', 'cash_total', 'mobile_total', 'declared_amount', 'kept_amount', 'received_amount', 'direction_amount', 'direction_gap', 'remit_amount'];
+    $closed = DB::table('cash_sessions')->where('status', 'closed')->where('closed_by', $mine->cashier_id)->pluck('id');
+    expect($closed)->not->toBeEmpty();
+    $reports = $closed->map(fn ($id) => "/shop/sessions/{$id}/report")->all();
+    foreach (['/home', '/shop/register', '/shop/sales', '/shop/sessions', '/shop/handovers', ...$reports] as $url) {
+        $props = propsFor($email, $url);
+        expect(forbiddenKeys($props, $url === '/shop/register' ? $private : [...$private, 'expected_amount']))->toBe([], $url)
+            ->and((string) json_encode($props))->not->toContain($other->number)->not->toContain('987650');
+    }
+
+    // Caisse clôturée : l'attendu disparaît aussitôt.
+    $this->post('/shop/register/close', ['counts' => ['10000' => 1]])->assertSessionHasNoErrors();
+    expect(propsFor($email, '/shop/register')['session'])->toBeNull()
+        ->and(forbiddenKeys(propsFor($email, '/shop/sessions'), [...$private, 'expected_amount']))->toBe([]);
 });
 
 it('réserve les quantités envoyées au magasinier central et à la direction', function () {

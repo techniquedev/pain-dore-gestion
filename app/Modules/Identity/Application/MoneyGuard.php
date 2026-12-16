@@ -13,7 +13,8 @@ use App\Modules\Identity\Domain\Permissions;
  *
  * Un nouveau champ en FCFA envoyé à un écran s'ajoute à FIELDS. Exceptions : les prix et totaux
  * d'un ticket (unit_price, line_total, total_amount…), que la caisse montre au client, et les
- * montants d'une clôture ou d'une remise (cash_sales, counted_amount…) pour qui l'a comptée.
+ * montants d'une clôture ou d'une remise (cash_sales, counted_amount…) pour qui l'a comptée, et
+ * l'attendu (expected_amount) de sa propre caisse ouverte (décision du 16/12/2026).
  */
 final class MoneyGuard
 {
