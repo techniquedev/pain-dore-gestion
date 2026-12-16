@@ -168,20 +168,29 @@ Choix faits en l'absence de réponse de la cliente (**à confirmer**) :
 
 - **Deux confirmations** : `cash_handovers.received_*` pour le gérant, `direction_*` pour la direction (migration `handover_dual_confirmation`). La confirmation de l'un ne retire pas le champ à l'autre. On ne confirme pas sa propre remise.
 - **Droits** : `sales.handover.confirm` revient à la direction (migration `director_confirms_handovers`). Qui porte aussi `sales.remittance.confirm` confirme côté direction, les autres côté gérant. Sur un site sans gérant actif, la direction confirme seule.
-- **Gérant** : il confirme sans voir le montant annoncé. **Direction** : elle voit le montant annoncé par le vendeur, compte, puis saisit le montant reçu ; pour un versement, elle voit le montant annoncé par le gérant.
+- **Gérant** (règle remplacée le 16/12/2026) : il voit le montant annoncé par le vendeur, compte, puis saisit le montant reçu. Il arbitre ainsi en cas de problème entre caisses. **Direction** : elle voit le montant annoncé par le vendeur, compte, puis saisit le montant reçu ; pour un versement, elle voit le montant annoncé par le gérant.
 - **Écarts** : chaque montant saisi est comparé au montant remis. Tout écart ouvre une alerte `handover_gap` à la direction, avec l'écart, qui a remis et qui a confirmé (gérant du site ou direction). Le gérant ne voit jamais ces alertes.
 - **« Remettre à la direction »** : regroupe les remises que le gérant a reçues, sauf celles que la direction a déjà confirmées (l'argent est chez elle). Une remise déjà versée ne se confirme plus côté direction : la direction confirme le versement.
 - **À faire** (tableau de bord) : les remises que personne n'a encore confirmées, les remises à verser, les versements à confirmer. Une remise déjà confirmée par l'autre côté reste confirmable sans être comptée.
-- **Historique** : les deux confirmations éventuelles (qui, date), puis le versement. Montants (reçu par le gérant, reçu par la direction, écarts) pour la direction seulement.
+- **Historique** : les deux confirmations éventuelles (qui, date), puis le versement. Le montant annoncé est visible du gérant et de la direction ; le fond laissé, les montants reçus et les écarts, de la direction seulement.
 - **Données existantes** : les remises confirmées qui n'étaient pas à verser (reçues par la direction, ou antérieures à la chaîne) passent du côté direction.
 - **Démo (SITE-01)** : ajout d'une remise reçue juste par la direction elle-même, que le gérant peut encore confirmer et qui n'est pas à verser.
 
-## 16/12/2026 : la caissière voit le montant attendu de sa caisse
+## 16/12/2026 : chaque vendeur voit le montant attendu de sa caisse
 
-**Demandé** (retour de la cliente) : la caissière voit le montant attendu de sa caisse avant de la clôturer. Cette section l'emporte sur « Clôture à l'aveugle » du 08/12/2026.
+**Demandé** (retour de la cliente) : la caissière, le boutiquier et l'agent commercial voient le montant attendu de leur propre caisse avant de la clôturer. Cette section l'emporte sur « Clôture à l'aveugle » du 08/12/2026.
 
-- **Exception limitée** : `expected_amount` (fond + ventes en espèces non annulées) n'est envoyé à la caissière que sur `/shop/register`, pour sa propre session ouverte. Il disparaît dès la clôture.
-- **Toujours réservés à la direction** : l'écart, l'attendu des sessions clôturées, les montants des remises dans l'historique. La caissière ne voit rien des autres caisses.
-- **Conséquence** : elle connaît l'attendu et son comptage, elle peut donc calculer son écart. L'écart ouvre toujours une alerte à la direction.
-- **À confirmer** : le boutiquier et l'agent commercial, qui tiennent aussi leur propre caisse, passent par le même écran et reçoivent le même montant.
+- **Exception limitée** : `expected_amount` (fond + ventes en espèces non annulées) n'est envoyé au vendeur que sur `/shop/register`, pour sa propre session ouverte. Il disparaît dès la clôture.
+- **Toujours réservés à la direction** : l'écart, l'attendu des sessions clôturées, les montants des remises dans l'historique. Un vendeur ne voit rien des autres caisses, même au même point de vente.
+- **Conséquence** : le vendeur connaît l'attendu et son comptage, il peut donc calculer son écart. L'écart ouvre toujours une alerte à la direction.
 - Test : `tests/Feature/ConfidentialityTest.php`.
+
+## 16/12/2026 : fond de caisse contrôlé à l'ouverture
+
+**Demandé** : la vendeuse compte le fond trouvé dans le tiroir. S'il diffère du fond laissé à la clôture précédente du même tiroir, le gérant du site et la direction reçoivent une alerte.
+
+- **Même tiroir = même point de vente** (stock de vente) : les caisses ne sont pas nommées (08/12/2026). La première ouverture qui suit une clôture est comparée au fond laissé (`cash_handovers.kept_amount`). **Limite** : avec plusieurs tiroirs au même point de vente, les caisses peuvent être comparées entre elles ; il faudrait alors nommer les caisses.
+- **Alerte `opening_gap`** (élevée), sans tolérance : écart, fond laissé et fond trouvé, les deux vendeuses, heures de clôture et d'ouverture (et qui a compté, pour une caisse oubliée).
+- **Remise faite après l'ouverture suivante** (caisse oubliée) : le contrôle a lieu à ce moment, quand le fond laissé est connu.
+- **Gérant** : il lit ces alertes pour son site (`sales.session.close_other`), montants compris, avec un rappel à l'accueil. C'est une exception à « fond laissé réservé à la direction ». La direction les traite.
+- **Vendeuse** : l'ouverture est acceptée et rien ne lui signale l'écart.

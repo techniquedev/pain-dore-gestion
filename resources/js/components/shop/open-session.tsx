@@ -33,8 +33,8 @@ export function OpenSession({ locations }: { locations: Warehouse[] }) {
                     </Field>
                     <Field
                         id="opening"
-                        label="Fond de caisse (FCFA)"
-                        hint="Espèces présentes dans le tiroir. Mettre 0 s’il est vide."
+                        label="Fond trouvé dans le tiroir (FCFA)"
+                        hint="Comptez les espèces du tiroir avant d’ouvrir. Mettre 0 s’il est vide."
                         error={formErrors.opening_amount}
                     >
                         <Input

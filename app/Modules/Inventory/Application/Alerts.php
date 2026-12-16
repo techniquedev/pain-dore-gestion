@@ -16,7 +16,8 @@ use stdClass;
 
 /**
  * Lecture des alertes. list() et openCount() sont réservées à la direction : l'appelant
- * vérifie inventory.alert.manage. Le gérant ne lit que les péremptions de ses sites.
+ * vérifie inventory.alert.manage. Le gérant ne lit que les péremptions et les écarts de fond à
+ * l'ouverture des caisses de ses sites.
  */
 final class Alerts
 {
@@ -27,9 +28,12 @@ final class Alerts
         'expiry_j2' => 'Péremption dans 2 jours', 'expiry_j1' => 'Péremption demain',
         'cash_gap' => 'Écart de caisse', 'handover_gap' => 'Écart de remise des recettes',
         'unissued_consumption' => 'Consommé sans sortie de stock', 'remittance_gap' => 'Écart de versement à la direction',
+        'opening_gap' => 'Écart de fond à l’ouverture',
     ];
 
     private const EXPIRY = ['expiry_j2', 'expiry_j1'];
+
+    private const OPENING = 'opening_gap';
 
     private const SEVERITIES = ['high' => 'Élevée', 'medium' => 'Moyenne'];
 
@@ -49,10 +53,12 @@ final class Alerts
             ->when($siteId !== null, fn ($q) => $q->where('a.site_id', $siteId)), $limit);
     }
 
-    /** @return list<array<string, mixed>> péremptions des sites où l'utilisateur a inventory.expiry.view */
-    public function expiries(string $userId): array
+    /** @return list<array<string, mixed>> péremptions (inventory.expiry.view) et écarts de fond (sales.session.close_other) de ses sites */
+    public function forManager(string $userId): array
     {
-        return $this->rows($this->expiryQuery($userId), 200);
+        return $this->rows(DB::table('alerts as a')->where(fn (Builder $q) => $q
+            ->where(fn (Builder $q) => $q->whereIn('a.type', self::EXPIRY)->whereIn('a.site_id', $this->siteIds($userId, Permissions::EXPIRY_VIEW)))
+            ->orWhere(fn (Builder $q) => $q->where('a.type', self::OPENING)->whereIn('a.site_id', $this->siteIds($userId, Permissions::SESSION_CLOSE)))), 200);
     }
 
     public function openExpiries(string $userId): int
@@ -60,11 +66,21 @@ final class Alerts
         return $this->expiryQuery($userId)->where('a.status', '<>', AlertStatus::Closed->value)->count();
     }
 
+    public function openOpeningGaps(string $userId): int
+    {
+        return DB::table('alerts')->where('type', self::OPENING)->where('status', '<>', AlertStatus::Closed->value)
+            ->whereIn('site_id', $this->siteIds($userId, Permissions::SESSION_CLOSE))->count();
+    }
+
     private function expiryQuery(string $userId): Builder
     {
-        $sites = array_filter($this->sites->all(), fn (array $s) => $this->authorizer->allows($userId, Permissions::EXPIRY_VIEW, $s['id']));
+        return DB::table('alerts as a')->whereIn('a.type', self::EXPIRY)->whereIn('a.site_id', $this->siteIds($userId, Permissions::EXPIRY_VIEW));
+    }
 
-        return DB::table('alerts as a')->whereIn('a.type', self::EXPIRY)->whereIn('a.site_id', array_column($sites, 'id'));
+    /** @return list<string> */
+    private function siteIds(string $userId, string $permission): array
+    {
+        return array_values(array_column(array_filter($this->sites->all(), fn (array $s) => $this->authorizer->allows($userId, $permission, $s['id'])), 'id'));
     }
 
     /** @return list<array<string, mixed>> */

@@ -10,6 +10,7 @@ import {
     expiriesCard,
     lastMovementCard,
     lockedAccountsCard,
+    openingGapsCard,
     ovenCard,
     pendingDeliveriesCard,
     pendingHandoversCard,
@@ -34,10 +35,20 @@ interface Props {
     pendingHandovers: number;
     ovenBatches: number;
     openExpiries: number;
+    openOpeningGaps: number;
 }
 
 /** Accueil des rôles hors Direction : poste, site et raccourcis vers leurs écrans. */
-export default function Home({ stock, attention, pendingDeliveries, pendingIssues, pendingHandovers, ovenBatches, openExpiries }: Props) {
+export default function Home({
+    stock,
+    attention,
+    pendingDeliveries,
+    pendingIssues,
+    pendingHandovers,
+    ovenBatches,
+    openExpiries,
+    openOpeningGaps,
+}: Props) {
     const { auth, navigation } = usePage<SharedData>().props;
     const [moving, setMoving] = useState(false);
     const profile = usePage<SharedData>().props.demoAccounts?.find((account) => account.id === auth.user.id);
@@ -49,6 +60,7 @@ export default function Home({ stock, attention, pendingDeliveries, pendingIssue
         ovenCard(ovenBatches),
         pendingHandoversCard(pendingHandovers),
         expiriesCard(openExpiries),
+        openingGapsCard(openOpeningGaps),
         stock ? belowMinimumCard(stock.overview.below_count, route('stocks.index')) : null,
         stock?.movementForm ? lastMovementCard(attention, () => setMoving(true)) : null,
         lockedAccountsCard(attention),

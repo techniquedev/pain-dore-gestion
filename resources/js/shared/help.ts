@@ -179,7 +179,7 @@ const EVOLUTION: HelpSection = {
 
 const ALERTS: HelpSection = {
     title: 'Alertes',
-    intro: 'Une alerte s’ouvre seule quand un contrôle trouve un écart. La Direction les voit toutes ; le gérant voit les péremptions de son site.',
+    intro: 'Une alerte s’ouvre seule quand un contrôle trouve un écart. La Direction les voit toutes ; le gérant voit les péremptions et les écarts de fond de son site.',
     items: [
         { term: 'Écart', text: 'Quantité envoyée moins quantité reçue (articles abîmés compris dans le reçu).' },
         { term: 'Rendement trop bas', text: 'Une pétrissée donne moins d’équivalents pain standard par sac que le seuil.' },
@@ -190,6 +190,10 @@ const ALERTS: HelpSection = {
         {
             term: 'Écart de caisse',
             text: 'Les espèces comptées à la clôture ne correspondent pas au fond de caisse plus les ventes en espèces, au-delà de la tolérance.',
+        },
+        {
+            term: 'Écart de fond à l’ouverture',
+            text: 'Le fond compté à l’ouverture n’est pas celui laissé à la clôture précédente du même point de vente.',
         },
         { term: 'Écart de remise', text: 'Le montant reçu par le gérant ou la Direction n’est pas celui que le vendeur a remis.' },
         { term: 'Traiter', text: 'Indique que vous vous en occupez : l’alerte passe « En cours ».' },

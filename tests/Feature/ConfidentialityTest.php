@@ -125,6 +125,27 @@ it('ne montre à la caissière que l’attendu de sa propre caisse ouverte, sans
         ->and(forbiddenKeys(propsFor($email, '/shop/sessions'), [...$private, 'expected_amount']))->toBe([]);
 });
 
+it('montre à chaque vendeur l’attendu de sa seule session ouverte, même au même point de vente', function () {
+    $this->seed(DemoSeeder::class);
+    $shelf = (string) DB::table('warehouses')->where('code', 'SITE-02-E07')->value('id');
+    $funds = ['caissiere@paindore.demo' => 911100, 'boutiquier@paindore.demo' => 922200, 'agent.site2@paindore.demo' => 933300];
+    foreach ($funds as $email => $fund) {
+        app(OpenCashSession::class)->handle((string) DB::table('users')->where('email', $email)->value('id'), $shelf, $fund);
+    }
+
+    foreach ($funds as $email => $fund) {
+        $register = propsFor($email, '/shop/register');
+        $sessions = propsFor($email, '/shop/sessions');
+        expect($register['session']['expected_amount'])->toBe($fund, $email)
+            ->and(forbiddenKeys($register, ['gap_amount', 'cash_total', 'mobile_total']))->toBe([], $email)
+            ->and($sessions['sessions'])->toHaveCount(1)
+            ->and(forbiddenKeys($sessions, ['expected_amount', 'gap_amount', 'cash_total', 'mobile_total']))->toBe([], $email);
+        foreach (array_diff($funds, [$fund]) as $other) {
+            expect((string) json_encode([$register, $sessions]))->not->toContain((string) $other);
+        }
+    }
+});
+
 it('réserve les quantités envoyées au magasinier central et à la direction', function () {
     $this->seed(DemoSeeder::class);
     $sent = DB::table('stock_transfers')->where('status', 'sent')->value('id');
@@ -218,7 +239,7 @@ it('réserve les quantités reçues aux agents du site et à la direction', func
         ->and($visible('directeur@paindore.demo'))->toBe(4);
 });
 
-it('réserve les écarts et les alertes à la direction, sauf les péremptions pour le gérant', function () {
+it('réserve les écarts et les alertes à la direction, sauf les péremptions et les écarts de fond pour le gérant', function () {
     $this->seed(DemoSeeder::class);
     $received = DB::table('stock_transfers')->where('status', 'received')->value('id');
 
@@ -229,7 +250,7 @@ it('réserve les écarts et les alertes à la direction, sauf les péremptions p
         $this->get('/alerts')->assertForbidden();
         $this->get('/overview')->assertForbidden();
     }
-    // Le gérant ouvre l'écran pour les seules péremptions de son site : aucune autre alerte, même de son site.
+    // Le gérant ouvre l'écran pour les seules péremptions et écarts de fond de son site : aucune autre alerte, même de son site.
     foreach (['gerant', 'gerant.site1'] as $name) {
         expect(propsFor("{$name}@paindore.demo", '/alerts')['alerts'])->toBe([]);
     }

@@ -7,6 +7,7 @@ namespace App\Modules\Sales\Application\Actions;
 use App\Modules\Identity\Application\Authorizer;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Sales\Application\CashBook;
+use App\Modules\Sales\Application\DrawerFund;
 use App\Modules\Shared\Application\CodeGenerator;
 use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
@@ -26,6 +27,7 @@ final class DeclareHandover
         private readonly Authorizer $authorizer,
         private readonly CodeGenerator $codes,
         private readonly CashBook $book,
+        private readonly DrawerFund $drawer,
     ) {}
 
     /** @return string numéro du bordereau */
@@ -64,6 +66,7 @@ final class DeclareHandover
             }
             DB::table('cash_handovers')->insert($values + ['id' => $id, 'site_id' => $siteId] + $this->book->common($actorId));
             $this->book->trace($actorId, $values['status'] === 'pending' ? 'sales.handover.declared' : 'sales.handover.confirmed', 'cash_handovers', $id, 1, $siteId, null, $values);
+            $this->drawer->checkHandover($actorId, $sessionId);
 
             return $number;
         });

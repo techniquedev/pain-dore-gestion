@@ -72,6 +72,22 @@ export function expiriesCard(count: number): ActionCardData | null {
     };
 }
 
+/** Gérant : fond trouvé à l’ouverture d’une caisse différent du fond laissé à la clôture précédente. */
+export function openingGapsCard(count: number): ActionCardData | null {
+    if (count <= 0) return null;
+
+    return {
+        key: 'opening-gaps',
+        icon: HandCoins,
+        tone: 'warning',
+        text:
+            count === 1
+                ? '1 écart de fond à l’ouverture d’une caisse est ouvert.'
+                : `${count} écarts de fond à l’ouverture des caisses sont ouverts.`,
+        action: { label: 'Voir les alertes', href: route('alerts.index') },
+    };
+}
+
 /** Gérant et Direction : remises des vendeurs que personne n’a confirmées ; gérant : remises à verser ; Direction : versements à compter. */
 export function pendingHandoversCard(count: number): ActionCardData | null {
     if (count <= 0) return null;

@@ -61,6 +61,7 @@ final class HomeController extends Controller
             'pendingIssues' => $issues->pending($userId),
             'pendingHandovers' => $handovers->pending($userId),
             'openExpiries' => Gate::allows(Permissions::EXPIRY_VIEW) ? $alerts->openExpiries($userId) : 0,
+            'openOpeningGaps' => Gate::allows(Permissions::SESSION_CLOSE) ? $alerts->openOpeningGaps($userId) : 0,
             'ovenBatches' => Gate::allows(Permissions::BAKERY_OPERATE) ? count($batches->forOven($userId)) : 0,
             'attention' => $this->attention($request, $access, $history, $accounts),
         ]));

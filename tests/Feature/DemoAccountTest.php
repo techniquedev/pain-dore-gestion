@@ -47,6 +47,17 @@ it('répond 404 en production, même avec le réglage actif et les comptes prés
     $this->assertGuest();
 });
 
+it('répond 404 sur Render (staging), même avec le réglage actif', function () {
+    $this->seed(DemoSeeder::class);
+    demoAccountEnvironment('staging');
+    $account = ['account' => demoAccountId('directeur@paindore.demo')];
+
+    $this->post('https://paindore.onrender.com/demo/account', $account)->assertNotFound();
+    $this->post('/demo/account', $account)->assertNotFound();
+
+    $this->assertGuest();
+});
+
 it('répond 404 sans le réglage PAIN_DORE_DEMO_LOGIN', function () {
     $this->seed(DemoSeeder::class);
     demoAccountEnvironment('local');

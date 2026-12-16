@@ -61,6 +61,12 @@ Pour une nouvelle remise à zéro, changer encore la valeur. La variable peut re
 Refusé si `APP_ENV=production` (message dans les journaux, l'application démarre quand même) : jamais sur la
 production. Les photos sont perdues comme à chaque redéploiement.
 
+## Connexion de démo en un clic : inactive sur Render
+
+Render tourne avec `APP_ENV=staging`. `POST /demo/account` n'existe (sinon 404) qu'avec `APP_ENV=local`, une adresse
+localhost et `PAIN_DORE_DEMO_LOGIN=true` (absente par défaut). Ne jamais mettre `APP_ENV=local` sur Render. Les comptes de
+démo s'y utilisent par l'écran de connexion.
+
 ## Vider les données de démonstration
 
 `php artisan demo:purge` (Render → `paindore` → **Shell**) : confirmation, puis saisie du nom de la base. Le Shell
