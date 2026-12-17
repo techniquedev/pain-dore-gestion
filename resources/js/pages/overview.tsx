@@ -24,7 +24,7 @@ interface SiteRow {
     code: string;
     name: string;
     has_stock: boolean;
-    /** null : site sans magasin matières. */
+    /** null : site sans emplacement de stock. */
     below_count: number | null;
     value: number | null;
 }
@@ -100,7 +100,7 @@ const siteColumns: Column<SiteRow>[] = [
     },
     {
         key: 'value',
-        header: 'Valeur stock magasin',
+        header: 'Valeur du stock',
         align: 'right',
         cell: (s) =>
             s.value === null ? (

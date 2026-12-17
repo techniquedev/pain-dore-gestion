@@ -30,7 +30,7 @@ function stockDemo(): array
 
     return [
         'director' => $user('directeur@paindore.demo'), 'central' => $user('magasinier.central@paindore.demo'),
-        'site_storekeeper' => $user('magasinier.site@paindore.demo'), 'cashier' => $user('caissiere@paindore.demo'),
+        'manager' => $user('gerant@paindore.demo'), 'cashier' => $user('caissiere@paindore.demo'),
         'purchasing' => $user('achats@paindore.demo'),
         'site1' => $site('SITE-01'), 'site2' => $site('SITE-02'),
         'mag_mp' => $warehouse('SITE-01', 'SITE-01-E01'), 'mag_s1' => $warehouse('SITE-01', 'SITE-01-E02'), 'mag_s2' => $warehouse('SITE-02', 'SITE-02-E01'),
@@ -48,18 +48,18 @@ it('crée les stocks initiaux par des mouvements d’entrée, sans doublon', fun
     $movements = DB::table('stock_movements')->count();
     test()->seed(DemoSeeder::class);
 
-    // Matières, produits finis, bon 1 envoyé puis reçu, bon 2 envoyé ; production : 8 entrées, 5 sorties d'atelier
-    // de 4 matières (2 mouvements chacune), 20 consommations, 5 entrées de produits finis ;
+    // 52 entrées de matières et 4 de produits finis (stocks initiaux, approvisionnement), bon 1 envoyé puis reçu, bon 2 envoyé ;
+    // production des deux sites : 31 matières sorties vers les ateliers (2 mouvements chacune) puis consommées, 6 entrées de produits finis ;
     // caisse : 4 produits mis en rayon (2 mouvements chacun), 7 lignes vendues, 1 annulée ;
     // remises : 6 lignes vendues dans les 4 sessions clôturées de SITE-01 (2 + 2 + 1 + 1).
-    expect($movements)->toBe(12 + 7 * 3 + 4 + 3 + 5 + 3 + 8 + 5 * 4 * 2 + 20 + 5 + 4 * 2 + 7 + 1 + 6)
+    expect($movements)->toBe(52 + 4 + 3 + 5 + 3 + 31 * 2 + 31 + 6 + 4 * 2 + 7 + 1 + 6)
         ->and(DB::table('stock_movements')->count())->toBe($movements)
         ->and(DB::table('stock_movements')->whereNull('reference_type')->distinct()->pluck('type')->all())->toBe(['in'])
         ->and(levelOf($d['mag_mp'], $d['flour']))->toBe('1350.000')
         ->and(levelOf($d['mag_s1'], $d['flour']))->toBe('976.000');
 });
 
-it('reproduit le magasin central de la maquette : valeur, unités d’achat, levure sous le minimum', function () {
+it('reproduit le magasin général de la maquette : valeur, unités d’achat, levure sous le minimum', function () {
     $d = stockDemo();
     $overview = app(StockOverview::class)->build(null);
     $central = collect($overview['central'][0]['rows'])->keyBy('sku');
@@ -106,11 +106,11 @@ it('exige un motif pour un ajustement et la permission d’ajuster', function ()
     expect(levelOf($d['mag_mp'], $d['yeast']))->toBe('14.000');
 });
 
-it('limite le magasinier de site aux emplacements de son site', function () {
+it('limite le gérant aux emplacements de son site', function () {
     $d = stockDemo();
 
-    app(RecordStockMovement::class)->handle($d['site_storekeeper'], [new MovementLine($d['mag_s2'], $d['flour'], MovementType::Out, '10')]);
-    expect(fn () => app(RecordStockMovement::class)->handle($d['site_storekeeper'], [new MovementLine($d['mag_s1'], $d['flour'], MovementType::Out, '10')]))
+    app(RecordStockMovement::class)->handle($d['manager'], [new MovementLine($d['mag_s2'], $d['flour'], MovementType::Out, '10')]);
+    expect(fn () => app(RecordStockMovement::class)->handle($d['manager'], [new MovementLine($d['mag_s1'], $d['flour'], MovementType::Out, '10')]))
         ->toThrow(AuthorizationException::class);
 });
 
@@ -124,7 +124,7 @@ it('surcharge le minimum d’un site, trace l’audit, puis revient au minimum g
 
     app(SetStockMinimum::class)->handle($d['director'], $d['site2'], $d['flour'], null);
     expect($cell())->toMatchArray(['minimum' => '500', 'overridden' => false])
-        ->and(fn () => app(SetStockMinimum::class)->handle($d['site_storekeeper'], $d['site2'], $d['flour'], '1'))->toThrow(AuthorizationException::class);
+        ->and(fn () => app(SetStockMinimum::class)->handle($d['manager'], $d['site2'], $d['flour'], '1'))->toThrow(AuthorizationException::class);
 });
 
 it('filtre l’historique des mouvements et donne le solde après chaque mouvement', function () {
@@ -133,12 +133,12 @@ it('filtre l’historique des mouvements et donne le solde après chaque mouveme
 
     $result = app(MovementHistory::class)->search($d['director'], null, ['warehouse' => $d['mag_mp'], 'product' => $d['flour']]);
     expect($result['total'])->toBe(2)
-        ->and($result['rows'][0])->toMatchArray(['type' => 'out', 'type_label' => 'Sortie', 'quantity' => '-50', 'balance_after' => '1300', 'author' => 'Magasinier central (démo)'])
-        ->and(app(MovementHistory::class)->search($d['director'], [$d['site2']], [])['total'])->toBe(7)
-        ->and(app(MovementHistory::class)->search($d['director'], null, ['type' => 'out'])['total'])->toBe(22 + 7 + 6);     // dont la perte à réception, 20 consommations d'atelier, 7 ventes de la session ouverte et 6 des sessions clôturées
+        ->and($result['rows'][0])->toMatchArray(['type' => 'out', 'type_label' => 'Sortie', 'quantity' => '-50', 'balance_after' => '1300', 'author' => 'Magasinier général (démo)'])
+        ->and(app(MovementHistory::class)->search($d['director'], [$d['site2']], [])['total'])->toBe(52)
+        ->and(app(MovementHistory::class)->search($d['director'], null, ['type' => 'out'])['total'])->toBe(33 + 7 + 6);     // la sortie ci-dessus, la perte à réception, 31 consommations d'atelier, 7 ventes de la session ouverte et 6 des sessions clôturées
 });
 
-it('protège les écrans de stock : visiteur, caissière, magasinier, directeur', function () {
+it('protège les écrans de stock : visiteur, caissière, gérant, directeur', function () {
     $d = stockDemo();
     $as = fn (string $id) => test()->actingAs(User::query()->findOrFail($id));
 
@@ -151,16 +151,16 @@ it('protège les écrans de stock : visiteur, caissière, magasinier, directeur'
     $this->post('/stocks/movements', [])->assertForbidden();
     $this->post('/stocks/minimums', [])->assertForbidden();
 
-    $as($d['site_storekeeper']);
+    $as($d['manager']);
     $this->get('/stocks')->assertOk()->assertInertia(fn (Assert $page) => $page
         ->component('stocks/index')->has('overview.central', 0)->where('overview.sites.0.code', 'SITE-02')->has('overview.sites', 1)
-        ->where('consolidated', false)->where('movementForm.types', [['value' => 'in', 'label' => 'Entrée'], ['value' => 'out', 'label' => 'Sortie'], ['value' => 'scrap', 'label' => 'Rebut']]));
+        ->where('consolidated', false)->where('movementForm.types', [['value' => 'out', 'label' => 'Sortie'], ['value' => 'scrap', 'label' => 'Rebut']]));
     $this->get('/home')->assertInertia(fn (Assert $page) => $page->has('stock.overview.below')->missing('stock.overview.value')->has('stock.movementForm'));
 
     $as($d['director']);
     $this->get('/stocks')->assertOk()->assertInertia(fn (Assert $page) => $page->where('consolidated', true)->has('sites', 3)->where('can.minimum', true));
     $this->get("/stocks?site={$d['site2']}")->assertInertia(fn (Assert $page) => $page->where('selectedSite', $d['site2'])->has('overview.central', 0));
-    $this->get('/stocks/movements?type=in')->assertOk()->assertInertia(fn (Assert $page) => $page->component('stocks/movements')->where('history.total', 37 + 8 + 5 + 1));
+    $this->get('/stocks/movements?type=in')->assertOk()->assertInertia(fn (Assert $page) => $page->component('stocks/movements')->where('history.total', 56 + 6 + 1));
 });
 
 it('ouvre les stocks de tous les sites au Responsable Achats, en lecture seule', function () {
@@ -172,7 +172,7 @@ it('ouvre les stocks de tous les sites au Responsable Achats, en lecture seule',
         ->where('movementForm', null)->where('can.minimum', false));
     // Matières premières seulement, hors bons de livraison.
     $raw = DB::table('stock_movements as m')->join('products as p', 'p.id', '=', 'm.product_id')->where('p.type', 'raw')->whereRaw("m.reference_type IS DISTINCT FROM 'transfer'")->count();
-    expect($raw)->toBe(33 + 8 + 40 + 20);       // dont approvisionnement, sorties et consommations des ateliers
+    expect($raw)->toBe(52 + 62 + 31);       // dont approvisionnement, sorties et consommations des ateliers
     $this->get('/stocks/movements')->assertOk()->assertInertia(fn (Assert $page) => $page
         ->component('stocks/movements')->where('history.total', $raw)->where('movementForm', null));
     $this->get('/home')->assertInertia(fn (Assert $page) => $page->has('stock.overview.below')->missing('stock.overview.value')->where('stock.movementForm', null));
@@ -218,7 +218,7 @@ it('affiche les produits finis dans leur onglet et accepte leurs mouvements', fu
     $d = stockDemo();
     $this->actingAs(User::query()->findOrFail($d['central']));
     $bread = (string) DB::table('products')->where('sku', 'PF-0005')->value('id');
-    $store = (string) DB::table('warehouses')->where('code', 'SITE-01-E07')->value('id');
+    $store = (string) DB::table('warehouses')->where('code', 'SITE-01-E02')->value('id');
 
     $rows = fn () => collect(app(StockOverview::class)->finished(null)['site_rows'])->keyBy('sku');
     expect($rows())->toHaveCount(16)->and($rows()['PF-0005']['cells'][$d['site1']]['stock'])->toBe('0');

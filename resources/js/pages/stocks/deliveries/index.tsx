@@ -23,7 +23,6 @@ type Row = DeliveryHeader & { lines_count: number };
 interface DeliveryForm {
     sites: SiteOption[];
     from: Warehouse[];
-    to: Warehouse[];
     products: ProductOption[];
 }
 
@@ -59,12 +58,7 @@ const columns: Column<Row>[] = [
     {
         key: 'to',
         header: 'Destination',
-        cell: (d) => (
-            <span>
-                {d.to.site}
-                <span className="text-pd-muted block text-xs">{d.to.warehouse}</span>
-            </span>
-        ),
+        cell: (d) => d.to.site,
     },
     { key: 'lines', header: 'Articles', align: 'right', cell: (d) => <span className="tabular-nums">{d.lines_count}</span> },
     { key: 'sent', header: 'Envoyé le', cell: (d) => <span className="whitespace-nowrap tabular-nums">{formatDateTime(d.sent_at)}</span> },
@@ -87,7 +81,7 @@ export default function DeliveriesIndex({ status, counts, deliveries, form }: Pr
             <PageHeader
                 icon={SCREEN_ICONS.deliveries}
                 title="Bons de livraison"
-                subtitle="Du magasin central vers les sites — une seule réception par bon"
+                subtitle="Du magasin général vers les sites — une seule réception par bon"
                 actions={
                     form && (
                         <OnlineOnly>
@@ -123,11 +117,9 @@ function CreateDialog({ form, onClose }: { form: DeliveryForm; onClose: () => vo
     const { data, setData, post, processing, errors } = useForm({
         to_site_id: '',
         from_warehouse_id: form.from[0]?.id ?? '',
-        to_warehouse_id: '',
         lines: [{ product_id: '', quantity: '', unit: 'stock' }] as EditableLine[],
     });
     const formErrors = errors as Record<string, string | undefined>;
-    const arrivals = form.to.filter((w) => w.site_id === data.to_site_id && w.id !== data.from_warehouse_id);
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
@@ -140,10 +132,10 @@ function CreateDialog({ form, onClose }: { form: DeliveryForm; onClose: () => vo
                 <form onSubmit={submit} className="grid gap-5">
                     <DialogHeader>
                         <DialogTitle>Nouveau bon de livraison</DialogTitle>
-                        <DialogDescription>Le magasinier central enverra exactement ces quantités, ou demandera une modification.</DialogDescription>
+                        <DialogDescription>Le magasinier général enverra exactement ces quantités, ou demandera une modification.</DialogDescription>
                     </DialogHeader>
                     <OnlineFieldset>
-                        <Field id="bl-from" label="Emplacement de départ" error={formErrors.from_warehouse_id}>
+                        <Field id="bl-from" label="Lieu de départ" error={formErrors.from_warehouse_id}>
                             <NativeSelect id="bl-from" value={data.from_warehouse_id} onChange={(e) => setData('from_warehouse_id', e.target.value)}>
                                 {form.from.map((w) => (
                                     <option key={w.id} value={w.id}>
@@ -152,40 +144,25 @@ function CreateDialog({ form, onClose }: { form: DeliveryForm; onClose: () => vo
                                 ))}
                             </NativeSelect>
                         </Field>
-                        <div className="grid gap-5 sm:grid-cols-2">
-                            <Field id="bl-site" label="Site destinataire" error={formErrors.to_site_id}>
-                                <NativeSelect
-                                    id="bl-site"
-                                    required
-                                    value={data.to_site_id}
-                                    onChange={(e) => setData((d) => ({ ...d, to_site_id: e.target.value, to_warehouse_id: '' }))}
-                                >
-                                    <option value="">Choisir…</option>
-                                    {form.sites.map((s) => (
+                        <Field id="bl-site" label="Site destinataire" error={formErrors.to_site_id}>
+                            <NativeSelect id="bl-site" required value={data.to_site_id} onChange={(e) => setData('to_site_id', e.target.value)}>
+                                <option value="">Choisir…</option>
+                                {form.sites
+                                    .filter((s) => s.id !== form.from.find((w) => w.id === data.from_warehouse_id)?.site_id)
+                                    .map((s) => (
                                         <option key={s.id} value={s.id}>
                                             {s.code} · {s.name}
                                         </option>
                                     ))}
-                                </NativeSelect>
-                            </Field>
-                            <Field id="bl-to" label="Emplacement d’arrivée" error={formErrors.to_warehouse_id}>
-                                <NativeSelect
-                                    id="bl-to"
-                                    required
-                                    disabled={data.to_site_id === ''}
-                                    value={data.to_warehouse_id}
-                                    onChange={(e) => setData('to_warehouse_id', e.target.value)}
-                                >
-                                    <option value="">Choisir…</option>
-                                    {arrivals.map((w) => (
-                                        <option key={w.id} value={w.id}>
-                                            {w.code} · {w.name}
-                                        </option>
-                                    ))}
-                                </NativeSelect>
-                            </Field>
-                        </div>
-                        <LinesEditor lines={data.lines} products={form.products} errors={formErrors} onChange={(lines) => setData('lines', lines)} />
+                            </NativeSelect>
+                        </Field>
+                        <LinesEditor
+                            chooseLocation
+                            lines={data.lines}
+                            products={form.products}
+                            errors={formErrors}
+                            onChange={(lines) => setData('lines', lines)}
+                        />
                         <FormError>{formErrors.action ?? formErrors.lines}</FormError>
                     </OnlineFieldset>
                     <DialogFooter className="gap-2">

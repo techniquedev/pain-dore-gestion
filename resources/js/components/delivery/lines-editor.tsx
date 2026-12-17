@@ -3,10 +3,11 @@ import { ProductOptions } from '@/components/stock/product-options';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/shared/form';
+import { isAllowedIn, locationLabel, notAllowedText } from '@/shared/locations';
 import { type LotOption, type ProductOption } from '@/types/stock';
 import { Plus, Trash2 } from 'lucide-react';
 
-export type EditableLine = { product_id: string; quantity: string; unit: 'stock' | 'purchase'; lot_id?: string };
+export type EditableLine = { product_id: string; quantity: string; unit: 'stock' | 'purchase'; lot_id?: string; location?: string };
 
 interface Props {
     lines: EditableLine[];
@@ -14,12 +15,25 @@ interface Props {
     errors: Record<string, string | undefined>;
     onChange: (lines: EditableLine[]) => void;
     label?: string;
-    /** Sortie vers un atelier : lots du magasin de départ, par produit. */
+    /** Sortie vers un atelier : lots du lieu de départ, par produit. */
     lots?: Partial<Record<string, LotOption[]>>;
+    /** Livraison : emplacement d'arrivée par article, l'emplacement principal par défaut. */
+    chooseLocation?: boolean;
+    /** Mise en rayon : type de l'emplacement d'arrivée, pour signaler un produit non autorisé. */
+    target?: string;
 }
 
-/** Articles et quantités d'un bon (livraison : création et modification ; sortie vers un atelier). */
-export function LinesEditor({ lines, products, errors, onChange, label = 'Articles et quantités demandées', lots }: Props) {
+/** Articles et quantités d'un bon (livraison : création et modification ; sortie vers un atelier ; mise en rayon). */
+export function LinesEditor({
+    lines,
+    products,
+    errors,
+    onChange,
+    label = 'Articles et quantités demandées',
+    lots,
+    chooseLocation = false,
+    target,
+}: Props) {
     const setLine = (i: number, patch: Partial<EditableLine>) => onChange(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
 
     return (
@@ -28,7 +42,12 @@ export function LinesEditor({ lines, products, errors, onChange, label = 'Articl
             {lines.map((line, i) => {
                 const product = products.find((p) => p.id === line.product_id);
                 const error =
-                    errors[`lines.${i}.product_id`] ?? errors[`lines.${i}.quantity`] ?? errors[`lines.${i}.unit`] ?? errors[`lines.${i}.lot_id`];
+                    errors[`lines.${i}.product_id`] ??
+                    errors[`lines.${i}.quantity`] ??
+                    errors[`lines.${i}.unit`] ??
+                    errors[`lines.${i}.lot_id`] ??
+                    errors[`lines.${i}.location`] ??
+                    (product && target && !isAllowedIn(product, target) ? notAllowedText(product, target) : undefined);
 
                 return (
                     <div key={i} className="grid gap-2">
@@ -37,7 +56,14 @@ export function LinesEditor({ lines, products, errors, onChange, label = 'Articl
                                 aria-label={`Article ligne ${i + 1}`}
                                 required
                                 value={line.product_id}
-                                onChange={(e) => setLine(i, { product_id: e.target.value, unit: 'stock', lot_id: '' })}
+                                onChange={(e) =>
+                                    setLine(i, {
+                                        product_id: e.target.value,
+                                        unit: 'stock',
+                                        lot_id: '',
+                                        ...(chooseLocation ? { location: products.find((p) => p.id === e.target.value)?.main_location ?? '' } : {}),
+                                    })
+                                }
                             >
                                 <option value="">Article…</option>
                                 <ProductOptions products={products} />
@@ -69,6 +95,24 @@ export function LinesEditor({ lines, products, errors, onChange, label = 'Articl
                                 <Trash2 className="size-4" />
                             </Button>
                         </div>
+                        {product && chooseLocation && (
+                            <label className="text-pd-muted flex flex-wrap items-center gap-2 text-[13px]">
+                                Emplacement d’arrivée
+                                <NativeSelect
+                                    aria-label={`Emplacement d’arrivée ligne ${i + 1}`}
+                                    className="w-56"
+                                    value={line.location ?? product.main_location}
+                                    onChange={(e) => setLine(i, { location: e.target.value })}
+                                >
+                                    {product.locations.map((l) => (
+                                        <option key={l} value={l}>
+                                            {locationLabel(l)}
+                                            {l === product.main_location && ' (principal)'}
+                                        </option>
+                                    ))}
+                                </NativeSelect>
+                            </label>
+                        )}
                         {product && (
                             <LotSelect
                                 lots={lots?.[product.id]}

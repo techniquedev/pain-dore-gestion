@@ -38,15 +38,15 @@ const columns: Column<ShelvedRow>[] = [
     { key: 'product', header: 'Produit', cell: (r) => r.product },
     { key: 'quantity', header: 'Quantité', align: 'right', cell: (r) => <span className="tabular-nums">{formatQuantity(r.quantity)}</span> },
     { key: 'lots', header: 'Lots', cell: (r) => (r.lots.length > 0 ? r.lots.join(', ') : '—') },
-    { key: 'to', header: 'Rayon', cell: (r) => r.to },
+    { key: 'to', header: 'Emplacement', cell: (r) => r.to },
     { key: 'author', header: 'Par', cell: (r) => r.author ?? '—' },
 ];
 
 const emptyLine = (): EditableLine => ({ product_id: '', quantity: '', unit: 'stock' });
 
-/** Stocks › Mise en rayon : du stock de produits finis au stock de vente du même site, lots compris. */
+/** Stocks › Mise en rayon : vers un des trois emplacements du même site, lots compris. */
 export default function Shelf({ form, recent }: { form: ShelfForm; recent: ShelvedRow[] }) {
-    const shelvesOf = (fromId: string) => form.to.filter((w) => w.site_id === form.from.find((f) => f.id === fromId)?.site_id);
+    const shelvesOf = (fromId: string) => form.to.filter((w) => w.id !== fromId && w.site_id === form.from.find((f) => f.id === fromId)?.site_id);
     const first = form.from.find((f) => shelvesOf(f.id).length > 0)?.id ?? '';
     const { data, setData, post, processing, errors } = useForm({
         from_warehouse_id: first,
@@ -58,6 +58,16 @@ export default function Shelf({ form, recent }: { form: ShelfForm; recent: Shelv
     const available = form.products.filter((p) => levels[p.id]);
     const chosen = available.filter((p) => data.lines.some((l) => l.product_id === p.id));
 
+    const target = form.to.find((w) => w.id === data.to_warehouse_id);
+    /** Premier article choisi : son emplacement principal est proposé, s'il n'en part pas déjà. */
+    const proposed = (lines: EditableLine[]) => {
+        if (lines[0]?.product_id === data.lines[0]?.product_id) return undefined;
+        const product = form.products.find((p) => p.id === lines[0]?.product_id);
+        const shelves = shelvesOf(data.from_warehouse_id).filter((w) => product?.locations.includes(w.type ?? ''));
+
+        return (shelves.find((w) => w.type === product?.main_location) ?? shelves[0])?.id;
+    };
+
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
         post(route('stocks.shelf.store'), { preserveScroll: true, onSuccess: () => setData('lines', [emptyLine()]) });
@@ -65,17 +75,19 @@ export default function Shelf({ form, recent }: { form: ShelfForm; recent: Shelv
 
     return (
         <AppLayout title="Mise en rayon">
-            <PageHeader icon={SCREEN_ICONS.shelf} title="Mise en rayon" subtitle="Du stock de produits finis au stock de vente du même site" />
+            <PageHeader
+                icon={SCREEN_ICONS.shelf}
+                title="Mise en rayon"
+                subtitle="Du magasin général, ou d’un emplacement, vers un emplacement du même site"
+            />
             <Card className="max-w-3xl">
                 {first === '' ? (
-                    <EmptyState icon={SCREEN_ICONS.shelf}>
-                        Votre site n’a pas à la fois un stock de produits finis et un stock de vente actifs.
-                    </EmptyState>
+                    <EmptyState icon={SCREEN_ICONS.shelf}>Aucun emplacement actif sur vos sites.</EmptyState>
                 ) : (
                     <form onSubmit={submit}>
                         <OnlineFieldset>
                             <div className="grid gap-5 sm:grid-cols-2">
-                                <Field id="shelf-from" label="Stock de départ" error={formErrors.from_warehouse_id}>
+                                <Field id="shelf-from" label="Lieu de départ" error={formErrors.from_warehouse_id}>
                                     <NativeSelect
                                         id="shelf-from"
                                         required
@@ -95,7 +107,7 @@ export default function Shelf({ form, recent }: { form: ShelfForm; recent: Shelv
                                         ))}
                                     </NativeSelect>
                                 </Field>
-                                <Field id="shelf-to" label="Rayon" error={formErrors.to_warehouse_id}>
+                                <Field id="shelf-to" label="Emplacement d’arrivée" error={formErrors.to_warehouse_id}>
                                     <NativeSelect
                                         id="shelf-to"
                                         required
@@ -116,7 +128,8 @@ export default function Shelf({ form, recent }: { form: ShelfForm; recent: Shelv
                                 products={available}
                                 lots={form.lots[data.from_warehouse_id]}
                                 errors={formErrors}
-                                onChange={(lines) => setData('lines', lines)}
+                                target={target?.type}
+                                onChange={(lines) => setData({ ...data, lines, to_warehouse_id: proposed(lines) ?? data.to_warehouse_id })}
                             />
                             {chosen.length > 0 && (
                                 <p className="text-pd-muted text-[13px]">

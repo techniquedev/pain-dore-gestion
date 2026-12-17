@@ -18,8 +18,7 @@ use Symfony\Component\HttpFoundation\Response;
 final class DemoAccountController extends Controller
 {
     private const PROFILES = [
-        'magasinier.site1@paindore.demo' => 'Magasinier',
-        'magasinier.central@paindore.demo' => 'Magasinier central',
+        'magasinier.central@paindore.demo' => 'Magasinier général',
         'agent.site2@paindore.demo' => 'Agent commercial · Boutique A',
         'boulanger@paindore.demo' => 'Boulanger',
         'patissiere@paindore.demo' => 'Pâtissière',

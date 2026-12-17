@@ -21,14 +21,13 @@ function rolePermissions(string $code): array
         ->where('r.code', $code)->orderBy('p.name')->pluck('p.name')->all();
 }
 
-it('crée les 11 rôles avec leurs libellés français, sans doublon au second passage', function () {
+it('crée les 10 rôles avec leurs libellés français, sans doublon au second passage', function () {
     (new IdentitySeeder)->run();
     (new IdentitySeeder)->run();
 
     expect(DB::table('roles')->pluck('label', 'code')->all())->toEqual([
         'director' => 'Directeur Général', 'manager' => 'Gérant', 'sales_agent' => 'Agent commercial',
-        'purchasing' => 'Responsable Service Achats', 'central_storekeeper' => 'Magasinier central',
-        'site_storekeeper' => 'Magasinier de site', 'baker' => 'Boulanger',
+        'purchasing' => 'Responsable Service Achats', 'central_storekeeper' => 'Magasinier général', 'baker' => 'Boulanger',
         'pastry_operator' => 'Pâtissier / Opératrice yaourts-glaces', 'shopkeeper' => 'Boutiquier',
         'cashier' => 'Caissière', 'driver' => 'Livreur',
     ])->and(DB::table('permissions')->count())->toBe(count(Permissions::all()));
@@ -47,15 +46,15 @@ it('applique la matrice B.3 de la semaine 4', function () {
     expect(array_values(array_diff(array_keys(Permissions::all()), rolePermissions('director'))))->toEqualCanonicalizing([Permissions::BAKERY_OPERATE, Permissions::PASTRY_OPERATE, Permissions::SALE_CREATE, Permissions::DELIVERY_RECEIVE])
         // La direction peut tout ce que font les achats.
         ->and(array_diff(rolePermissions('purchasing'), rolePermissions('director')))->toBe([])
-        ->and(rolePermissions('site_storekeeper'))->toContain(Permissions::ISSUE_CREATE)
         ->and(rolePermissions('baker'))->toEqualCanonicalizing([Permissions::PRODUCT_VIEW, Permissions::BAKERY_OPERATE])
         ->and(rolePermissions('pastry_operator'))->toEqualCanonicalizing([Permissions::PRODUCT_VIEW, Permissions::PASTRY_OPERATE])
         ->and(rolePermissions('sales_agent'))->toEqualCanonicalizing([Permissions::PRODUCT_VIEW, Permissions::STOCK_VIEW, Permissions::STOCK_VIEW_FINISHED, Permissions::DELIVERY_RECEIVE, Permissions::SALE_CREATE])
-        ->and(rolePermissions('central_storekeeper'))->toContain(Permissions::MOVEMENT_IN, Permissions::MOVEMENT_OUT, Permissions::COUNT_MANAGE)
-        ->and(array_values(array_diff(rolePermissions('central_storekeeper'), rolePermissions('site_storekeeper'))))->toEqualCanonicalizing([
-            Permissions::PRODUCT_CREATE, Permissions::PRODUCT_UPDATE, Permissions::DELIVERY_SEND, Permissions::DELIVERY_VIEW_SENT,
-        ])
-        ->and(array_intersect(rolePermissions('manager'), $writes))->toBe([])
+        ->and(rolePermissions('central_storekeeper'))->toContain(Permissions::MOVEMENT_IN, Permissions::MOVEMENT_OUT, Permissions::COUNT_MANAGE,
+            Permissions::PRODUCT_CREATE, Permissions::PRODUCT_UPDATE, Permissions::DELIVERY_SEND, Permissions::DELIVERY_VIEW_SENT, Permissions::ISSUE_CREATE, Permissions::SHELF_STOCK)
+        ->and(rolePermissions('central_storekeeper'))->not->toContain(Permissions::DELIVERY_RECEIVE)
+        // Sans magasinier de site, le gérant réceptionne, sort les matières et enregistre les sorties et rebuts de son site.
+        ->and(array_values(array_intersect(rolePermissions('manager'), $writes)))->toEqualCanonicalizing([Permissions::MOVEMENT_OUT, Permissions::ISSUE_CREATE])
+        ->and(rolePermissions('manager'))->toContain(Permissions::DELIVERY_RECEIVE)
         ->and(rolePermissions('manager'))->toContain(Permissions::USER_VIEW, Permissions::SITE_VIEW, Permissions::PRODUCTION_VIEW, Permissions::SALE_VIEW, Permissions::SALE_CANCEL)
         ->and(rolePermissions('manager'))->not->toContain(Permissions::ALL_SITES)
         ->and(rolePermissions('purchasing'))->toEqualCanonicalizing([Permissions::PRODUCT_VIEW, Permissions::STOCK_VIEW, Permissions::STOCK_VIEW_ALL_SITES]);
@@ -128,9 +127,8 @@ it('calcule les écrans accessibles de chaque rôle depuis ses permissions', fun
     expect($screens['director'])->toBe([
         'Pilotage › Tableau de bord', 'Pilotage › Alertes', 'Production › Production', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Rôles & droits', 'Administration › Sites & emplacements',
     ])->and($screens['sales_agent'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Évolution', 'Boutique › Caisse', 'Boutique › Tickets', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes'])
-        ->and($screens['manager'])->toBe(['Pilotage › Alertes', 'Production › Production', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Sites & emplacements'])
-        ->and($screens['central_storekeeper'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Évolution', 'Administration › Produits & tarifs'])
-        ->and($screens['site_storekeeper'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution'])
+        ->and($screens['manager'])->toBe(['Pilotage › Alertes', 'Production › Production', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Sites & emplacements'])
+        ->and($screens['central_storekeeper'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Administration › Produits & tarifs'])
         ->and($screens['purchasing'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Évolution'])
         ->and($screens['baker'])->toBe(['Production › Réception des matières', 'Production › Nouvelle pétrissée', 'Production › Cuisson', 'Production › Mes lots', 'Production › Suivi des rebuts', 'Production › Historique et rendement'])
         ->and($screens['pastry_operator'])->toBe(['Production › Réception des matières', 'Production › Nouvelle production', 'Production › Mes lots et péremptions', 'Production › Stocks d’atelier'])
@@ -180,7 +178,7 @@ it('donne mise en rayon, caisse oubliée et remise par migration, sans relancer 
 
     (require base_path('app/Modules/Identity/Database/migrations/2026_12_08_730000_shelf_and_handover_permissions.php'))->up();
     expect(array_diff($new, rolePermissions('manager')))->toBe([])->and(array_diff($new, rolePermissions('director')))->toBe([])
-        ->and(array_values(array_intersect($new, rolePermissions('site_storekeeper'))))->toBe([Permissions::SHELF_STOCK])
+        ->and(array_values(array_intersect($new, rolePermissions('central_storekeeper'))))->toBe([Permissions::SHELF_STOCK])
         ->and(array_intersect($new, rolePermissions('cashier')))->toBe([]);
 });
 

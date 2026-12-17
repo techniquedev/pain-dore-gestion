@@ -18,8 +18,11 @@ interface WorkshopStock
      */
     public function workshops(array $siteIds, array $lines): array;
 
-    /** Emplacement « Stock produits finis » (STK-PF) du site, ou null. */
-    public function finishedGoods(string $siteId): ?string;
+    /** Où entre un produit fabriqué sur ce site : l'emplacement principal de sa fiche. */
+    public function arrival(string $siteId, ProductStockInfo $product): string;
+
+    /** @return array<string, string> produit => quantité dans les trois emplacements du site (positives seulement) */
+    public function siteLevels(string $siteId): array;
 
     /**
      * @param  list<string>  $workshopIds

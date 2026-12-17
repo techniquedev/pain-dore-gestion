@@ -111,7 +111,7 @@ final class DatabaseProductLookup implements ProductLookup
     {
         $rows = $query->get([
             'p.id', 'p.sku', 'p.name', 'p.type', 'p.is_active', 'p.allow_negative_stock', 'p.alert_threshold', 'p.is_perishable',
-            'p.category_id', 'cat.name as category', 'cat.production_line', 'p.format', 'p.unit_weight_grams', 'p.shelf_life_days', 'p.is_flour',
+            'p.category_id', 'cat.name as category', 'cat.production_line', 'p.format', 'p.unit_weight_grams', 'p.shelf_life_days', 'p.is_flour', 'p.locations', 'p.main_location',
             'u.code as unit_code', 'u.short_label as unit_short', 'u.short_plural as unit_plural', 'u.factor_to_base as unit_factor',
             'pu.label as purchase_label', 'pu.short_label as purchase_short', 'pu.short_plural as purchase_plural', 'pu.factor_to_base as purchase_factor',
             'c.amount as reference_cost',
@@ -145,6 +145,8 @@ final class DatabaseProductLookup implements ProductLookup
                 unitWeightGrams: $row->unit_weight_grams === null ? null : (string) $row->unit_weight_grams,
                 shelfLifeDays: $row->shelf_life_days === null ? null : (int) $row->shelf_life_days,
                 isFlour: (bool) $row->is_flour,
+                locations: json_decode((string) $row->locations, true, 4, JSON_THROW_ON_ERROR),
+                mainLocation: (string) $row->main_location,
             );
         }
 

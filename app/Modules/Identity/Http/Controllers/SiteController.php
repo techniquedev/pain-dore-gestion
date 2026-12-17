@@ -34,7 +34,6 @@ final class SiteController extends Controller
         return Inertia::render('admin/sites/index', [
             'sites' => array_map(fn (array $s) => $s + ['locations' => $byId[$s['id']] ?? []], $list),
             'types' => SiteType::options(),
-            'locationTypes' => $locations->types(),
             'can' => ['manage' => Gate::allows(Permissions::SITE_MANAGE) && $currentSite->isCentral()],
         ]);
     }

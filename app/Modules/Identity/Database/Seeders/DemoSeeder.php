@@ -25,12 +25,12 @@ final class DemoSeeder extends Seeder
 
     public const PIN = '2026';
 
-    /** code => [nom, type] */
+    /** code => [nom, type, productions] : deux sites produisent la boulangerie et la pâtisserie (décision du 17/12/2026) */
     public const SITES = [
-        'SITE-01' => ['Unité de production et magasin central', SiteType::Production],
-        'SITE-02' => ['Boutique A', SiteType::Shop],
-        'SITE-03' => ['Boutique B', SiteType::Shop],
-        'SITE-04' => ['Direction Générale', SiteType::Headquarters],
+        'SITE-01' => ['Unité de production et magasin général', SiteType::Main, ['bakery', 'pastry', 'dairy']],
+        'SITE-02' => ['Boutique A', SiteType::Shop, ['bakery', 'pastry']],
+        'SITE-03' => ['Boutique B', SiteType::Shop, []],
+        'SITE-04' => ['Direction Générale', SiteType::Headquarters, []],
     ];
 
     /** @var list<array{0: string, 1: string, 2: string, 3: string}> rôle, nom, e-mail, code du site */
@@ -38,14 +38,14 @@ final class DemoSeeder extends Seeder
         ['director', 'Directeur Général (démo)', 'directeur@paindore.demo', 'SITE-04'],
         ['purchasing', 'Responsable Achats (démo)', 'achats@paindore.demo', 'SITE-04'],
         ['manager', 'Gérant Boutique A (démo)', 'gerant@paindore.demo', 'SITE-02'],
-        ['central_storekeeper', 'Magasinier central (démo)', 'magasinier.central@paindore.demo', 'SITE-01'],
+        ['central_storekeeper', 'Magasinier général (démo)', 'magasinier.central@paindore.demo', 'SITE-01'],
         ['manager', 'Gérant Unité de production (démo)', 'gerant.site1@paindore.demo', 'SITE-01'],
-        ['site_storekeeper', 'Magasinier Unité de production (démo)', 'magasinier.site1@paindore.demo', 'SITE-01'],
-        ['site_storekeeper', 'Magasinier Boutique A (démo)', 'magasinier.site@paindore.demo', 'SITE-02'],
         ['sales_agent', 'Agent commercial Boutique A (démo)', 'agent.site2@paindore.demo', 'SITE-02'],
         ['sales_agent', 'Agent commercial Boutique B (démo)', 'agent.site3@paindore.demo', 'SITE-03'],
         ['baker', 'Boulanger (démo)', 'boulanger@paindore.demo', 'SITE-01'],
         ['pastry_operator', 'Pâtissière (démo)', 'patissiere@paindore.demo', 'SITE-01'],
+        ['baker', 'Boulanger Boutique A (démo)', 'boulanger.site2@paindore.demo', 'SITE-02'],
+        ['pastry_operator', 'Pâtissière Boutique A (démo)', 'patissiere.site2@paindore.demo', 'SITE-02'],
         ['shopkeeper', 'Boutiquier Boutique A (démo)', 'boutiquier@paindore.demo', 'SITE-02'],
         ['cashier', 'Caissière Boutique A (démo)', 'caissiere@paindore.demo', 'SITE-02'],
         ['cashier', 'Caissière Unité de production (démo)', 'caissiere.site1@paindore.demo', 'SITE-01'],
@@ -58,9 +58,10 @@ final class DemoSeeder extends Seeder
     {
         $now = now('UTC');
 
-        foreach (self::SITES as $code => [$name, $type]) {
+        foreach (self::SITES as $code => [$name, $type, $lines]) {
             DB::table('sites')->insertOrIgnore([
                 'id' => Id::generate(), 'code' => $code, 'name' => $name, 'type' => $type->value,
+                'produces_bakery' => in_array('bakery', $lines, true), 'produces_pastry' => in_array('pastry', $lines, true), 'produces_dairy' => in_array('dairy', $lines, true),
                 'is_active' => true, 'version' => 1, 'created_at' => $now, 'updated_at' => $now,
             ]);
         }

@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Field, NativeSelect } from '@/shared/form';
+import { isAllowedIn, notAllowedText, STOCK_LOCATIONS } from '@/shared/locations';
 import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
 import { SegmentedControl } from '@/shared/segmented-control';
 import { type MovementForm } from '@/types/stock';
@@ -30,6 +31,20 @@ export function MovementDialog({ form, onClose }: { form: MovementForm; onClose:
         );
     const lineError = (i: number) =>
         formErrors[`lines.${i}.product_id`] ?? formErrors[`lines.${i}.quantity`] ?? formErrors[`lines.${i}.unit`] ?? formErrors[`lines.${i}.lot_id`];
+    const warehouse = form.warehouses.find((w) => w.id === data.warehouse_id);
+    // Une entrée seule va d'office à l'emplacement principal du produit, sauf au magasin général ou dans un atelier.
+    const selectProduct = (i: number, product_id: string) => {
+        const product = form.products.find((p) => p.id === product_id);
+        const main =
+            product && i === 0 && data.lines.length === 1 && data.type === 'in' && STOCK_LOCATIONS.some((l) => l.value === warehouse?.type)
+                ? form.warehouses.find((w) => w.site_id === warehouse?.site_id && w.type === product.main_location)
+                : undefined;
+        setData({
+            ...data,
+            warehouse_id: main?.id ?? data.warehouse_id,
+            lines: data.lines.map((l, j) => (j === i ? { ...l, product_id, unit: 'stock', lot_id: '' } : l)),
+        });
+    };
     const lots = data.type === 'out' || data.type === 'scrap' ? form.lots[data.warehouse_id] : undefined;
 
     const submit: FormEventHandler = (e) => {
@@ -85,7 +100,7 @@ export function MovementDialog({ form, onClose }: { form: MovementForm; onClose:
                                             <NativeSelect
                                                 aria-label={`Produit ligne ${i + 1}`}
                                                 value={line.product_id}
-                                                onChange={(e) => setLine(i, { product_id: e.target.value, unit: 'stock', lot_id: '' })}
+                                                onChange={(e) => selectProduct(i, e.target.value)}
                                             >
                                                 <option value="">Produit…</option>
                                                 <ProductOptions products={form.products} />
@@ -131,6 +146,9 @@ export function MovementDialog({ form, onClose }: { form: MovementForm; onClose:
                                                 unitShort={material.stock_unit_short}
                                                 unitPlural={material.stock_unit_plural}
                                             />
+                                        )}
+                                        {material && data.type === 'in' && warehouse?.type && !isAllowedIn(material, warehouse.type) && (
+                                            <p className="text-pd-danger text-xs font-medium">{notAllowedText(material, warehouse.type)}</p>
                                         )}
                                         {lineError(i) && <p className="text-pd-danger text-xs font-medium">{lineError(i)}</p>}
                                     </div>

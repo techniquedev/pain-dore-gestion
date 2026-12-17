@@ -20,7 +20,7 @@ export function belowMinimumCard(count: number, href: string): ActionCardData | 
     };
 }
 
-/** Bons à envoyer (magasinier central) ou à réceptionner (agent commercial). */
+/** Bons à envoyer (magasinier général) ou à réceptionner (gérant, agent commercial). */
 export function pendingDeliveriesCard(count: number): ActionCardData | null {
     if (count <= 0) return null;
 

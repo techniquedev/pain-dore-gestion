@@ -4,7 +4,7 @@ import { type DeliveryHeader } from '@/types/delivery';
 import { Head } from '@inertiajs/react';
 import { Printer } from 'lucide-react';
 
-type Printable = Pick<DeliveryHeader, 'number' | 'sent_at' | 'from' | 'to'> & { articles: { sku: string; name: string }[] };
+type Printable = Pick<DeliveryHeader, 'number' | 'sent_at' | 'from' | 'to'> & { articles: { sku: string; name: string; location: string }[] };
 
 /** Bon remis au livreur : liste des articles, sans quantités ni prix. */
 export default function DeliveryPrint({ delivery }: { delivery: Printable }) {
@@ -30,13 +30,16 @@ export default function DeliveryPrint({ delivery }: { delivery: Printable }) {
 
             <dl className="my-6 grid grid-cols-2 gap-6 text-sm">
                 {[
-                    { label: 'Provenance', place: delivery.from },
-                    { label: 'Destination', place: delivery.to },
-                ].map(({ label, place }) => (
+                    { label: 'Provenance', lines: [delivery.from.site, delivery.from.warehouse] },
+                    { label: 'Destination', lines: [delivery.to.site] },
+                ].map(({ label, lines }) => (
                     <div key={label}>
                         <dt className="text-pd-muted font-medium">{label}</dt>
-                        <dd className="font-semibold">{place.site}</dd>
-                        <dd>{place.warehouse}</dd>
+                        {lines.map((line, i) => (
+                            <dd key={line} className={i === 0 ? 'font-semibold' : undefined}>
+                                {line}
+                            </dd>
+                        ))}
                     </div>
                 ))}
             </dl>
@@ -47,6 +50,7 @@ export default function DeliveryPrint({ delivery }: { delivery: Printable }) {
                         <th className="w-12 py-2">N°</th>
                         <th className="w-32 py-2">Code</th>
                         <th className="py-2">Article</th>
+                        <th className="w-56 py-2">Emplacement d’arrivée</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -55,6 +59,7 @@ export default function DeliveryPrint({ delivery }: { delivery: Printable }) {
                             <td className="py-2 tabular-nums">{i + 1}</td>
                             <td className="py-2">{a.sku}</td>
                             <td className="py-2">{a.name}</td>
+                            <td className="py-2">{a.location}</td>
                         </tr>
                     ))}
                 </tbody>

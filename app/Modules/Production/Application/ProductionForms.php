@@ -54,25 +54,22 @@ final class ProductionForms
     {
         $result = [];
         foreach ($this->book->workshops($userId, [ProductionLine::Pastry, ProductionLine::Dairy]) as $w) {
-            $result[] = ['id' => $w['id'], 'name' => $w['name'], 'kind' => 'raw', 'rows' => $this->levels($w['id'], null)];
+            $result[] = ['id' => $w['id'], 'name' => $w['name'], 'kind' => 'raw', 'rows' => $this->rows($this->stock->levels($w['id']), null)];
         }
         foreach ($this->book->sitesWith($userId, ProductionLine::Pastry->permission()) as $siteId) {
-            $finished = $this->stock->finishedGoods($siteId);
-            if ($finished !== null) {
-                $result[] = ['id' => $finished, 'name' => 'Stock produits finis', 'kind' => 'finished', 'rows' => $this->levels($finished, ['pastry', 'dairy'])];
-            }
+            $result[] = ['id' => $siteId, 'name' => 'Produits finis du site', 'kind' => 'finished', 'rows' => $this->rows($this->stock->siteLevels($siteId), ['pastry', 'dairy'])];
         }
 
         return $result;
     }
 
     /**
+     * @param  array<string, string>  $levels
      * @param  list<string>|null  $lines
      * @return list<array{id: string, sku: string, name: string, quantity: string}>
      */
-    private function levels(string $warehouseId, ?array $lines): array
+    private function rows(array $levels, ?array $lines): array
     {
-        $levels = $this->stock->levels($warehouseId);
         $infos = array_filter($this->products->stockInfos(array_keys($levels)), fn (ProductStockInfo $i) => $lines === null || in_array($i->productionLine, $lines, true));
 
         return array_values(array_map(fn (ProductStockInfo $i) => ['id' => $i->id, 'sku' => $i->sku, 'name' => $i->title(), 'quantity' => $i->display($levels[$i->id])], $infos));

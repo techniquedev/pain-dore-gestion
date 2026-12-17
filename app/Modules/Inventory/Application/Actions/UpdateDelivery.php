@@ -18,7 +18,7 @@ use App\Modules\Shared\Domain\Id;
 use Illuminate\Support\Facades\DB;
 
 /**
- * La direction modifie les articles et quantités d'un bon « À préparer ». Un
+ * La direction modifie les articles, quantités et emplacements d'arrivée d'un bon « À préparer ». Un
  * article retiré garde sa ligne à 0 : rien n'est supprimé.
  */
 final class UpdateDelivery
@@ -33,9 +33,10 @@ final class UpdateDelivery
     public function handle(string $actorId, string $deliveryId, array $lines, string $reason, ?int $version = null): void
     {
         $this->rules->ensureCentral();
-        $this->authorizer->ensure($actorId, Permissions::DELIVERY_CREATE, (string) $this->rules->find($deliveryId)->site_id);
+        $found = $this->rules->find($deliveryId);
+        $this->authorizer->ensure($actorId, Permissions::DELIVERY_CREATE, (string) $found->site_id);
         $reason = $this->rules->text($reason, 'Le motif de la modification est obligatoire.');
-        $requested = $this->rules->requested($lines);
+        $requested = $this->rules->requested($lines, (string) $found->to_site_id);
 
         Transaction::run(function () use ($actorId, $deliveryId, $requested, $reason, $version) {
             $delivery = $this->rules->lock($deliveryId, DeliveryStatus::ToPrepare, $version);
@@ -44,25 +45,28 @@ final class UpdateDelivery
             foreach ($this->rules->lines($deliveryId) as $line) {
                 $productId = (string) $line->product_id;
                 $position = max($position, (int) $line->position);
-                $after = $requested[$productId] ?? '0.000';
+                $after = $requested[$productId]['quantity'] ?? '0.000';
+                $warehouse = $requested[$productId]['warehouse'] ?? (string) $line->to_warehouse_id;
                 unset($requested[$productId]);
-                if (Decimal::compare((string) $line->requested_quantity, $after) !== 0) {
-                    $changes[] = ['line_id' => (string) $line->id, 'product_id' => $productId, 'before' => (string) $line->requested_quantity, 'after' => $after];
+                $moved = $warehouse !== (string) $line->to_warehouse_id;
+                if ($moved || Decimal::compare((string) $line->requested_quantity, $after) !== 0) {
+                    $changes[] = ['line_id' => (string) $line->id, 'product_id' => $productId, 'before' => (string) $line->requested_quantity, 'after' => $after]
+                        + ($moved ? ['to_warehouse_id' => $warehouse] : []);
                 }
             }
             $this->rules->applyQuantities($changes);
 
             $now = now('UTC');
-            foreach ($requested as $productId => $quantity) {
+            foreach ($requested as $productId => ['quantity' => $quantity, 'warehouse' => $warehouse]) {
                 $id = Id::generate();
                 DB::table('stock_transfer_lines')->insert([
-                    'id' => $id, 'transfer_id' => $deliveryId, 'product_id' => $productId, 'position' => ++$position, 'requested_quantity' => $quantity,
+                    'id' => $id, 'transfer_id' => $deliveryId, 'product_id' => $productId, 'position' => ++$position, 'requested_quantity' => $quantity, 'to_warehouse_id' => $warehouse,
                     'version' => 1, 'created_at' => $now, 'updated_at' => $now, 'created_by' => $actorId,
                 ]);
                 $changes[] = ['line_id' => $id, 'product_id' => $productId, 'before' => null, 'after' => $quantity];
             }
             if ($changes === []) {
-                throw new BusinessRuleViolation('Aucune quantité n’a changé.');
+                throw new BusinessRuleViolation('Ni quantité ni emplacement n’a changé.');
             }
             $this->journal->transition($actorId, $delivery, DeliveryEventType::Updated, DeliveryStatus::ToPrepare, $changes, $reason);
         });

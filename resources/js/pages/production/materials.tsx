@@ -15,7 +15,7 @@ import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { Check, X } from 'lucide-react';
 import { type FormEventHandler, useState } from 'react';
 
-/** Réception des matières : l'atelier confirme ou refuse les bons de sortie du magasin. */
+/** Réception des matières : l'atelier confirme ou refuse les bons de sortie. */
 export default function Materials({ issues }: { issues: Issue[] }) {
     const { errors } = usePage<SharedData>().props;
     const [refusing, setRefusing] = useState<Issue | null>(null);
@@ -31,11 +31,7 @@ export default function Materials({ issues }: { issues: Issue[] }) {
 
     return (
         <AppLayout title="Réception des matières">
-            <PageHeader
-                icon={SCREEN_ICONS.materials}
-                title="Réception des matières"
-                subtitle="Vérifiez ce que le magasin vous remet, puis confirmez"
-            />
+            <PageHeader icon={SCREEN_ICONS.materials} title="Réception des matières" subtitle="Vérifiez ce qui vous est remis, puis confirmez" />
             {!refusing && errors.action && (
                 <div className="mb-4">
                     <FormError>{errors.action}</FormError>
@@ -103,7 +99,9 @@ function RefuseDialog({ issue, onClose }: { issue: Issue; onClose: () => void })
                 <form onSubmit={submit} className="grid gap-5">
                     <DialogHeader>
                         <DialogTitle>Refuser {issue.number}</DialogTitle>
-                        <DialogDescription>Le stock ne change pas. Le magasinier verra votre motif et pourra refaire un bon.</DialogDescription>
+                        <DialogDescription>
+                            Le stock ne change pas. La personne qui a émis le bon verra votre motif et pourra refaire un bon.
+                        </DialogDescription>
                     </DialogHeader>
                     <OnlineFieldset>
                         <Field id="refuse-reason" label="Motif" error={formErrors.reason ?? formErrors.action}>

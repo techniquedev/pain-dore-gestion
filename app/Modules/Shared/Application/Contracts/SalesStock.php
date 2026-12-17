@@ -8,7 +8,7 @@ namespace App\Modules\Shared\Application\Contracts;
 interface SalesStock
 {
     /**
-     * Emplacements « Stock de vente » actifs, par code.
+     * Les trois emplacements de chaque site, par code : une caisse vend le stock d'un seul.
      *
      * @param  list<string>  $siteIds
      * @return list<array{id: string, code: string, name: string, site_id: string}>

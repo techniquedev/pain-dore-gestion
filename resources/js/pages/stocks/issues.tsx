@@ -22,14 +22,14 @@ interface IssueForm {
     stores: Warehouse[];
     workshops: Warehouse[];
     products: ProductOption[];
-    /** Magasin => matière => quantité disponible. */
+    /** Lieu de départ => matière => quantité disponible. */
     levels: Record<string, Record<string, string>>;
     lots: LotsByWarehouse;
 }
 
 const TABS: Record<Issue['status'], string> = { issued: 'À confirmer', confirmed: 'Confirmés', refused: 'Refusés' };
 
-/** Stocks › Sorties vers les ateliers : le magasinier émet, l'atelier confirme. */
+/** Stocks › Sorties vers les ateliers : le magasinier général ou le gérant émet, l'atelier confirme. */
 export default function Issues({ issues, form }: { issues: Issue[]; form: IssueForm }) {
     const [status, setStatus] = useState<Issue['status']>('issued');
     const [creating, setCreating] = useState(false);
@@ -98,7 +98,7 @@ function CreateDialog({ form, onClose }: { form: IssueForm; onClose: () => void 
                     </DialogHeader>
                     <OnlineFieldset>
                         <div className="grid gap-5 sm:grid-cols-2">
-                            <Field id="bs-from" label="Magasin de départ" error={formErrors.from_warehouse_id}>
+                            <Field id="bs-from" label="Lieu de départ" error={formErrors.from_warehouse_id}>
                                 <NativeSelect
                                     id="bs-from"
                                     required

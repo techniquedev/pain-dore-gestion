@@ -16,7 +16,8 @@ export interface DeliveryHeader {
     sent_at: string | null;
     received_at: string | null;
     from: Place;
-    to: Place;
+    /** Chaque article a son emplacement d'arrivée, sur sa ligne. */
+    to: Pick<Place, 'site'>;
 }
 
 /** Les quantités (« ? ») n'arrivent que si l'utilisateur a le droit de les voir. */
@@ -30,9 +31,12 @@ export interface DeliveryLine {
     purchase_unit_label: string | null;
     purchase_factor: string | null;
     is_perishable: boolean;
+    /** Emplacement d'arrivée sur le site destinataire. */
+    location: string;
+    location_label: string;
     requested?: string;
     sent?: string | null;
-    /** Lots du magasin de départ, pour qui prépare l'envoi. */
+    /** Lots du lieu de départ, pour qui prépare l'envoi. */
     lots?: LotOption[];
     sent_lots?: Pick<LotOption, 'lot_number' | 'expires_on' | 'quantity'>[];
     received?: string | null;
@@ -52,9 +56,11 @@ export interface DeliveryChange {
     /** null : article ajouté. */
     before: string | null;
     after: string;
+    /** Nouvel emplacement d'arrivée, s'il a changé. */
+    location: string | null;
 }
 
-/** Motif, commentaire et quantités : direction et magasinier central seulement. */
+/** Motif, commentaire et quantités : direction et magasinier général seulement. */
 export interface DeliveryEvent {
     id: string;
     type: 'created' | 'updated' | 'change_requested' | 'change_accepted' | 'change_refused' | 'sent' | 'received' | 'cancelled';

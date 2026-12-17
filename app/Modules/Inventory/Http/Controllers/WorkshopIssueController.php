@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Sorties vers les ateliers (magasinier de site) et Réception des matières (ateliers). */
+/** Sorties vers les ateliers (magasinier général, gérant) et Réception des matières (ateliers). */
 final class WorkshopIssueController extends Controller
 {
     private const OPERATORS = [Permissions::BAKERY_OPERATE, Permissions::PASTRY_OPERATE];
@@ -40,7 +40,7 @@ final class WorkshopIssueController extends Controller
             'lines.*.unit' => ['required', 'in:stock,purchase'],
             'lines.*.lot_id' => ['nullable', 'uuid'],
         ], [], [
-            'from_warehouse_id' => 'magasin', 'workshop_id' => 'atelier', 'lines' => 'matières',
+            'from_warehouse_id' => 'lieu de départ', 'workshop_id' => 'atelier', 'lines' => 'matières',
             'lines.*.product_id' => 'matière', 'lines.*.quantity' => 'quantité', 'lines.*.unit' => 'unité', 'lines.*.lot_id' => 'lot',
         ]);
         $created = $action->handle($this->currentUser($request)->id, (string) $data['from_warehouse_id'], (string) $data['workshop_id'], array_map(

@@ -74,7 +74,7 @@ it('AssignRole remplace le rôle d’un compte sur un site', function () {
     $f = Fixtures::bakery();
     Fixtures::central();
 
-    app(AssignRole::class)->handle($f['admin'], $f['cashier'], $f['site'], 'site_storekeeper');
+    app(AssignRole::class)->handle($f['admin'], $f['cashier'], $f['site'], 'central_storekeeper');
 
     expect(app(PermissionResolver::class)->has($f['cashier'], Permissions::MOVEMENT_IN, $f['site']))->toBeTrue()
         ->and(DB::table('user_site_roles')->where('user_id', $f['cashier'])->count())->toBe(1);

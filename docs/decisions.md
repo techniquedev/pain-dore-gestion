@@ -194,3 +194,42 @@ Choix faits en l'absence de réponse de la cliente (**à confirmer**) :
 - **Remise faite après l'ouverture suivante** (caisse oubliée) : le contrôle a lieu à ce moment, quand le fond laissé est connu.
 - **Gérant** : il lit ces alertes pour son site (`sales.session.close_other`), montants compris, avec un rappel à l'accueil. C'est une exception à « fond laissé réservé à la direction ». La direction les traite.
 - **Vendeuse** : l'ouverture est acceptée et rien ne lui signale l'écart.
+
+## 17/12/2026 : trois emplacements par site, un seul magasin général
+
+**Demandé** (retours de la cliente du 15/12, bloc 1). Cette section l'emporte sur les précédentes, sur les décisions des 07, 08 et 10/12/2026 qui parlent du magasinier de site ou des anciens types d'emplacement, et sur la maquette de référence.
+
+**Emplacements**
+
+- Chaque site a les trois mêmes emplacements : **Boulangerie-Pâtisserie**, **Alimentation générale**, **Produits laitiers** (`Shared\Domain\StockLocation`). Ils remplacent magasin matières, chambre froide, stock de produits finis et stock de vente.
+- **Magasin général** : un seul, sur l'unique site principal (index unique `uq_warehouses_central_store`). Le type du site principal ne change plus.
+- Les lieux de stock sont créés par le système avec le site (`ArrangeSite`) : plus d'ajout, de renommage ni de désactivation à la main. Un bureau (Direction Générale) n'a pas d'emplacement tant qu'aucune production n'y est cochée.
+
+**Production par site**
+
+- Trois cases sur la fiche du site : boulangerie, pâtisserie, produits laitiers. Une case cochée ouvre l'atelier correspondant, sur n'importe quel site. Une case décochée le ferme, s'il est vide et sans bon de sortie en attente.
+- La production entre dans l'emplacement principal du produit, sur le site qui fabrique.
+
+**Emplacements autorisés d'un produit**
+
+- La fiche produit porte un ou plusieurs emplacements autorisés et un emplacement principal, obligatoire, choisi parmi eux et proposé par défaut. On ne retire pas un emplacement où il reste du stock, ou où une livraison est attendue.
+- **Contrôle unique dans `RecordStockMovement`** : toute quantité qui entre dans un emplacement non autorisé est refusée, quelle que soit l'opération (entrée, réception, mise en rayon, production, annulation). Les bons sont aussi contrôlés dès leur création.
+- **Une sortie n'est jamais refusée pour ce motif** : il faut pouvoir vider un emplacement. « Sortie vers un emplacement non autorisé » est refusée à l'arrivée.
+- Le magasin général et les ateliers acceptent tous les produits.
+- Reprise du catalogue existant : tout en Boulangerie-Pâtisserie ; yaourts et glaces en Produits laitiers (principal) et Boulangerie-Pâtisserie. **À confirmer par la cliente**, produit par produit.
+
+**Rôles**
+
+- Le rôle « Magasinier de site » est supprimé (migration `site_productions`). Ses comptes perdent ce rôle.
+- **Gérant**, sur son site : réceptionne les livraisons à l'aveugle comme l'agent commercial, sort les matières vers les ateliers, met en rayon, enregistre sorties et rebuts. Il ne saisit pas d'entrée, et ne voit toujours ni les quantités envoyées ni les écarts de livraison.
+- **Magasinier général** (ancien « Magasinier central ») : ajoute les sorties vers les ateliers et la mise en rayon du site principal.
+
+**Bons de livraison**
+
+- Départ : le magasin général, ou un emplacement d'un site de production. Arrivée : un autre site. Dans un même site, on fait une mise en rayon.
+- L'emplacement d'arrivée est choisi **article par article** (`stock_transfer_lines.to_warehouse_id`), et non plus pour tout le bon.
+- Tout écart de réception (manquant, surplus, abîmé) ouvre une alerte à la direction : produit, envoyé, reçu, écart et son sens, avec le lien vers le bon. Il reste une alerte par bon, qui liste tous les articles concernés.
+
+**Caisse** : une caisse vend le stock d'un seul des trois emplacements, choisi à l'ouverture. Vendre depuis les trois à la fois est **à confirmer**.
+
+**Données existantes** (migration `three_locations_per_site`) : le stock de vente d'un site devient Boulangerie-Pâtisserie ; les autres anciens emplacements sont vidés par des mouvements au journal, vers le magasin général (site principal) ou l'emplacement principal du produit (autres sites), puis fermés et masqués. Les lots suivent. Un atelier qui a servi coche la production de son site. Le retour arrière rétablit le schéma, pas l'ancien rangement.

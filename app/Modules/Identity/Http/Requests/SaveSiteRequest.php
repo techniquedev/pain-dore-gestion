@@ -23,12 +23,18 @@ final class SaveSiteRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'type' => ['required', Rule::enum(SiteType::class)],
             'address' => ['nullable', 'string', 'max:255'],
+            'produces_bakery' => ['boolean'],
+            'produces_pastry' => ['boolean'],
+            'produces_dairy' => ['boolean'],
         ];
     }
 
     /** @return array<string, string> */
     public function attributes(): array
     {
-        return ['name' => 'nom', 'type' => 'type', 'address' => 'adresse'];
+        return [
+            'name' => 'nom', 'type' => 'type', 'address' => 'adresse', 'produces_bakery' => 'produit de la boulangerie',
+            'produces_pastry' => 'produit de la pâtisserie', 'produces_dairy' => 'produit des produits laitiers',
+        ];
     }
 }

@@ -8,11 +8,11 @@ use App\Modules\Inventory\Application\Actions\RecordStockMovement;
 use App\Modules\Inventory\Application\Data\MovementLine;
 use App\Modules\Inventory\Application\StockLots;
 use App\Modules\Inventory\Domain\MovementType;
-use App\Modules\Inventory\Domain\WarehouseType;
 use App\Modules\Shared\Application\Contracts\SalesStock;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
 use App\Modules\Shared\Domain\Decimal;
 use App\Modules\Shared\Domain\Quantity;
+use App\Modules\Shared\Domain\StockLocation;
 use Illuminate\Support\Facades\DB;
 
 final class DatabaseSalesStock implements SalesStock
@@ -21,7 +21,7 @@ final class DatabaseSalesStock implements SalesStock
 
     public function locations(array $siteIds): array
     {
-        return array_values(DB::table('warehouses')->whereIn('site_id', $siteIds)->where('type', WarehouseType::SalesStock->value)
+        return array_values(DB::table('warehouses')->whereIn('site_id', $siteIds)->whereIn('type', StockLocation::values())
             ->where('is_active', true)->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name', 'site_id'])
             ->map(fn (object $w) => ['id' => (string) $w->id, 'code' => (string) $w->code, 'name' => (string) $w->name, 'site_id' => (string) $w->site_id])->all());
     }

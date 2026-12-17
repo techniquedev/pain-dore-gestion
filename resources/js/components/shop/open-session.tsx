@@ -22,7 +22,12 @@ export function OpenSession({ locations }: { locations: Warehouse[] }) {
             <form onSubmit={submit}>
                 <OnlineFieldset>
                     <FormError>{formErrors.action}</FormError>
-                    <Field id="warehouse" label="Point de vente" error={formErrors.warehouse_id}>
+                    <Field
+                        id="warehouse"
+                        label="Emplacement vendu"
+                        hint="La caisse vend le stock de cet emplacement."
+                        error={formErrors.warehouse_id}
+                    >
                         <NativeSelect id="warehouse" required value={data.warehouse_id} onChange={(e) => setData('warehouse_id', e.target.value)}>
                             {locations.map((l) => (
                                 <option key={l.id} value={l.id}>

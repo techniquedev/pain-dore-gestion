@@ -27,13 +27,13 @@ use Illuminate\Support\Facades\DB;
 use stdClass;
 
 /**
- * Étape 3 : réception à l'aveugle par l'agent commercial du site, une seule fois
- * par bon. Le bon état entre en stock (transfer_in) ; les abîmés entrent puis
+ * Étape 3 : réception à l'aveugle par le gérant ou l'agent commercial du site, une seule
+ * fois par bon, chaque article dans l'emplacement prévu par sa ligne. Le bon état entre en stock (transfer_in) ; les abîmés entrent puis
  * sortent aussitôt en « Perte à réception », pour que la perte soit au journal
  * sans fausser le stock.
  *
- * Écart = envoyé - reçu (abîmés inclus dans le reçu). Un écart ou des abîmés
- * ouvrent une alerte pour la direction. L'Action ne rend rien et ses messages ne
+ * Écart = envoyé - reçu (abîmés inclus dans le reçu) : positif, il manque ; négatif, il y a un surplus.
+ * Tout écart ou article abîmé ouvre une alerte pour la direction. L'Action ne rend rien et ses messages ne
  * citent jamais les quantités envoyées : l'agent n'apprend pas s'il y a un écart.
  */
 final class ReceiveDelivery
@@ -77,13 +77,13 @@ final class ReceiveDelivery
                 }
             }
             $infos = $this->products->stockInfos(array_map(fn (array $l) => (string) $l[0]->product_id, $sentLines));
-            $warehouse = (string) $delivery->to_warehouse_id;
             $movements = [];
             $recorded = [];
             $gaps = [];
             $damages = [];
 
             foreach ($sentLines as [$line, $sent]) {
+                $warehouse = (string) $line->to_warehouse_id;
                 $info = $infos[(string) $line->product_id] ?? throw new BusinessRuleViolation('Produit introuvable.');
                 $entry = $data->lines[(string) $line->id] ?? throw new BusinessRuleViolation("Quantité reçue manquante pour {$info->name} (0 si rien reçu).");
                 [$received, $damaged, $reason] = $this->quantities($entry, $info);
@@ -104,12 +104,14 @@ final class ReceiveDelivery
                 if ($damaged->isPositive()) {
                     $movements[] = new MovementLine($warehouse, $info->id, MovementType::TransferIn, $damaged->toDecimal(), "Réception {$delivery->number}, abîmés", lots: $lots($damaged));
                     $movements[] = new MovementLine($warehouse, $info->id, MovementType::Out, $damaged->toDecimal(), "Perte à réception : {$reason}", firstLot: $lot, scrap: true);
-                    $damages[] = sprintf('%s : abîmés %s (%s)', $info->name, StockUnits::display($damaged, $info), $reason);
+                    $damages[] = sprintf('%s : envoyé %s, reçu %s, dont abîmés %s (%s)', $info->title(), StockUnits::display($sent, $info),
+                        StockUnits::display($received, $info), StockUnits::display($damaged, $info), $reason);
                 }
                 $gap = $sent->subtract($received);
                 if (! $gap->isZero()) {
-                    $gaps[] = sprintf('%s : envoyé %s, reçu %s, écart %s', $info->name, StockUnits::display($sent, $info),
-                        StockUnits::display($received, $info), StockUnits::display($gap, $info));
+                    $gaps[] = sprintf('%s : envoyé %s, reçu %s, écart %s (%s)', $info->title(), StockUnits::display($sent, $info),
+                        StockUnits::display($received, $info), StockUnits::display($gap->isNegative() ? $gap->negate() : $gap, $info),
+                        $gap->isNegative() ? 'surplus' : 'manquant');
                 }
             }
 

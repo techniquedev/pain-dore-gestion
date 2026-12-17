@@ -6,7 +6,7 @@ import { type ReactNode } from 'react';
 
 const variants: Record<Issue['status'], BadgeVariant> = { issued: 'warning', confirmed: 'success', refused: 'danger' };
 
-/** Bons de sortie vers les ateliers, en cartes : lisibles sur tablette des deux côtés (magasin, atelier). */
+/** Bons de sortie vers les ateliers, en cartes : lisibles sur tablette des deux côtés (émission, atelier). */
 export function IssueList({ issues, actions }: { issues: Issue[]; actions?: (issue: Issue) => ReactNode }) {
     return (
         <div className="grid gap-4 lg:grid-cols-2">

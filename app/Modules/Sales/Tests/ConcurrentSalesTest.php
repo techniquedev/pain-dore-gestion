@@ -37,7 +37,7 @@ it('ne vend que les pièces en stock quand 10 caisses encaissent en même temps'
 
     $f = Fixtures::bakery(allowNegative: true);
     Fixtures::central();
-    DB::table('warehouses')->where('id', $f['warehouse'])->update(['type' => 'sales_stock']);
+    DB::table('warehouses')->where('id', $f['warehouse'])->update(['type' => 'bakery_pastry']);
     DB::table('products')->where('id', $f['product'])->update(['type' => 'finished']);
     DB::table('product_prices')->insert([
         'id' => Id::generate(), 'product_id' => $f['product'], 'price_type' => 'retail', 'amount' => 150,

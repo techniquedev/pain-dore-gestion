@@ -36,25 +36,33 @@ final class Sites
         ];
     }
 
-    /** @return array{id: string, code: string, name: string, type: string, is_active: bool}|null site non supprimé */
+    /** @return array{id: string, code: string, name: string, type: string, is_active: bool, produces: list<string>}|null site non supprimé */
     public function find(string $siteId): ?array
     {
-        $site = DB::table('sites')->where('id', $siteId)->whereNull('deleted_at')->first(['code', 'name', 'type', 'is_active']);
+        $site = DB::table('sites')->where('id', $siteId)->whereNull('deleted_at')->first(['code', 'name', 'type', 'is_active', 'produces_bakery', 'produces_pastry', 'produces_dairy']);
         if ($site === null) {
             return null;
         }
 
         return [
             'id' => (string) $siteId, 'code' => (string) $site->code, 'name' => (string) $site->name,
-            'type' => (string) $site->type, 'is_active' => (bool) $site->is_active,
+            'type' => (string) $site->type, 'is_active' => (bool) $site->is_active, 'produces' => self::produces($site),
         ];
+    }
+
+    /** @return list<string> lignes de production du site : bakery, pastry, dairy */
+    private static function produces(object $site): array
+    {
+        $values = (array) $site;
+
+        return array_values(array_filter(['bakery', 'pastry', 'dairy'], fn (string $line) => (bool) $values["produces_{$line}"]));
     }
 
     /**
      * Sites non supprimés, actifs puis désactivés, par code.
      *
      * @param  list<string>|null  $onlyIds  null = tous
-     * @return list<array{id: string, code: string, name: string, type: string, type_label: string, type_short_label: string, address: string|null, is_active: bool}>
+     * @return list<array{id: string, code: string, name: string, type: string, type_label: string, type_short_label: string, address: string|null, is_active: bool, produces: list<string>}>
      */
     public function all(?array $onlyIds = null): array
     {
@@ -63,7 +71,7 @@ final class Sites
             $query->whereIn('id', $onlyIds);
         }
 
-        return array_values($query->get(['id', 'code', 'name', 'type', 'address', 'is_active'])
+        return array_values($query->get(['id', 'code', 'name', 'type', 'address', 'is_active', 'produces_bakery', 'produces_pastry', 'produces_dairy'])
             ->map(fn (object $s) => [
                 'id' => (string) $s->id,
                 'code' => (string) $s->code,
@@ -73,6 +81,7 @@ final class Sites
                 'type_short_label' => SiteType::tryFrom((string) $s->type)?->shortLabel() ?? (string) $s->type,
                 'address' => $s->address === null ? null : (string) $s->address,
                 'is_active' => (bool) $s->is_active,
+                'produces' => self::produces($s),
             ])->all());
     }
 

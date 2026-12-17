@@ -1,4 +1,3 @@
-import { LocationDialog, type LocationRow } from '@/components/admin/location-dialog';
 import { SCREEN_ICONS } from '@/components/app/navigation';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -15,7 +14,22 @@ import { router, useForm, usePage } from '@inertiajs/react';
 import { MapPin, Plus, Warehouse } from 'lucide-react';
 import { type FormEventHandler, useState } from 'react';
 
-type Location = LocationRow;
+interface Location {
+    id: string;
+    code: string;
+    name: string;
+    type: string;
+    type_label: string;
+    is_active: boolean;
+}
+
+type Line = 'bakery' | 'pastry' | 'dairy';
+
+const PRODUCTIONS: { line: Line; label: string; badge: string }[] = [
+    { line: 'bakery', label: 'Produit de la boulangerie', badge: 'Boulangerie' },
+    { line: 'pastry', label: 'Produit de la pâtisserie', badge: 'Pâtisserie' },
+    { line: 'dairy', label: 'Produit des produits laitiers', badge: 'Produits laitiers' },
+];
 
 interface Site {
     id: string;
@@ -26,33 +40,23 @@ interface Site {
     type_short_label: string;
     address: string | null;
     is_active: boolean;
+    produces: Line[];
     locations: Location[];
 }
 
-type SiteForm = { name: string; type: string; address: string };
+type SiteForm = { name: string; type: string; address: string } & Record<`produces_${Line}`, boolean>;
 
-export default function SitesIndex({
-    sites,
-    types,
-    locationTypes,
-    can,
-}: {
-    sites: Site[];
-    types: Option[];
-    locationTypes: Option[];
-    can: { manage: boolean };
-}) {
+export default function SitesIndex({ sites, types, can }: { sites: Site[]; types: Option[]; can: { manage: boolean } }) {
     const { errors } = usePage<SharedData>().props;
     const [editing, setEditing] = useState<Site | 'new' | null>(null);
     const [toggling, setToggling] = useState<Site | null>(null);
-    const [location, setLocation] = useState<{ site: Site; location: Location | null } | null>(null);
 
     return (
         <AppLayout title="Sites & emplacements">
             <PageHeader
                 icon={SCREEN_ICONS.sites}
                 title="Sites & emplacements"
-                subtitle="Chaque site et ses emplacements de stockage. Un site désactivé garde son historique."
+                subtitle="Chaque site a les trois mêmes emplacements. Le magasin général est unique, sur le site principal."
                 actions={
                     can.manage && (
                         <OnlineOnly>
@@ -90,22 +94,20 @@ export default function SitesIndex({
                             </p>
                         )}
 
+                        <p className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+                            <span className="text-pd-muted">Production :</span>
+                            {site.produces.length === 0
+                                ? 'aucune'
+                                : PRODUCTIONS.filter((p) => site.produces.includes(p.line)).map((p) => (
+                                      <Badge key={p.line} variant="success">
+                                          {p.badge}
+                                      </Badge>
+                                  ))}
+                        </p>
+
                         {site.locations.length === 0 ? (
-                            <EmptyState
-                                icon={Warehouse}
-                                className="border-pd-line rounded-[10px] border border-dashed"
-                                action={
-                                    can.manage &&
-                                    site.is_active && (
-                                        <OnlineOnly>
-                                            <Button size="sm" variant="outline" onClick={() => setLocation({ site, location: null })}>
-                                                <Plus className="size-4" /> Emplacement
-                                            </Button>
-                                        </OnlineOnly>
-                                    )
-                                }
-                            >
-                                Aucun emplacement.
+                            <EmptyState icon={Warehouse} className="border-pd-line rounded-[10px] border border-dashed">
+                                Aucun emplacement : ce site ne tient pas de stock.
                             </EmptyState>
                         ) : (
                             <ul className="divide-pd-line border-pd-line divide-y rounded-[10px] border">
@@ -117,17 +119,6 @@ export default function SitesIndex({
                                             {l.type_label !== l.name && <span className="text-pd-muted block text-xs">{l.type_label}</span>}
                                         </span>
                                         {!l.is_active && <Badge variant="neutral">Inactif</Badge>}
-                                        {can.manage && (
-                                            <OnlineOnly>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setLocation({ site, location: l })}
-                                                    className="text-pd-accent hover:text-pd-accent-strong text-sm font-semibold"
-                                                >
-                                                    Modifier
-                                                </button>
-                                            </OnlineOnly>
-                                        )}
                                     </li>
                                 ))}
                             </ul>
@@ -140,13 +131,6 @@ export default function SitesIndex({
                                         Modifier le site
                                     </Button>
                                 </OnlineOnly>
-                                {site.is_active && site.locations.length > 0 && (
-                                    <OnlineOnly>
-                                        <Button size="sm" variant="outline" onClick={() => setLocation({ site, location: null })}>
-                                            <Plus className="size-4" /> Emplacement
-                                        </Button>
-                                    </OnlineOnly>
-                                )}
                                 <OnlineOnly>
                                     <Button
                                         size="sm"
@@ -162,10 +146,6 @@ export default function SitesIndex({
                     </Card>
                 ))}
             </div>
-
-            {location !== null && (
-                <LocationDialog site={location.site} location={location.location} types={locationTypes} onClose={() => setLocation(null)} />
-            )}
 
             {editing !== null && <SiteDialog site={editing === 'new' ? null : editing} types={types} onClose={() => setEditing(null)} />}
 
@@ -213,6 +193,9 @@ function SiteDialog({ site, types, onClose }: { site: Site | null; types: Option
         name: site?.name ?? '',
         type: site?.type ?? 'shop',
         address: site?.address ?? '',
+        produces_bakery: site?.produces.includes('bakery') ?? false,
+        produces_pastry: site?.produces.includes('pastry') ?? false,
+        produces_dairy: site?.produces.includes('dairy') ?? false,
     });
     const formErrors = errors as Partial<Record<keyof SiteForm | 'action', string>>;
 
@@ -253,6 +236,23 @@ function SiteDialog({ site, types, onClose }: { site: Site | null; types: Option
                         <Field id="address" label="Adresse (facultatif)" error={formErrors.address}>
                             <Input id="address" value={data.address} onChange={(e) => setData('address', e.target.value)} />
                         </Field>
+                        <fieldset className="grid gap-2.5">
+                            <legend className="text-pd-neutral mb-2 text-[13px] font-medium">Ce site</legend>
+                            {PRODUCTIONS.map((p) => (
+                                <label key={p.line} className="flex items-center gap-2.5 text-sm">
+                                    <input
+                                        type="checkbox"
+                                        checked={data[`produces_${p.line}`]}
+                                        onChange={(e) => setData(`produces_${p.line}`, e.target.checked)}
+                                        className="accent-pd-accent size-4"
+                                    />
+                                    {p.label}
+                                </label>
+                            ))}
+                            <p className="text-pd-muted text-xs">
+                                Une case cochée crée l’atelier du site. Pour la décocher, l’atelier doit être vide.
+                            </p>
+                        </fieldset>
                     </OnlineFieldset>
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" onClick={onClose}>

@@ -71,10 +71,10 @@ function prodLevel(string $suffix, string $sku): ?string
 /** Pétrissée de $bags sacs dans l'atelier approvisionné. @return string id du lot */
 function prodKnead(array $shaped, string $bags = '1'): string
 {
-    prodStock('E04', ['MP-0001' => '500', 'MP-0002' => '10', 'MP-0003' => '10']);
+    prodStock('E05', ['MP-0001' => '500', 'MP-0002' => '10', 'MP-0003' => '10']);
     prodAs('boulanger');
     test()->post('/production/kneading', [
-        'workshop_id' => prodWarehouse('E04'),
+        'workshop_id' => prodWarehouse('E05'),
         'materials' => [
             ['product_id' => prodSku('MP-0001'), 'quantity' => $bags, 'unit' => 'purchase'],
             ['product_id' => prodSku('MP-0002'), 'quantity' => '0,5', 'unit' => 'stock'],
@@ -101,7 +101,7 @@ function prodScrap(int $quantity, string $reason = 'burnt'): array
     return ['quantity' => $quantity, 'reason' => $reason, 'photo' => UploadedFile::fake()->createWithContent('r.png', (string) file_get_contents(app_path('Modules/Production/Database/Seeders/demo-rebut.png')))];
 }
 
-function prodIssue(string $workshop = 'E04', array $lines = ['MP-0001' => '100']): TestResponse
+function prodIssue(string $workshop = 'E05', array $lines = ['MP-0001' => '100']): TestResponse
 {
     return test()->post('/stocks/issues', [
         'from_warehouse_id' => prodWarehouse('E02'), 'workshop_id' => prodWarehouse($workshop),
@@ -111,14 +111,14 @@ function prodIssue(string $workshop = 'E04', array $lines = ['MP-0001' => '100']
 
 it('sort les matières vers un atelier en double validation (US-20)', function () {
     prodStock('E02', ['MP-0001' => '150']);
-    prodAs('magasinier.site1');
+    prodAs('magasinier.central');
     prodIssue()->assertSessionHasNoErrors();
     $issue = DB::table('workshop_issues')->first();
     expect($issue->number)->toBe('BS-'.now('Africa/Porto-Novo')->format('Y').'-0001')->and($issue->status)->toBe('issued')
-        ->and(prodLevel('E02', 'MP-0001'))->toBe('150.000')->and(prodLevel('E04', 'MP-0001'))->toBeNull();
+        ->and(prodLevel('E02', 'MP-0001'))->toBe('150.000')->and(prodLevel('E05', 'MP-0001'))->toBeNull();
 
     // Ni le magasinier, ni la direction, ni la pâtissière ne confirment pour la boulangerie.
-    foreach (['magasinier.site1', 'directeur', 'patissiere'] as $name) {
+    foreach (['magasinier.central', 'directeur', 'patissiere'] as $name) {
         prodAs($name);
         $this->post("/production/materials/{$issue->id}/confirm")->assertForbidden();
     }
@@ -126,20 +126,20 @@ it('sort les matières vers un atelier en double validation (US-20)', function (
     prodAs('boulanger');
     $this->get('/production/materials')->assertInertia(fn (Assert $p) => $p->component('production/materials')->where('issues.0.can_decide', true)->where('issues.0.lines.0.quantity', '100'));
     $this->post("/production/materials/{$issue->id}/confirm")->assertSessionHasNoErrors();
-    expect(prodLevel('E02', 'MP-0001'))->toBe('50.000')->and(prodLevel('E04', 'MP-0001'))->toBe('100.000')
+    expect(prodLevel('E02', 'MP-0001'))->toBe('50.000')->and(prodLevel('E05', 'MP-0001'))->toBe('100.000')
         ->and(DB::table('stock_movements')->where('reference_type', 'workshop_issue')->pluck('type')->sort()->values()->all())->toBe(['transfer_in', 'transfer_out'])
         ->and(DB::table('audit_logs')->where('entity', 'workshop_issues')->count())->toBe(2)
         ->and(DB::table('sync_outbox')->where('entity', 'workshop_issues')->count())->toBe(2);
     // Une seule fois.
     $this->post("/production/materials/{$issue->id}/confirm")->assertSessionHasErrors('action');
-    expect(prodLevel('E04', 'MP-0001'))->toBe('100.000');
+    expect(prodLevel('E05', 'MP-0001'))->toBe('100.000');
 });
 
 it('refuse un bon de sortie avec un motif, sans mouvement', function () {
     prodStock('E02', ['MP-0001' => '150']);
-    prodAs('magasinier.site1');
-    prodIssue('E04', ['MP-0001' => '200'])->assertSessionHasErrors('action');   // plus que le stock
-    prodIssue('E07')->assertSessionHasErrors('action');                          // pas un atelier
+    prodAs('magasinier.central');
+    prodIssue('E05', ['MP-0001' => '200'])->assertSessionHasErrors('action');   // plus que le stock
+    prodIssue('E03')->assertSessionHasErrors('action');                          // pas un atelier
     prodIssue()->assertSessionHasNoErrors();
     $id = DB::table('workshop_issues')->value('id');
 
@@ -152,7 +152,7 @@ it('refuse un bon de sortie avec un motif, sans mouvement', function () {
 
 it('lance une seule cuisson depuis un bon confirmé et enregistre la production réelle', function () {
     prodStock('E02', ['MP-0001' => '50']);
-    prodAs('magasinier.site1');
+    prodAs('magasinier.central');
     prodIssue(lines: ['MP-0001' => '50'])->assertSessionHasNoErrors();
     $issue = DB::table('workshop_issues')->sole();
     $productId = prodSku('PF-0001');
@@ -168,7 +168,7 @@ it('lance une seule cuisson depuis un bon confirmé et enregistre la production 
     $batch = DB::table('production_batches')->sole();
     expect($batch)->status->toBe('in_oven')->shaped_total->toBe(533)
         ->and(DB::table('production_run_inputs')->sole()->quantity)->toBe('50.000')
-        ->and(prodLevel('E04', 'MP-0001'))->toBe('0.000');
+        ->and(prodLevel('E05', 'MP-0001'))->toBe('0.000');
 
     prodBake($batch->id, [['id' => prodLine($batch->id), 'good' => 500, 'scraps' => [prodScrap(5)]]])->assertSessionHasNoErrors();
     expect(DB::table('production_batches')->sole())->status->toBe('closed')->shaped_total->toBe(505)
@@ -184,7 +184,7 @@ it('enregistre une pétrissée : stock d’atelier, rendement, lot créé (RG-01
         ->status->toBe('created')->shaped_total->toBe(600)->kneaded_by->toBe(prodUser('boulanger'))->baked_by->toBeNull()
         ->and($run->dough_grams)->toBe('80000.000')->and($run->eps)->toBe('547.95')
         ->and($run->flour_bags)->toBe('1.000')->and($run->yield_per_bag)->toBe('547.95')
-        ->and(prodLevel('E04', 'MP-0001'))->toBe('450.000')->and(prodLevel('E04', 'MP-0002'))->toBe('9.500')
+        ->and(prodLevel('E05', 'MP-0001'))->toBe('450.000')->and(prodLevel('E05', 'MP-0002'))->toBe('9.500')
         ->and(DB::table('alerts')->count())->toBe(0);
 
     $this->post("/production/batches/{$batch}/oven")->assertSessionHasNoErrors();
@@ -193,7 +193,7 @@ it('enregistre une pétrissée : stock d’atelier, rendement, lot créé (RG-01
 });
 
 it('propose les matières de la recette d’office et toute autre matière du catalogue', function () {
-    prodStock('E04', ['MP-0001' => '500', 'MP-0002' => '10', 'MP-0007' => '20']);
+    prodStock('E05', ['MP-0001' => '500', 'MP-0002' => '10', 'MP-0007' => '20']);
     prodAs('boulanger');
     $this->get('/production/kneading')->assertInertia(fn (Assert $p) => $p->component('production/kneading')
         ->where('form.products.0.ingredients', [prodSku('MP-0001'), prodSku('MP-0002'), prodSku('MP-0003'), prodSku('MP-0004'), prodSku('MP-0008')])
@@ -202,12 +202,12 @@ it('propose les matières de la recette d’office et toute autre matière du ca
 
     // Margarine : hors recette, ajoutée par le boulanger. Sortie du stock d'atelier et comptée comme les autres.
     $post = fn (string $quantity) => $this->post('/production/kneading', [
-        'workshop_id' => prodWarehouse('E04'),
+        'workshop_id' => prodWarehouse('E05'),
         'materials' => [['product_id' => prodSku('MP-0001'), 'quantity' => '1', 'unit' => 'purchase'], ['product_id' => prodSku('MP-0007'), 'quantity' => $quantity, 'unit' => 'stock']],
         'products' => [['product_id' => prodSku('PF-0001'), 'quantity' => 500]],
     ]);
     $post('2')->assertSessionHasNoErrors();
-    expect(prodLevel('E04', 'MP-0007'))->toBe('18.000')
+    expect(prodLevel('E05', 'MP-0007'))->toBe('18.000')
         ->and(DB::table('production_run_inputs')->where('product_id', prodSku('MP-0007'))->value('quantity'))->toBe('2.000');
 });
 
@@ -228,15 +228,15 @@ it('ouvre une alerte sous le seuil de rendement, réglable par site', function (
 });
 
 it('refuse une pétrissée sans farine ou hors catégorie', function () {
-    prodStock('E04', ['MP-0001' => '50', 'MP-0002' => '5']);
-    $knead = fn (array $materials, array $shaped) => fn () => app(RecordKneading::class)->handle(prodUser('boulanger'), prodWarehouse('E04'), $materials, $shaped);
+    prodStock('E05', ['MP-0001' => '50', 'MP-0002' => '5']);
+    $knead = fn (array $materials, array $shaped) => fn () => app(RecordKneading::class)->handle(prodUser('boulanger'), prodWarehouse('E05'), $materials, $shaped);
 
     expect($knead([new MaterialInput(prodSku('MP-0002'), '1')], [prodSku('PF-0001') => 100]))->toThrow(BusinessRuleViolation::class, 'farine')
         ->and($knead([new MaterialInput(prodSku('MP-0001'), '50')], [prodSku('PF-0011') => 100]))->toThrow(BusinessRuleViolation::class, 'ne se fabrique pas')
-        ->and(fn () => app(RecordKneading::class)->handle(prodUser('directeur'), prodWarehouse('E04'), [new MaterialInput(prodSku('MP-0001'), '50')], [prodSku('PF-0001') => 400]))
+        ->and(fn () => app(RecordKneading::class)->handle(prodUser('directeur'), prodWarehouse('E05'), [new MaterialInput(prodSku('MP-0001'), '50')], [prodSku('PF-0001') => 400]))
         ->toThrow(AuthorizationException::class)
         ->and(DB::table('production_batches')->count())->toBe(0)
-        ->and(prodLevel('E04', 'MP-0001'))->toBe('50.000');
+        ->and(prodLevel('E05', 'MP-0001'))->toBe('50.000');
 });
 
 it('exige l’égalité façonnées = conformes + rebuts (RG-02)', function () {
@@ -250,7 +250,7 @@ it('exige l’égalité façonnées = conformes + rebuts (RG-02)', function () {
     expect(DB::table('production_batches')->value('status'))->toBe('in_oven')
         ->and(DB::table('production_scraps')->count())->toBe(0)
         ->and(Storage::allFiles('production'))->toBe([])
-        ->and(prodLevel('E07', 'PF-0001'))->toBeNull();
+        ->and(prodLevel('E02', 'PF-0001'))->toBeNull();
 
     // Un autre boulanger du site déclare la cuisson.
     $colleague = Fixtures::user('baker', (string) DB::table('sites')->where('code', 'SITE-01')->value('id'));
@@ -258,7 +258,7 @@ it('exige l’égalité façonnées = conformes + rebuts (RG-02)', function () {
     prodBake($batch, [['id' => prodLine($batch), 'good' => 395, 'scraps' => [prodScrap(3), prodScrap(2, 'dropped')]], $second])->assertSessionHasNoErrors();
     expect(DB::table('production_batches')->first())->status->toBe('closed')->good_total->toBe(595)->scrap_total->toBe(5)
         ->kneaded_by->toBe(prodUser('boulanger'))->baked_by->toBe($colleague)
-        ->and(prodLevel('E07', 'PF-0001'))->toBe('395.000')->and(prodLevel('E07', 'PF-0002'))->toBe('200.000')
+        ->and(prodLevel('E02', 'PF-0001'))->toBe('395.000')->and(prodLevel('E02', 'PF-0002'))->toBe('200.000')
         ->and(Storage::allFiles('production'))->toHaveCount(2)
         ->and(DB::table('audit_logs')->where('entity', 'production_batches')->orderBy('created_at')->orderBy('id')->pluck('action')->all())
         ->toBe(['production.batch.created', 'production.batch.in_oven', 'production.batch.baked', 'production.batch.stocked', 'production.batch.closed'])
@@ -293,10 +293,10 @@ it('ouvre une alerte au-dessus du seuil de rebut, pas au seuil', function () {
 });
 
 it('fabrique des yaourts : un lot par produit, DLC, stock, écart avec la recette', function () {
-    prodStock('E06', ['MP-0004' => '10', 'MP-0005' => '10', 'MP-0009' => '1', 'MP-0010' => '500']);
+    prodStock('E07', ['MP-0004' => '10', 'MP-0005' => '10', 'MP-0009' => '1', 'MP-0010' => '500']);
     $produce = function (string $milk, array $products) {
         return $this->post('/production/run', [
-            'workshop_id' => prodWarehouse('E06'),
+            'workshop_id' => prodWarehouse('E07'),
             'materials' => array_map(fn (string $sku, string $q) => ['product_id' => prodSku($sku), 'quantity' => $q, 'unit' => 'stock'],
                 ['MP-0004', 'MP-0005', 'MP-0009', 'MP-0010'], ['1', $milk, '0.05', '100']),
             'products' => array_map(fn (string $sku, int $n) => ['product_id' => prodSku($sku), 'quantity' => $n], array_keys($products), $products),
@@ -307,7 +307,7 @@ it('fabrique des yaourts : un lot par produit, DLC, stock, écart avec la recett
     $today = now('Africa/Porto-Novo');
     expect(DB::table('production_batches')->sole())->status->toBe('closed')->category->toBe('Yaourt')
         ->manufactured_on->toBe($today->format('Y-m-d'))->expires_on->toBe($today->addDays(21)->format('Y-m-d'))
-        ->and(prodLevel('E07', 'PF-0011'))->toBe('100.000')->and(prodLevel('E06', 'MP-0005'))->toBe('8.350')
+        ->and(prodLevel('E04', 'PF-0011'))->toBe('100.000')->and(prodLevel('E07', 'MP-0005'))->toBe('8.350')
         ->and(DB::table('alerts')->count())->toBe(0);
 
     $produce('2', ['PF-0011' => 100])->assertSessionHasNoErrors();
@@ -324,12 +324,12 @@ it('fabrique des yaourts : un lot par produit, DLC, stock, écart avec la recett
 
 it('accepte une consommation au-delà du stock d’atelier : stock à 0, excédent sur le lot, alerte direction', function () {
     prodStock('E02', ['MP-0001' => '150']);
-    prodAs('magasinier.site1');
-    prodIssue();                                                                     // 100 kg de farine vers E04
+    prodAs('magasinier.central');
+    prodIssue();                                                                     // 100 kg de farine vers E05
     prodAs('boulanger');
     $this->post('/production/materials/'.DB::table('workshop_issues')->value('id').'/confirm')->assertSessionHasNoErrors();
     $this->post('/production/kneading', [
-        'workshop_id' => prodWarehouse('E04'),
+        'workshop_id' => prodWarehouse('E05'),
         'materials' => [
             ['product_id' => prodSku('MP-0001'), 'quantity' => '120', 'unit' => 'stock'],
             ['product_id' => prodSku('MP-0007'), 'quantity' => '3', 'unit' => 'stock'],     // aucune margarine dans l'atelier
@@ -339,8 +339,8 @@ it('accepte une consommation au-delà du stock d’atelier : stock à 0, excéde
 
     $batch = DB::table('production_batches')->sole();
     $input = fn (string $sku) => DB::table('production_run_inputs')->where('product_id', prodSku($sku))->first();
-    expect(prodLevel('E04', 'MP-0001'))->toBe('0.000')
-        ->and(prodLevel('E04', 'MP-0007'))->toBeNull()
+    expect(prodLevel('E05', 'MP-0001'))->toBe('0.000')
+        ->and(prodLevel('E05', 'MP-0007'))->toBeNull()
         ->and($input('MP-0001'))->quantity->toBe('120.000')->unissued_quantity->toBe('20.000')
         ->and($input('MP-0007'))->quantity->toBe('3.000')->unissued_quantity->toBe('3.000')
         ->and(DB::table('alerts')->where('type', 'unissued_consumption')->sole())->severity->toBe('high')->subject_number->toBe($batch->number)
@@ -357,11 +357,11 @@ it('accepte une consommation au-delà du stock d’atelier : stock à 0, excéde
 
 it('contrôle en fin de journée les matières sorties et consommées, sans doublon', function () {
     prodStock('E02', ['MP-0001' => '150']);
-    prodAs('magasinier.site1');
+    prodAs('magasinier.central');
     prodIssue();
     prodAs('boulanger');
     $this->post('/production/materials/'.DB::table('workshop_issues')->value('id').'/confirm')->assertSessionHasNoErrors();
-    app(RecordKneading::class)->handle(prodUser('boulanger'), prodWarehouse('E04'), [new MaterialInput(prodSku('MP-0001'), '60')], [prodSku('PF-0001') => 500]);
+    app(RecordKneading::class)->handle(prodUser('boulanger'), prodWarehouse('E05'), [new MaterialInput(prodSku('MP-0001'), '60')], [prodSku('PF-0001') => 500]);
 
     $this->artisan('production:check-consumption')->assertSuccessful();
     $this->artisan('production:check-consumption')->assertSuccessful();
@@ -378,9 +378,9 @@ it('ouvre chaque écran au bon rôle, sans montant ni alerte pour les opérateur
     $pastry = ['/production/run', '/production/expiries', '/production/stock'];
     $view = ['/production', "/production/batches/{$batch}"];
     $allowed = [
-        'boulanger' => $baker, 'patissiere' => ['/production/materials', ...$pastry], 'magasinier.site1' => ['/stocks/issues'],
-        'directeur' => [...$view, '/stocks/issues'], 'gerant.site1' => $view, 'caissiere' => [], 'achats' => [], 'magasinier.central' => [],
-        'gerant' => ['/production'],                                                 // autre site
+        'boulanger' => $baker, 'patissiere' => ['/production/materials', ...$pastry], 'magasinier.central' => ['/stocks/issues'],
+        'directeur' => [...$view, '/stocks/issues'], 'gerant.site1' => [...$view, '/stocks/issues'], 'caissiere' => [], 'achats' => [],
+        'gerant' => ['/production', '/stocks/issues'],                                                 // autre site
     ];
     $forbidden = [...MoneyGuard::FIELDS, 'amount', 'low_yield', 'high_scrap', 'minimum', 'expected', 'alerts', 'thresholds'];
     foreach ($allowed as $name => $urls) {
@@ -430,27 +430,27 @@ it('propose le lot de la date limite la plus proche pour une sortie, et le suit 
     $lot = fn (string $number) => (string) DB::table('stock_lots')->where('lot_number', $number)->where('warehouse_id', prodWarehouse('E02'))->value('id');
     $left = fn (string $suffix) => DB::table('stock_lots')->where('warehouse_id', prodWarehouse($suffix))->orderBy('lot_number')->pluck('quantity', 'lot_number')->all();
     $issue = fn (array $line) => $this->post('/stocks/issues', [
-        'from_warehouse_id' => prodWarehouse('E02'), 'workshop_id' => prodWarehouse('E04'), 'lines' => [$line + ['product_id' => prodSku('MP-0002'), 'quantity' => '2', 'unit' => 'stock']],
+        'from_warehouse_id' => prodWarehouse('E02'), 'workshop_id' => prodWarehouse('E05'), 'lines' => [$line + ['product_id' => prodSku('MP-0002'), 'quantity' => '2', 'unit' => 'stock']],
     ]);
     $confirm = function () {
         prodAs('boulanger');
         $this->post('/production/materials/'.DB::table('workshop_issues')->where('status', 'issued')->value('id').'/confirm')->assertSessionHasNoErrors();
     };
 
-    prodAs('magasinier.site1');
+    prodAs('magasinier.central');
     $this->get('/stocks/issues')->assertInertia(fn (Assert $p) => $p->where('form.lots.'.prodWarehouse('E02').'.'.prodSku('MP-0002').'.0.lot_number', 'A'));
     $issue([])->assertSessionHasNoErrors();
     $this->get('/stocks/issues')->assertInertia(fn (Assert $p) => $p->where('issues.0.lines.0.lot_number', 'A')->where('issues.0.lines.0.expires_on', '2099-01-01'));
     $confirm();
-    expect($left('E02'))->toBe(['A' => '3.000', 'B' => '5.000'])->and($left('E04'))->toBe(['A' => '2.000']);
+    expect($left('E02'))->toBe(['A' => '3.000', 'B' => '5.000'])->and($left('E05'))->toBe(['A' => '2.000']);
 
-    prodAs('magasinier.site1');
+    prodAs('magasinier.central');
     $issue(['lot_id' => $lot('B')])->assertSessionHasNoErrors();
     $confirm();
-    expect($left('E02'))->toBe(['A' => '3.000', 'B' => '3.000'])->and($left('E04'))->toBe(['A' => '2.000', 'B' => '2.000']);
+    expect($left('E02'))->toBe(['A' => '3.000', 'B' => '3.000'])->and($left('E05'))->toBe(['A' => '2.000', 'B' => '2.000']);
 
     // Lot périmé : refusé à l'émission, puis à la confirmation s'il se périme entre-temps.
-    prodAs('magasinier.site1');
+    prodAs('magasinier.central');
     $issue(['lot_id' => $lot('A')])->assertSessionHasNoErrors();
     DB::table('stock_lots')->where('id', $lot('A'))->update(['expires_on' => '2020-01-01']);
     $issue(['lot_id' => $lot('A')])->assertSessionHasErrors('action');
@@ -459,7 +459,7 @@ it('propose le lot de la date limite la plus proche pour une sortie, et le suit 
     expect($left('E02'))->toBe(['A' => '3.000', 'B' => '3.000']);
 
     // Sortie manuelle d'un lot choisi.
-    prodAs('magasinier.site1');
+    prodAs('magasinier.central');
     $this->post('/stocks/movements', ['warehouse_id' => prodWarehouse('E02'), 'type' => 'out', 'reason' => 'Perte', 'lines' => [
         ['product_id' => prodSku('MP-0002'), 'quantity' => '1', 'unit' => 'stock', 'lot_id' => $lot('B')],
     ]])->assertSessionHasNoErrors();
@@ -467,10 +467,10 @@ it('propose le lot de la date limite la plus proche pour une sortie, et le suit 
 });
 
 it('signale le soir les lots en stock à J-2 et J-1, à la direction et au gérant du site', function () {
-    prodStock('E06', ['MP-0004' => '10']);
+    prodStock('E07', ['MP-0004' => '10']);
     prodAs('patissiere');
     $this->post('/production/run', [
-        'workshop_id' => prodWarehouse('E06'), 'materials' => [['product_id' => prodSku('MP-0004'), 'quantity' => '1', 'unit' => 'stock']],
+        'workshop_id' => prodWarehouse('E07'), 'materials' => [['product_id' => prodSku('MP-0004'), 'quantity' => '1', 'unit' => 'stock']],
         'products' => [['product_id' => prodSku('PF-0011'), 'quantity' => 60]],
     ])->assertSessionHasNoErrors();
     $lot = DB::table('stock_lots')->sole();
@@ -480,6 +480,7 @@ it('signale le soir les lots en stock à J-2 et J-1, à la direction et au géra
 
     // Reprise des lots existants par la migration.
     DB::table('stock_lots')->delete();
+    DB::statement('ALTER TABLE stock_transfers ADD COLUMN to_warehouse_id uuid');      // schéma de l'époque
     $migration = require base_path('app/Modules/Inventory/Database/migrations/2026_12_08_500000_stock_lots_and_expiry_alerts.php');
     (new ReflectionMethod($migration, 'backfill'))->invoke($migration);
     expect(DB::table('stock_lots')->sole())->lot_number->toBe($batch->number)->quantity->toBe('60.000');
@@ -491,7 +492,7 @@ it('signale le soir les lots en stock à J-2 et J-1, à la direction et au géra
     $evening(2);
     $evening(2);
     expect($types())->toBe(['expiry_j2'])
-        ->and(DB::table('alerts')->where('type', 'expiry_j2')->value('detail'))->toContain('60 ', '(J-2)', 'SITE-01-E07');
+        ->and(DB::table('alerts')->where('type', 'expiry_j2')->value('detail'))->toContain('60 ', '(J-2)', 'SITE-01-E04');
     $evening(1);
     expect($types())->toBe(['expiry_j2', 'expiry_j1']);
 
@@ -506,7 +507,7 @@ it('signale le soir les lots en stock à J-2 et J-1, à la direction et au géra
 
     // Lot épuisé : plus d'alerte.
     DB::table('alerts')->where('subject_type', 'stock_lot')->delete();
-    app(RecordStockMovement::class)->handle(prodUser('directeur'), [new MovementLine(prodWarehouse('E07'), prodSku('PF-0011'), MovementType::Out, '60')]);
+    app(RecordStockMovement::class)->handle(prodUser('directeur'), [new MovementLine(prodWarehouse('E04'), prodSku('PF-0011'), MovementType::Out, '60')]);
     $evening(1);
     expect($types())->toBe([]);
 });

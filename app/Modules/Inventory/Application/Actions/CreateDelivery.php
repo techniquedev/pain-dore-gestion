@@ -14,17 +14,18 @@ use App\Modules\Inventory\Application\DeliveryJournal;
 use App\Modules\Inventory\Application\DeliveryRules;
 use App\Modules\Inventory\Domain\DeliveryEventType;
 use App\Modules\Inventory\Domain\DeliveryStatus;
+use App\Modules\Inventory\Domain\WarehouseType;
 use App\Modules\Shared\Application\CodeGenerator;
 use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
 use App\Modules\Shared\Domain\Id;
 use Illuminate\Support\Facades\DB;
-use stdClass;
 
 /**
  * Étape 1 d'un bon de livraison : la direction demande des quantités, du magasin
- * central vers un site. Statut « À préparer », aucun mouvement de stock.
+ * général (ou d'un emplacement d'un site de production) vers un autre site. Chaque article arrive dans un
+ * emplacement autorisé par sa fiche, le principal par défaut. Statut « À préparer », aucun mouvement de stock.
  */
 final class CreateDelivery
 {
@@ -42,44 +43,42 @@ final class CreateDelivery
      * @param  list<DeliveryLine>  $lines
      * @return array{id: string, number: string}
      */
-    public function handle(string $actorId, string $toSiteId, string $fromWarehouseId, string $toWarehouseId, array $lines): array
+    public function handle(string $actorId, string $toSiteId, string $fromWarehouseId, array $lines): array
     {
         $this->authorizer->ensure($actorId, Permissions::DELIVERY_CREATE);
         $this->rules->ensureCentral();
 
-        $from = $this->warehouse($fromWarehouseId, 'de départ');
-        $to = $this->warehouse($toWarehouseId, 'd’arrivée');
+        $from = DB::table('warehouses')->where('id', $fromWarehouseId)->where('is_active', true)->whereNull('deleted_at')->first(['id', 'site_id', 'type'])
+            ?? throw new BusinessRuleViolation('Lieu de départ introuvable ou inactif.');
         $fromSite = $this->sites->find((string) $from->site_id);
         $toSite = $this->sites->find($toSiteId);
         if ($toSite === null || ! $toSite['is_active']) {
             throw new BusinessRuleViolation('Site destinataire inconnu ou désactivé.');
         }
-        if ($fromSite === null || $fromSite['type'] !== SiteType::Production->value) {
-            throw new BusinessRuleViolation('L’emplacement de départ doit être au magasin central (site de production).');
-        }
-        if ((string) $to->site_id !== $toSite['id']) {
-            throw new BusinessRuleViolation('L’emplacement d’arrivée n’appartient pas au site destinataire.');
+        if ($fromSite === null || ! in_array((string) $from->type, WarehouseType::stores(), true)
+            || ($fromSite['type'] !== SiteType::Main->value && $fromSite['produces'] === [])) {
+            throw new BusinessRuleViolation('Une livraison part du magasin général ou d’un emplacement d’un site de production.');
         }
         if ($fromSite['id'] === $toSite['id']) {
-            throw new BusinessRuleViolation('Le site destinataire doit être différent du site de départ.');
+            throw new BusinessRuleViolation('Le site destinataire doit être différent du site de départ : dans un même site, faire une mise en rayon.');
         }
 
-        $requested = $this->rules->requested($lines);
+        $requested = $this->rules->requested($lines, $toSite['id']);
 
-        return Transaction::run(function () use ($actorId, $fromSite, $toSite, $from, $to, $requested) {
+        return Transaction::run(function () use ($actorId, $fromSite, $toSite, $from, $requested) {
             $id = Id::generate();
             $number = $this->codes->delivery();
             $now = now('UTC');
             $values = [
                 'number' => $number, 'from_warehouse_id' => (string) $from->id, 'to_site_id' => $toSite['id'],
-                'to_warehouse_id' => (string) $to->id, 'status' => DeliveryStatus::ToPrepare->value,
+                'status' => DeliveryStatus::ToPrepare->value,
             ];
             $common = ['version' => 1, 'created_at' => $now, 'updated_at' => $now, 'created_by' => $actorId];
             DB::table('stock_transfers')->insert($values + ['id' => $id, 'site_id' => $fromSite['id']] + $common);
 
             $lines = [];
-            foreach ($requested as $productId => $quantity) {
-                $line = ['id' => Id::generate(), 'product_id' => $productId, 'position' => count($lines) + 1, 'requested_quantity' => $quantity];
+            foreach ($requested as $productId => ['quantity' => $quantity, 'warehouse' => $warehouse]) {
+                $line = ['id' => Id::generate(), 'product_id' => $productId, 'position' => count($lines) + 1, 'requested_quantity' => $quantity, 'to_warehouse_id' => $warehouse];
                 DB::table('stock_transfer_lines')->insert($line + ['transfer_id' => $id] + $common);
                 $lines[] = $line;
             }
@@ -92,11 +91,5 @@ final class CreateDelivery
 
             return ['id' => $id, 'number' => $number];
         });
-    }
-
-    private function warehouse(string $id, string $label): stdClass
-    {
-        return DB::table('warehouses')->where('id', $id)->where('is_active', true)->whereNull('deleted_at')->first(['id', 'site_id'])
-            ?? throw new BusinessRuleViolation("Emplacement {$label} introuvable ou inactif.");
     }
 }

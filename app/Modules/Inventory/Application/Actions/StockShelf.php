@@ -17,11 +17,13 @@ use App\Modules\Shared\Application\Contracts\ProductLookup;
 use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
 use App\Modules\Shared\Domain\Id;
+use App\Modules\Shared\Domain\StockLocation;
 use Illuminate\Support\Facades\DB;
 use stdClass;
 
 /**
- * Mise en rayon : du stock de produits finis au stock de vente du même site, tout ou rien.
+ * Mise en rayon : du magasin général, ou d'un emplacement, vers un des trois emplacements du même site,
+ * tout ou rien. La fiche produit doit autoriser l'emplacement d'arrivée.
  * Les lots suivent les produits. Sans choix, la date limite la plus proche part d'abord ;
  * un lot périmé est refusé (RecordStockMovement).
  */
@@ -38,12 +40,15 @@ final class StockShelf
     /** @param list<DeliveryLine> $lines */
     public function handle(string $actorId, string $fromWarehouseId, string $toWarehouseId, array $lines): void
     {
-        $from = $this->warehouse($fromWarehouseId, WarehouseType::FinishedGoods);
-        $to = $this->warehouse($toWarehouseId, WarehouseType::SalesStock);
+        $from = $this->warehouse($fromWarehouseId, WarehouseType::stores(), 'Lieu de départ');
+        $to = $this->warehouse($toWarehouseId, StockLocation::values(), 'Emplacement d’arrivée');
         $siteId = (string) $from->site_id;
         $this->authorizer->ensure($actorId, Permissions::SHELF_STOCK, $siteId);
         if ((string) $to->site_id !== $siteId) {
             throw new BusinessRuleViolation('La mise en rayon se fait dans un même site.');
+        }
+        if ($fromWarehouseId === $toWarehouseId) {
+            throw new BusinessRuleViolation('Choisir deux emplacements différents.');
         }
         if ($lines === []) {
             throw new BusinessRuleViolation('Ajouter au moins un produit.');
@@ -52,8 +57,12 @@ final class StockShelf
         $seen = [];
         foreach ($lines as $line) {
             $info = $infos[$line->productId] ?? null;
-            if ($info === null || ! $info->isActive || $info->type !== 'finished') {
-                throw new BusinessRuleViolation('Produit fini introuvable ou inactif.');
+            if ($info === null || ! $info->isActive) {
+                throw new BusinessRuleViolation('Produit introuvable ou inactif.');
+            }
+            $info->ensureAllowedIn(StockLocation::from((string) $to->type));
+            if ($info->type === 'finished' && ! ctype_digit($line->quantity)) {
+                throw new BusinessRuleViolation("{$info->title()} : mettre en rayon des pièces entières.");
             }
             if (isset($seen[$info->id])) {
                 throw new BusinessRuleViolation("{$info->title()} est en double.");
@@ -79,9 +88,10 @@ final class StockShelf
         });
     }
 
-    private function warehouse(string $id, WarehouseType $type): stdClass
+    /** @param list<string> $types */
+    private function warehouse(string $id, array $types, string $label): stdClass
     {
-        return DB::table('warehouses')->where('id', $id)->where('type', $type->value)->where('is_active', true)->whereNull('deleted_at')->first()
-            ?? throw new BusinessRuleViolation("Emplacement « {$type->label()} » introuvable ou inactif.");
+        return DB::table('warehouses')->where('id', $id)->whereIn('type', $types)->where('is_active', true)->whereNull('deleted_at')->first()
+            ?? throw new BusinessRuleViolation("{$label} introuvable ou inactif.");
     }
 }

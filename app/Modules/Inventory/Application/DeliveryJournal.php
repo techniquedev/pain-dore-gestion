@@ -21,7 +21,7 @@ final class DeliveryJournal
         private readonly Outbox $outbox,
     ) {}
 
-    /** @param list<array{line_id: string, product_id: string, before: string|null, after: string}> $lines */
+    /** @param list<array{line_id: string, product_id: string, before: string|null, after: string, to_warehouse_id?: string}> $lines */
     public function event(string $actorId, string $deliveryId, DeliveryEventType $type, array $lines = [], ?string $reason = null, ?string $comment = null): void
     {
         $now = now('UTC');
@@ -35,7 +35,7 @@ final class DeliveryJournal
     /**
      * Change le statut du bon verrouillé, avec son événement, son audit et son outbox.
      *
-     * @param  list<array{line_id: string, product_id: string, before: string|null, after: string}>  $lines
+     * @param  list<array{line_id: string, product_id: string, before: string|null, after: string, to_warehouse_id?: string}>  $lines
      */
     public function transition(string $actorId, stdClass $delivery, DeliveryEventType $type, DeliveryStatus $status, array $lines = [], ?string $reason = null, ?string $comment = null): void
     {
@@ -50,7 +50,7 @@ final class DeliveryJournal
         $this->outbox->record("inventory.delivery.{$type->value}", 'stock_transfers', $id, $version, $after, $siteId);
     }
 
-    /** @return list<array{line_id: string, product_id: string, before: string|null, after: string}> dernière demande du magasinier */
+    /** @return list<array{line_id: string, product_id: string, before: string|null, after: string, to_warehouse_id?: string}> dernière demande du magasinier */
     public function requestedChange(string $deliveryId): array
     {
         $lines = DB::table('stock_transfer_events')->where('transfer_id', $deliveryId)->where('type', DeliveryEventType::ChangeRequested->value)

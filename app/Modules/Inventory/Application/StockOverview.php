@@ -12,17 +12,17 @@ use App\Modules\Shared\Domain\Decimal;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Lecture du stock des matières premières (écran Magasin & stocks, accueil des
- * magasiniers, tableau de bord DG). Aucune écriture.
+ * Lecture du stock des matières premières (écran Magasin & stocks, accueil du
+ * magasinier, tableau de bord DG). Aucune écriture.
  *
- * - Magasin central : emplacements de type central_store (SITE-01-E01), affichés en
- *   unités d'achat ; minimum = minimum global de la matière.
- * - Magasins de site : emplacements de type raw_materials, stock en
- *   unité de stock ; minimum = surcharge du site, sinon minimum global.
+ * - Magasin général (central_store, sur le site principal) : affiché en unités d'achat ;
+ *   minimum = minimum global de la matière.
+ * - Sites : somme des trois emplacements, avec le détail par emplacement, en unité de stock ;
+ *   minimum = surcharge du site, sinon minimum global.
  * - Valeur = stock ÷ facteur d'achat × coût de référence (FCFA par unité d'achat),
  *   en attendant le prix moyen pondéré des achats (S6).
- * - Produits finis (finished()) : tous les emplacements de chaque site, en unité de
- *   stock ; valeur au coût de la recette.
+ * - Produits finis (finished()) : magasin général et emplacements de chaque site, en unité de
+ *   stock, avec le même détail ; valeur au coût de la recette.
  * Noms et unités des matières via ProductLookup (pas de jointure sur le Catalogue).
  */
 final class StockOverview
@@ -50,7 +50,7 @@ final class StockOverview
 
         $warehouses = $sites === [] ? collect() : DB::table('warehouses')
             ->whereIn('site_id', array_map(fn (array $s) => $s['id'], $sites))
-            ->whereIn('type', [WarehouseType::CentralStore->value, WarehouseType::RawMaterials->value])
+            ->whereIn('type', WarehouseType::stores())
             ->where('is_active', true)->whereNull('deleted_at')->orderBy('code')
             ->get(['id', 'site_id', 'code', 'name', 'type']);
 
@@ -65,7 +65,7 @@ final class StockOverview
         $value = '0';
         $below = [];
 
-        // Magasin central
+        // Magasin général
         $central = [];
         foreach ($warehouses->where('type', WarehouseType::CentralStore->value) as $w) {
             $wid = (string) $w->id;
@@ -86,13 +86,15 @@ final class StockOverview
             ];
         }
 
-        // Magasins de site : somme des emplacements raw_materials de chaque site.
+        // Sites : somme des trois emplacements.
         $siteStocks = [];
-        foreach ($warehouses->where('type', WarehouseType::RawMaterials->value) as $w) {
+        $details = [];
+        foreach ($warehouses->where('type', '<>', WarehouseType::CentralStore->value) as $w) {
             $sid = (string) $w->site_id;
             $siteStocks[$sid] ??= [];
             foreach ($levels[(string) $w->id] ?? [] as $productId => $qty) {
                 $siteStocks[$sid][$productId] = Decimal::add($siteStocks[$sid][$productId] ?? '0', $qty);
+                $details[$sid][$productId][] = ['name' => (string) $w->name, 'stock' => Decimal::trim($qty)];
             }
         }
         $siteColumns = array_values(array_filter($sites, fn (array $s) => isset($siteStocks[$s['id']])));
@@ -106,7 +108,7 @@ final class StockOverview
                 $minimum = $override ?? Decimal::normalize($m->alertThreshold);
                 $stock = $siteStocks[$s['id']][$m->id] ?? null;
                 $tracked = $tracked || $stock !== null;
-                $cell = $this->cell($m, $stock ?? '0', $minimum) + ['overridden' => $override !== null];
+                $cell = $this->cell($m, $stock ?? '0', $minimum) + ['overridden' => $override !== null, 'locations' => self::detail($details[$s['id']][$m->id] ?? [])];
                 $value = Decimal::add($value, (string) $cell['value']);
                 if ($stock !== null && $cell['state'] !== self::OK) {
                     $below[] = $this->alert($m, $s['code'], 'site', $cell);
@@ -132,7 +134,7 @@ final class StockOverview
      * Stock des produits finis par site : tous les produits actifs, 0 sans mouvement.
      *
      * @param  list<string>|null  $siteIds  sites à inclure, null = tous les sites actifs
-     * @return array<string, mixed> même forme que build(), sans magasin central
+     * @return array<string, mixed> même forme que build() ; le magasin général compte dans son site
      */
     public function finished(?array $siteIds): array
     {
@@ -141,14 +143,17 @@ final class StockOverview
         $products = $this->products->finishedProducts();
         $productIds = array_map(fn (ProductStockInfo $p) => $p->id, $products);
         $costs = $this->products->unitCosts($productIds);
-        $withWarehouses = DB::table('warehouses')->whereIn('site_id', $ids)->where('is_active', true)->whereNull('deleted_at')
+        $withWarehouses = DB::table('warehouses')->whereIn('site_id', $ids)->whereIn('type', WarehouseType::stores())->where('is_active', true)->whereNull('deleted_at')
             ->distinct()->pluck('site_id')->map(fn ($id) => (string) $id)->all();
         $columns = array_values(array_filter($sites, fn (array $s) => in_array($s['id'], $withWarehouses, true)));
 
         $stocks = [];
-        foreach (DB::table('stock_levels')->whereIn('site_id', $ids)->whereIn('product_id', $productIds)
-            ->selectRaw('site_id, product_id, SUM(quantity) AS quantity')->groupBy('site_id', 'product_id')->get() as $row) {
-            $stocks[(string) $row->site_id][(string) $row->product_id] = (string) $row->quantity;
+        $details = [];
+        foreach (DB::table('stock_levels as l')->join('warehouses as w', 'w.id', '=', 'l.warehouse_id')->whereIn('l.site_id', $ids)->whereIn('l.product_id', $productIds)
+            ->orderBy('w.code')->get(['l.site_id', 'l.product_id', 'l.quantity', 'w.name']) as $row) {
+            [$sid, $pid] = [(string) $row->site_id, (string) $row->product_id];
+            $stocks[$sid][$pid] = Decimal::add($stocks[$sid][$pid] ?? '0', (string) $row->quantity);
+            $details[$sid][$pid][] = ['name' => (string) $row->name, 'stock' => Decimal::trim((string) $row->quantity)];
         }
         $overrides = $this->overrides($ids);
 
@@ -161,7 +166,7 @@ final class StockOverview
                 $override = $overrides[$s['id']][$p->id] ?? null;
                 $stock = $stocks[$s['id']][$p->id] ?? null;
                 $cell = $this->cell($p, $stock ?? '0', $override ?? Decimal::normalize($p->alertThreshold));
-                $cell = ['value' => Decimal::toInt(Decimal::mul($stock ?? '0', $costs[$p->id] ?? '0')), 'overridden' => $override !== null] + $cell;
+                $cell = ['value' => Decimal::toInt(Decimal::mul($stock ?? '0', $costs[$p->id] ?? '0')), 'overridden' => $override !== null, 'locations' => self::detail($details[$s['id']][$p->id] ?? [])] + $cell;
                 $value = Decimal::add($value, (string) $cell['value']);
                 if ($stock !== null && $cell['state'] !== self::OK) {
                     $below[] = $this->alert($p, $s['code'], 'site', $cell);
@@ -179,6 +184,15 @@ final class StockOverview
             'below' => $below,
             'below_count' => count(array_unique(array_column($below, 'product_id'))),
         ];
+    }
+
+    /**
+     * @param  list<array{name: string, stock: string}>  $locations
+     * @return list<array{name: string, stock: string}> emplacements où il y a du stock
+     */
+    private static function detail(array $locations): array
+    {
+        return array_values(array_filter($locations, fn (array $l) => Decimal::compare($l['stock'], '0') !== 0));
     }
 
     /** @return array<string, mixed> identité et unités d'un produit */

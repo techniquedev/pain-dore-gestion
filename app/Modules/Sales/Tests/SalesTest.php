@@ -203,8 +203,8 @@ it('laisse vendre le boutiquier et l’agent commercial, sur leur site seulement
     }
     expect(fn () => openRegister('agent.site3'))->toThrow(BusinessRuleViolation::class, 'hors de vos sites')
         ->and(fn () => openRegister('directeur'))->toThrow(BusinessRuleViolation::class)
-        ->and(fn () => app(OpenCashSession::class)->handle(saleUser('agent.site2'), shelf('SITE-02-E06'), 0))->toThrow(BusinessRuleViolation::class);
-    foreach (['directeur', 'gerant', 'livreur', 'magasinier.site'] as $name) {
+        ->and(fn () => app(OpenCashSession::class)->handle(saleUser('agent.site2'), shelf('SITE-02-E04'), 0))->toThrow(BusinessRuleViolation::class);
+    foreach (['directeur', 'gerant', 'livreur', 'magasinier.central'] as $name) {
         saleAs($name);
         $this->get('/shop/register')->assertForbidden();
     }

@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\DB;
  * - départ et arrivée tous deux dans le périmètre (vue consolidée) : neutralisées.
  *   La marchandise en route reste comptée dans le stock ; à la réception, seul un
  *   écart compte, en sortie (manque) ou en entrée (surplus) ;
- * - sinon (vue d'un site) : « reçu du magasin central » et « envoyé aux boutiques »
+ * - sinon (vue d'un site) : « reçu d'un autre site » et « envoyé aux autres sites »
  *   (net des annulations), à part si demandé, sinon dans les entrées et sorties.
  *
  * Les valeurs en FCFA d'un mois sont au coût de référence en vigueur à la fin du
@@ -123,13 +123,13 @@ final class StockEvolution
             ->where('m.product_id', $productId)
             ->when($siteIds !== null, fn (Builder $q) => $q->whereIn('m.site_id', $siteIds ?? []))
             ->when($warehouseId !== null, fn (Builder $q) => $q->where('m.warehouse_id', $warehouseId))
-            // Magasin vers atelier ou mise en rayon, dans un même site : ni entrée ni sortie, sauf pour un emplacement choisi.
+            // Sortie vers un atelier ou mise en rayon, dans un même site : ni entrée ni sortie, sauf pour un emplacement choisi.
             ->when($warehouseId === null, fn (Builder $q) => $q->whereRaw("COALESCE(m.reference_type, '') NOT IN (?, ?)", [WorkshopIssues::REFERENCE, Shelving::REFERENCE]))
             ->whereRaw("(NOT COALESCE({$internal}, FALSE) OR t.status = ?)", [...$bindings, DeliveryStatus::Received->value])
             ->select('m.quantity')
             ->selectRaw("CASE WHEN {$internal} THEN t.received_at ELSE m.occurred_at END AS at", $bindings)
             ->selectRaw("CASE WHEN {$internal} THEN 'internal' WHEN t.id IS NULL THEN 'other'
-                WHEN m.warehouse_id = t.from_warehouse_id THEN 'sent' ELSE 'received' END AS kind", $bindings)
+                WHEN m.site_id = t.site_id THEN 'sent' ELSE 'received' END AS kind", $bindings)
             ->selectRaw("CASE WHEN {$internal} THEN t.id END AS internal_id", $bindings);
     }
 }

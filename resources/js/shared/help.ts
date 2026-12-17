@@ -21,23 +21,23 @@ export interface HelpSection {
 
 const SITES: HelpSection = {
     title: 'Sites & emplacements',
-    intro: 'Un emplacement est un endroit où vous rangez de la marchandise (magasin, chambre froide, atelier, vitrine). Chacun a son propre stock.',
+    intro: 'Chaque site a les trois mêmes emplacements. Ils sont créés automatiquement, avec les mêmes noms partout.',
     items: [
         { term: 'Site', text: 'Un lieu de l’entreprise : boulangerie, boutique ou dépôt. Un site désactivé garde tout son historique.' },
-        { term: 'Magasin central', text: 'Le grand magasin qui reçoit les achats et approvisionne les sites.' },
-        { term: 'Magasin matières premières', text: 'Farine, sucre, sel, levure… tout ce qui sert à fabriquer.' },
-        { term: 'Chambre froide', text: 'Produits à garder au froid : lait, beurre, œufs, yaourts, glaces.' },
-        { term: 'Atelier boulangerie', text: 'Ce qui est sorti du magasin pour la fabrication du pain, en cours d’utilisation.' },
-        { term: 'Atelier pâtisserie', text: 'Ce qui sert aux gâteaux et viennoiseries, en cours d’utilisation.' },
-        { term: 'Atelier yaourts et glaces', text: 'Ce qui sert à préparer les yaourts et les crèmes glacées.' },
-        { term: 'Stock produits finis', text: 'Les produits fabriqués, prêts à partir vers la vente.' },
-        { term: 'Stock de vente', text: 'Ce qui est en boutique ou en vitrine, prêt à être vendu.' },
+        { term: 'Magasin général', text: 'Le seul magasin, sur le site principal : il reçoit les achats et approvisionne les autres sites.' },
+        { term: 'Boulangerie-Pâtisserie, Alimentation générale, Produits laitiers', text: 'Les trois emplacements de chaque site.' },
+        {
+            term: 'Production du site',
+            text: 'Cochez ce que le site fabrique : il reçoit l’atelier correspondant. N’importe quel site peut produire.',
+        },
+        { term: 'Atelier', text: 'Les matières sorties pour la fabrication, en cours d’utilisation.' },
+        { text: 'Les emplacements autorisés d’un produit se choisissent sur sa fiche. Le serveur refuse les autres.' },
     ],
 };
 
 const STOCKS: HelpSection = {
     title: 'Magasin & stocks',
-    intro: 'Ce que chaque magasin a en stock aujourd’hui.',
+    intro: 'Ce que le magasin général et les trois emplacements de chaque site ont en stock aujourd’hui.',
     items: [
         { text: 'Selon votre poste : les matières premières et, dans un second onglet, les produits finis.' },
         {
@@ -89,6 +89,8 @@ const PRODUCT: HelpSection = {
         { text: 'Les prix détail et gros sont gardés avec leur date : l’ancien prix reste visible dans l’historique.' },
         { text: 'Pour une matière, le coût de référence est le prix d’une unité d’achat ; il sert à la valeur du stock et au coût des recettes.' },
         { text: 'Seule la Direction peut modifier un prix ou un coût.' },
+        { text: 'Emplacements autorisés : où ce produit peut être rangé. L’emplacement principal est obligatoire et proposé par défaut partout.' },
+        { text: 'On ne peut pas retirer un emplacement où il reste du stock.' },
     ],
 };
 
@@ -136,25 +138,26 @@ const HOME: HelpSection = {
 
 const DELIVERIES: HelpSection = {
     title: 'Bons de livraison',
-    intro: 'Un bon suit la marchandise du magasin central jusqu’au site. Il n’a qu’un envoi et qu’une réception.',
+    intro: 'Un bon suit la marchandise du magasin général jusqu’au site. Il n’a qu’un envoi et qu’une réception.',
     items: [
         {
             term: 'À préparer',
-            text: 'La Direction a créé le bon et peut encore le modifier ou l’annuler. Le magasinier central envoie exactement ses quantités.',
+            text: 'La Direction a créé le bon et peut encore le modifier ou l’annuler. Le magasinier général envoie exactement ses quantités.',
         },
         {
             term: 'Modification demandée',
-            text: 'Le magasinier central propose d’autres quantités, avec un motif. L’envoi est bloqué : la Direction accepte, ou refuse et le bon est annulé.',
+            text: 'Le magasinier général propose d’autres quantités, avec un motif. L’envoi est bloqué : la Direction accepte, ou refuse et le bon est annulé.',
         },
-        { term: 'En cours de livraison', text: 'La marchandise est sortie du magasin central. Le site destinataire peut la réceptionner.' },
+        { term: 'En cours de livraison', text: 'La marchandise est sortie du magasin général. Le site destinataire peut la réceptionner.' },
         {
             term: 'Réceptionné',
-            text: 'L’agent commercial a compté et saisi ce qu’il a reçu ; le stock du site est à jour. Le bon ne change plus : la Direction corrige par un ajustement de stock.',
+            text: 'Le gérant ou l’agent commercial a compté et saisi ce qu’il a reçu ; le stock du site est à jour. Le bon ne change plus : la Direction corrige par un ajustement de stock.',
         },
-        { term: 'Annulé', text: 'Le bon est arrêté. S’il était déjà parti, ses quantités sont revenues au magasin central.' },
+        { term: 'Annulé', text: 'Le bon est arrêté. S’il était déjà parti, ses quantités sont revenues à leur lieu de départ.' },
+        { text: 'Chaque article a son emplacement d’arrivée : l’emplacement principal de sa fiche est proposé.' },
         { text: 'À la réception, comptez tout ce qui arrive. Les articles abîmés sont compris dans la quantité reçue, puis indiqués à part.' },
         {
-            text: 'À l’envoi, le lot dont la date limite est la plus proche est proposé. Le magasinier central peut en choisir un autre. Un lot périmé ne part pas : il se met au rebut.',
+            text: 'À l’envoi, le lot dont la date limite est la plus proche est proposé. Le magasinier général peut en choisir un autre. Un lot périmé ne part pas : il se met au rebut.',
         },
         {
             text: 'Pour un produit périssable, le numéro de lot et la DLC sont obligatoires. Si plusieurs lots arrivent, indiquez la DLC la plus proche.',
@@ -185,7 +188,7 @@ const ALERTS: HelpSection = {
         { term: 'Rendement trop bas', text: 'Une pétrissée donne moins d’équivalents pain standard par sac que le seuil.' },
         { term: 'Taux de rebut élevé', text: 'Trop de baguettes rebutées à la cuisson d’un lot. Les photos sont sur la fiche du lot.' },
         { term: 'Écart avec la recette', text: 'La pâtisserie a consommé nettement plus ou moins que la recette.' },
-        { term: 'Écart de consommation', text: 'En fin de journée, un atelier n’a pas déclaré ce qu’il a reçu du magasin.' },
+        { term: 'Écart de consommation', text: 'En fin de journée, un atelier n’a pas déclaré ce qu’il a reçu.' },
         { term: 'Péremption', text: 'Le soir, chaque lot encore en stock est signalé 2 jours avant sa date limite, puis la veille.' },
         {
             term: 'Écart de caisse',
@@ -203,12 +206,12 @@ const ALERTS: HelpSection = {
 
 const ISSUES: HelpSection = {
     title: 'Sorties vers les ateliers',
-    intro: 'Les matières passent du magasin du site à un atelier en deux validations.',
+    intro: 'Les matières passent du magasin général, ou d’un emplacement du site, à un atelier en deux validations.',
     items: [
         {
-            text: 'Le lot dont la date limite est la plus proche est proposé. Le magasinier peut en choisir un autre. Un lot périmé ne part pas : il se met au rebut.',
+            text: 'Le lot dont la date limite est la plus proche est proposé. Vous pouvez en choisir un autre. Un lot périmé ne part pas : il se met au rebut.',
         },
-        { term: 'Émis', text: 'Le magasinier a préparé le bon. Le stock n’a pas encore bougé.' },
+        { term: 'Émis', text: 'Le magasinier général ou le gérant a préparé le bon. Le stock n’a pas encore bougé.' },
         { term: 'Confirmé', text: 'L’atelier a vérifié et reçu les matières : elles passent dans son stock.' },
         { term: 'Refusé', text: 'L’atelier a refusé, avec un motif. Le stock n’a pas changé : il faut refaire un bon.' },
     ],
@@ -231,7 +234,7 @@ const OVEN: HelpSection = {
         { text: 'Pour un lot lancé depuis un bon, saisissez les pains conformes et les rebuts effectivement obtenus.' },
         { text: 'Pour un lot avec un façonnage déjà saisi, les pains conformes et les rebuts doivent correspondre au total façonné.' },
         { text: 'Chaque rebut a un motif et une photo. Pour deux motifs, ajoutez deux rebuts.' },
-        { text: 'Après validation, les baguettes conformes entrent dans le stock de produits finis.' },
+        { text: 'Après validation, les baguettes conformes entrent dans leur emplacement principal, sur ce site.' },
     ],
 };
 
@@ -240,7 +243,7 @@ const RUN: HelpSection = {
     items: [
         { text: 'Choisissez la catégorie : les matières de l’atelier et les produits à déclarer s’affichent.' },
         { text: 'Un lot est créé par produit. Sa date limite vient de la durée de conservation du produit.' },
-        { text: 'Après validation, les produits entrent dans le stock de produits finis.' },
+        { text: 'Après validation, les produits entrent dans leur emplacement principal, sur ce site.' },
     ],
 };
 
@@ -311,8 +314,11 @@ const HANDOVERS: HelpSection = {
 const SHELF: HelpSection = {
     title: 'Mise en rayon',
     items: [
-        { text: 'Les produits passent du stock de produits finis au stock de vente de votre site. La caisse peut alors les vendre.' },
+        {
+            text: 'Les produits passent du magasin général, ou d’un emplacement, à un autre emplacement du même site. Une caisse vend le stock de son emplacement.',
+        },
         { text: 'Le lot dont la date limite est la plus proche est proposé. Vous pouvez en choisir un autre. Les lots suivent les produits.' },
+        { text: 'Seuls les emplacements autorisés par la fiche du produit sont acceptés. Son emplacement principal est proposé.' },
         { text: 'Un lot périmé ne va pas en rayon : il se met au rebut.' },
     ],
 };

@@ -20,6 +20,8 @@ interface ProductSheet {
     is_perishable: boolean;
     shelf_life_days: number | null;
     is_flour: boolean;
+    locations: string[];
+    main_location: string;
     has_photo: boolean;
     is_active: boolean;
     version: number;

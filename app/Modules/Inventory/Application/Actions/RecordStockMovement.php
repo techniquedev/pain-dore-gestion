@@ -10,6 +10,7 @@ use App\Modules\Inventory\Application\Data\MovementResult;
 use App\Modules\Inventory\Application\StockLots;
 use App\Modules\Inventory\Application\StockUnits;
 use App\Modules\Inventory\Domain\MovementType;
+use App\Modules\Inventory\Domain\WarehouseType;
 use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
 use App\Modules\Shared\Application\Contracts\ProductStockInfo;
@@ -58,10 +59,11 @@ final class RecordStockMovement
         $deltas = [];
         $infos = [];
         $sites = [];
+        $types = [];
         foreach ($lines as $i => $line) {
-            $sites[$i] = $this->warehouseSite($line->warehouseId);
+            [$sites[$i], $types[$i]] = $this->warehouse($line->warehouseId);
             // Le droit est vérifié sur le site de l'emplacement (un magasinier n'agit que sur ses sites).
-            $this->authorizer->ensure($actorId, $permission ?? $line->type->permission(), (string) $sites[$i]);
+            $this->authorizer->ensure($actorId, $permission ?? $line->type->permission(), $sites[$i]);
 
             $info = $this->products->stockInfo($line->productId);
             if ($info === null || ! $info->isActive) {
@@ -85,6 +87,10 @@ final class RecordStockMovement
                 throw new BusinessRuleViolation('Pour une entrée ou une sortie, saisir une quantité positive.');
             }
             $deltas[$i] = $line->type->sign() === -1 ? $qty->negate() : $qty;
+            // Rien n'entre dans un emplacement que la fiche produit n'autorise pas ; on peut toujours en sortir.
+            if ($deltas[$i]->isPositive() && ($location = $types[$i]->location()) !== null) {
+                $info->ensureAllowedIn($location);
+            }
         }
 
         // 2. Lignes de niveau manquantes créées à zéro AVANT la transaction : dans la
@@ -194,8 +200,12 @@ final class RecordStockMovement
         });
     }
 
-    /** Site propriétaire de l'entrepôt, après contrôle d'appartenance au site courant. */
-    private function warehouseSite(string $warehouseId): string
+    /**
+     * Site et type de l'entrepôt, après contrôle d'appartenance au site courant.
+     *
+     * @return array{0: string, 1: WarehouseType}
+     */
+    private function warehouse(string $warehouseId): array
     {
         $warehouse = DB::table('warehouses')->where('id', $warehouseId)->whereNull('deleted_at')->first();
         if ($warehouse === null || ! $warehouse->is_active) {
@@ -206,7 +216,7 @@ final class RecordStockMovement
             throw new BusinessRuleViolation("Cet entrepôt n'appartient pas à ce site.");
         }
 
-        return $warehouse->site_id;
+        return [(string) $warehouse->site_id, WarehouseType::from((string) $warehouse->type)];
     }
 
     private function ensureLevelExists(MovementLine $line, string $siteId, ProductStockInfo $info): void

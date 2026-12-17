@@ -55,7 +55,7 @@ export default function Register({ session, locations, products, operators, deno
                 <PageHeader icon={SCREEN_ICONS.register} title="Caisse" subtitle="Votre caisse est fermée" />
                 {locations.length === 0 ? (
                     <Card>
-                        <EmptyState icon={Store}>Aucun stock de vente actif sur votre site : la Direction doit en créer un.</EmptyState>
+                        <EmptyState icon={Store}>Aucun emplacement actif sur votre site : la Direction doit vérifier la fiche du site.</EmptyState>
                     </Card>
                 ) : (
                     <OpenSession locations={locations} />

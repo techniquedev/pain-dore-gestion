@@ -10,6 +10,7 @@ use App\Modules\Shared\Domain\BusinessRuleViolation;
 use App\Modules\Shared\Domain\Decimal;
 use App\Modules\Shared\Domain\Id;
 use App\Modules\Shared\Domain\Quantity;
+use App\Modules\Shared\Domain\StockLocation;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use stdClass;
@@ -53,6 +54,8 @@ final class ProductRules
             'is_perishable' => $sheet->isPerishable,
             'shelf_life_days' => $sheet->isPerishable ? $sheet->shelfLifeDays : null,
             'is_flour' => $type === 'raw' && $sheet->isFlour,
+            'locations' => json_encode($this->locations($sheet), JSON_THROW_ON_ERROR),
+            'main_location' => $sheet->mainLocation,
         ];
         if ($sheet->photoPath !== null) {
             $values['photo_path'] = $sheet->photoPath;
@@ -66,6 +69,19 @@ final class ProductRules
         }
 
         return $values;
+    }
+
+    /** @return list<string> emplacements autorisés, dans l'ordre de StockLocation */
+    private function locations(ProductSheet $sheet): array
+    {
+        if ($sheet->locations === [] || array_diff($sheet->locations, StockLocation::values()) !== []) {
+            throw new BusinessRuleViolation('Choisir au moins un emplacement autorisé parmi ceux des sites.');
+        }
+        if (! in_array($sheet->mainLocation, $sheet->locations, true)) {
+            throw new BusinessRuleViolation('L’emplacement principal est obligatoire et doit faire partie des emplacements autorisés.');
+        }
+
+        return array_values(array_intersect(StockLocation::values(), $sheet->locations));
     }
 
     private function quantity(string $value): Quantity

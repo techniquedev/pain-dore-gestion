@@ -156,15 +156,17 @@ it('affiche la matrice rôles → écrans', function () {
     signIn($f['admin']);
 
     $this->get('/admin/roles')->assertInertia(fn (Assert $page) => $page
-        ->has('roles', 11)
+        ->has('roles', 10)
         ->where('roles.0.label', 'Directeur Général')
         ->where('roles.0.screens', ['Pilotage › Tableau de bord', 'Pilotage › Alertes', 'Production › Production', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Rôles & droits', 'Administration › Sites & emplacements'])
-        ->where('roles.9.label', 'Caissière')
-        ->where('roles.9.screens', ['Boutique › Caisse', 'Boutique › Tickets', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes']));
+        ->where('roles.8.label', 'Caissière')
+        ->where('roles.8.screens', ['Boutique › Caisse', 'Boutique › Tickets', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes']));
 });
 
 it('affiche chaque site avec ses emplacements', function () {
-    Fixtures::bakery();
+    $f = Fixtures::bakery();
+    DB::table('warehouses')->where('id', $f['warehouse'])->delete();     // un seul magasin général : celui de SITE-01
+    Fixtures::central();
     app(IdentityDemoSeeder::class)->run();
     app(InventoryDemoSeeder::class)->run();
     signIn((string) DB::table('users')->where('email', 'directeur@paindore.demo')->value('id'));
@@ -172,13 +174,14 @@ it('affiche chaque site avec ses emplacements', function () {
     $this->get('/admin/sites')->assertInertia(fn (Assert $page) => $page
         ->has('sites', 5)
         ->where('sites.0.code', 'SITE-01')
-        ->where('sites.0.type_label', 'Unité de production et magasin central')
-        ->where('sites.0.type_short_label', 'Production')
-        ->has('sites.0.locations', 8)
+        ->where('sites.0.type_label', 'Site principal (magasin général)')
+        ->where('sites.0.type_short_label', 'Principal')
+        ->where('sites.0.produces', ['bakery', 'pastry', 'dairy'])->where('sites.1.produces', ['bakery', 'pastry'])->where('sites.2.produces', [])
+        ->has('sites.0.locations', 7)
         ->where('sites.0.locations.0.code', 'SITE-01-E01')
-        ->where('sites.0.locations.0.name', 'Magasin central (Direction Générale)')
-        ->has('locationTypes', 8)
-        ->where('can.manage', false));
+        ->where('sites.0.locations.0.name', 'Magasin général')
+        ->where('sites.1.locations.0.name', 'Boulangerie-Pâtisserie')
+        ->where('can.manage', true));
 });
 
 it('crée, modifie, désactive et réactive un site depuis l’écran (central)', function () {
@@ -189,11 +192,12 @@ it('crée, modifie, désactive et réactive un site depuis l’écran (central)'
     $this->post('/admin/sites', ['name' => 'Boutique C', 'type' => 'shop'])
         ->assertSessionHasNoErrors()->assertSessionHas('success', 'Site créé.');
     $id = (string) DB::table('sites')->where('code', 'SITE-91')->value('id');
-    $this->put("/admin/sites/{$id}", ['name' => 'Boutique C', 'type' => 'shop', 'address' => 'Akpakpa'])->assertSessionHasNoErrors();
+    $this->put("/admin/sites/{$id}", ['name' => 'Boutique C', 'type' => 'shop', 'address' => 'Akpakpa', 'produces_bakery' => true])->assertSessionHasNoErrors();
     $this->post("/admin/sites/{$id}/deactivate")->assertSessionHas('success', 'Site désactivé.');
     $this->post("/admin/sites/{$id}/reactivate")->assertSessionHas('success', 'Site réactivé.');
 
-    expect(DB::table('sites')->where('code', 'SITE-91')->value('address'))->toBe('Akpakpa');
+    expect(DB::table('sites')->where('code', 'SITE-91')->value('address'))->toBe('Akpakpa')
+        ->and(DB::table('warehouses')->where('site_id', $id)->where('type', 'workshop_bakery')->value('is_active'))->toBeTrue();
 });
 
 it('refuse la gestion des sites au gérant (lecture seule)', function () {

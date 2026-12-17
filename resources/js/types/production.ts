@@ -1,7 +1,7 @@
 export interface IssueLine {
     name: string;
     quantity: string;
-    /** Lot choisi par le magasinier, s'il est daté. */
+    /** Lot choisi à l'émission, s'il est daté. */
     lot_number: string | null;
     expires_on: string | null;
     unit_short: string;

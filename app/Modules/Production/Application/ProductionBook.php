@@ -144,11 +144,6 @@ final class ProductionBook
         return $infos;
     }
 
-    public function finishedGoods(string $siteId): string
-    {
-        return $this->stock->finishedGoods($siteId) ?? throw new BusinessRuleViolation('Ce site n’a pas d’emplacement « Stock produits finis ».');
-    }
-
     /**
      * Enregistre la fabrication et sort les matières du stock de l'atelier.
      * Le boulanger déclare ce qu'il a utilisé, pas ce qu'il a reçu : au-delà du stock de l'atelier,
@@ -299,19 +294,20 @@ final class ProductionBook
     }
 
     /**
-     * « Mis en stock » puis « Clôturé » : les pièces conformes entrent au stock produits finis.
+     * « Mis en stock » puis « Clôturé » : les pièces conformes entrent dans l'emplacement
+     * principal de chaque produit, sur le site de production.
      *
      * @param  array<string, int>  $good  produit => pièces conformes
      */
     public function stockAndClose(string $actorId, string $permission, string $batchId, string $siteId, array $good, string $label): void
     {
-        $warehouse = $this->finishedGoods($siteId);
+        $infos = $this->products->stockInfos(array_keys($good));
         $batch = DB::table('production_batches')->where('id', $batchId)->first(['number', 'expires_on']) ?? throw new BusinessRuleViolation('Lot inconnu.');
         $expiresOn = $batch->expires_on === null ? null : (string) $batch->expires_on;
         $moves = [];
         foreach ($good as $productId => $count) {
             if ($count > 0) {
-                $moves[] = new StockMove($warehouse, $productId, true, (string) $count, $label, (string) $batch->number, $expiresOn);
+                $moves[] = new StockMove($this->stock->arrival($siteId, $infos[$productId]), $productId, true, (string) $count, $label, (string) $batch->number, $expiresOn);
             }
         }
         if ($moves !== []) {

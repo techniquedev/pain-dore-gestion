@@ -14,6 +14,7 @@ export function ChangeList({ changes }: { changes: DeliveryChange[] }) {
                     <span className="tabular-nums">
                         {c.before !== null && `${quantity(c, c.before)} → `}
                         <span className="font-semibold">{quantity(c, c.after)}</span>
+                        {c.location && `, vers ${c.location}`}
                     </span>
                 </li>
             ))}

@@ -30,8 +30,8 @@ function saleSku(string $sku): string
     return (string) DB::table('products')->where('sku', $sku)->value('id');
 }
 
-/** Stock de vente de SITE-02. */
-function shelf(string $code = 'SITE-02-E07'): string
+/** Boulangerie-Pâtisserie de SITE-02, où vendent ses caisses. */
+function shelf(string $code = 'SITE-02-E01'): string
 {
     return (string) DB::table('warehouses')->where('code', $code)->value('id');
 }

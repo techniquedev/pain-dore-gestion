@@ -6,19 +6,22 @@ namespace App\Modules\Inventory\Infrastructure;
 
 use App\Modules\Inventory\Application\Actions\RecordStockMovement;
 use App\Modules\Inventory\Application\Data\MovementLine;
+use App\Modules\Inventory\Application\Locations;
 use App\Modules\Inventory\Domain\IssueStatus;
 use App\Modules\Inventory\Domain\MovementType;
 use App\Modules\Inventory\Domain\WarehouseType;
+use App\Modules\Shared\Application\Contracts\ProductStockInfo;
 use App\Modules\Shared\Application\Contracts\StockMove;
 use App\Modules\Shared\Application\Contracts\WorkshopStock;
 use App\Modules\Shared\Domain\Decimal;
+use App\Modules\Shared\Domain\StockLocation;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
 
 final class DatabaseWorkshopStock implements WorkshopStock
 {
-    public function __construct(private readonly RecordStockMovement $movements) {}
+    public function __construct(private readonly RecordStockMovement $movements, private readonly Locations $locations) {}
 
     public function workshops(array $siteIds, array $lines): array
     {
@@ -31,12 +34,21 @@ final class DatabaseWorkshopStock implements WorkshopStock
             ])->all());
     }
 
-    public function finishedGoods(string $siteId): ?string
+    public function arrival(string $siteId, ProductStockInfo $product): string
     {
-        $id = DB::table('warehouses')->where('site_id', $siteId)->where('type', WarehouseType::FinishedGoods->value)
-            ->where('is_active', true)->whereNull('deleted_at')->orderBy('code')->value('id');
+        return $this->locations->arrival($siteId, $product);
+    }
 
-        return $id === null ? null : (string) $id;
+    public function siteLevels(string $siteId): array
+    {
+        $levels = [];
+        foreach (DB::table('stock_levels as l')->join('warehouses as w', 'w.id', '=', 'l.warehouse_id')->where('w.site_id', $siteId)
+            ->whereIn('w.type', StockLocation::values())->groupBy('l.product_id')->havingRaw('SUM(l.quantity) > 0')
+            ->selectRaw('l.product_id, SUM(l.quantity) AS quantity')->get() as $l) {
+            $levels[(string) $l->product_id] = Decimal::trim((string) $l->quantity);
+        }
+
+        return $levels;
     }
 
     public function levels(string $warehouseId): array

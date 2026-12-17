@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Catalog\Application\Data;
 
+use App\Modules\Shared\Domain\StockLocation;
+
 /** Champs d'une fiche produit, communs à la création et à la modification (aucun prix). */
 final class ProductSheet
 {
@@ -22,6 +24,9 @@ final class ProductSheet
         public readonly ?string $recipeCode = null,        // produit fini : fiche technique
         public readonly ?int $shelfLifeDays = null,        // périssable : durée de conservation
         public readonly bool $isFlour = false,             // matière : comptée en sacs dans le rendement (RG-01)
+        /** @var list<string> emplacements autorisés (StockLocation) */
+        public readonly array $locations = [StockLocation::BakeryPastry->value],
+        public readonly string $mainLocation = StockLocation::BakeryPastry->value,   // proposé par défaut partout
     ) {}
 
     /** @param array<string, mixed> $input données validées par la FormRequest */
@@ -44,6 +49,8 @@ final class ProductSheet
             recipeCode: $optional('recipe_code'),
             shelfLifeDays: $optional('shelf_life_days') === null ? null : (int) $input['shelf_life_days'],
             isFlour: (bool) ($input['is_flour'] ?? false),
+            locations: array_values(array_map(strval(...), (array) $input['locations'])),
+            mainLocation: (string) $input['main_location'],
         );
     }
 }

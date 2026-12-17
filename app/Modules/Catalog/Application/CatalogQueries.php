@@ -131,6 +131,8 @@ final class CatalogQueries
             'is_perishable' => (bool) $p->is_perishable,
             'shelf_life_days' => $p->shelf_life_days === null ? null : (int) $p->shelf_life_days,
             'is_flour' => (bool) $p->is_flour,
+            'locations' => json_decode((string) $p->locations, true, 4, JSON_THROW_ON_ERROR),
+            'main_location' => (string) $p->main_location,
             'has_photo' => $p->photo_path !== null,
             'is_active' => (bool) $p->is_active,
             'version' => (int) $p->version,

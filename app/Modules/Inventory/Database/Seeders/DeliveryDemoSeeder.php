@@ -14,6 +14,7 @@ use App\Modules\Inventory\Application\Data\ReceptionData;
 use App\Modules\Inventory\Application\Data\ReceptionLine;
 use App\Modules\Inventory\Application\DeliveryRules;
 use App\Modules\Inventory\Domain\DeliveryStatus;
+use App\Modules\Inventory\Domain\WarehouseType;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -21,15 +22,13 @@ use Illuminate\Support\Facades\DB;
 /**
  * Bons de livraison de démonstration, créés par les Actions avec les comptes de
  * démonstration (audit, mouvements et alerte réels) :
- * - un bon réceptionné à SITE-03 avec un écart et des abîmés : alerte ouverte ;
- * - un bon « En cours de livraison » vers SITE-02, à réceptionner par agent.site2.
+ * - un bon du magasin général réceptionné à SITE-03 avec un écart et des abîmés : alerte ouverte ;
+ * - un bon « En cours de livraison » vers SITE-02, à réceptionner par agent.site2 ou gerant.
  * Idempotent : le bon de SITE-03 n'est créé que sur une base sans bon ; celui de
  * SITE-02 est recréé s'il n'y en a plus aucun en attente de réception.
  */
 final class DeliveryDemoSeeder extends Seeder
 {
-    public const FROM = 'SITE-01-E07';
-
     public function __construct(
         private readonly Accounts $accounts,
         private readonly Sites $sites,
@@ -55,14 +54,14 @@ final class DeliveryDemoSeeder extends Seeder
             }
             $site2 = $this->sites->findByCode('SITE-02')['id'] ?? null;
             if ($site2 !== null && ! DB::table('stock_transfers')->where('to_site_id', $site2)->where('status', DeliveryStatus::Sent->value)->exists()) {
-                $this->sent($director, $storekeeper, 'SITE-02', 'SITE-02-E07', ['PF-0001' => '80', 'PF-0002' => '50', 'PF-0004' => '20']);
+                $this->sent($director, $storekeeper, 'SITE-02', ['PF-0001' => '80', 'PF-0002' => '50', 'PF-0004' => '20']);
             }
         });
     }
 
     private function receivedAtSite3(string $director, string $storekeeper, string $agent): void
     {
-        $received = $this->sent($director, $storekeeper, 'SITE-03', 'SITE-03-E07', ['PF-0001' => '60', 'PF-0002' => '40', 'PF-0003' => '30']);
+        $received = $this->sent($director, $storekeeper, 'SITE-03', ['PF-0001' => '60', 'PF-0002' => '40', 'PF-0003' => '30']);
         // Reçu / dont abîmés : 60 - 55 = 5 d'écart sur PF-0001, 2 abîmés sur PF-0002.
         $entries = [['55', '0'], ['40', '2'], ['30', '0']];
         $lines = [];
@@ -75,15 +74,15 @@ final class DeliveryDemoSeeder extends Seeder
     }
 
     /** @param array<string, string> $quantities sku => quantité demandée et envoyée */
-    private function sent(string $director, string $storekeeper, string $site, string $to, array $quantities): string
+    private function sent(string $director, string $storekeeper, string $site, array $quantities): string
     {
         $skus = array_column($this->products->finishedProducts(), 'id', 'sku');
-        $warehouses = DB::table('warehouses')->whereIn('code', [self::FROM, $to])->pluck('id', 'code');
+        $store = (string) DB::table('warehouses')->where('type', WarehouseType::CentralStore->value)->value('id');
         $lines = [];
         foreach ($quantities as $sku => $quantity) {
             $lines[] = new DeliveryLine($skus[$sku], $quantity);
         }
-        $id = $this->create->handle($director, $this->sites->findByCode($site)['id'] ?? '', (string) $warehouses[self::FROM], (string) $warehouses[$to], $lines)['id'];
+        $id = $this->create->handle($director, $this->sites->findByCode($site)['id'] ?? '', $store, $lines)['id'];
         $this->send->handle($storekeeper, $id);
 
         return $id;

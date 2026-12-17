@@ -4,17 +4,19 @@ declare(strict_types=1);
 
 namespace App\Modules\Identity\Domain;
 
+/** Type d'un site. Ce qu'un site produit ne dépend pas de son type : voir les cases de SiteData. */
 enum SiteType: string
 {
     case Headquarters = 'headquarters';
-    case Production = 'production';
+    /** Site principal : le seul à porter le magasin général (décision du 17/12/2026). */
+    case Main = 'production';
     case Shop = 'shop';
 
     public function label(): string
     {
         return match ($this) {
             self::Headquarters => 'Direction Générale',
-            self::Production => 'Unité de production et magasin central',
+            self::Main => 'Site principal (magasin général)',
             self::Shop => 'Boutique',
         };
     }
@@ -24,7 +26,7 @@ enum SiteType: string
     {
         return match ($this) {
             self::Headquarters => 'Direction',
-            self::Production => 'Production',
+            self::Main => 'Principal',
             self::Shop => 'Boutique',
         };
     }

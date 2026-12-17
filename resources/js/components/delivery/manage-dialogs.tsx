@@ -10,12 +10,14 @@ import { type ProductOption } from '@/types/stock';
 import { useForm } from '@inertiajs/react';
 import { type FormEventHandler } from 'react';
 
-/** Direction : articles et quantités d'un bon « À préparer ». */
+/** Direction : articles, quantités et emplacements d'arrivée d'un bon « À préparer ». */
 export function EditDialog({ delivery, products, onClose }: { delivery: DeliveryDetail; products: ProductOption[]; onClose: () => void }) {
     const { data, setData, put, processing, errors } = useForm({
         version: delivery.version,
         reason: '',
-        lines: delivery.lines.map((l): EditableLine => ({ product_id: l.product_id, quantity: l.requested ?? '', unit: 'stock' })),
+        lines: delivery.lines.map(
+            (l): EditableLine => ({ product_id: l.product_id, quantity: l.requested ?? '', unit: 'stock', location: l.location }),
+        ),
     });
     const formErrors = errors as Record<string, string | undefined>;
     const submit: FormEventHandler = (e) => {
@@ -32,7 +34,13 @@ export function EditDialog({ delivery, products, onClose }: { delivery: Delivery
                         <DialogDescription>L’ancienne et la nouvelle quantité restent dans l’historique du bon.</DialogDescription>
                     </DialogHeader>
                     <OnlineFieldset>
-                        <LinesEditor lines={data.lines} products={products} errors={formErrors} onChange={(lines) => setData('lines', lines)} />
+                        <LinesEditor
+                            chooseLocation
+                            lines={data.lines}
+                            products={products}
+                            errors={formErrors}
+                            onChange={(lines) => setData('lines', lines)}
+                        />
                         <Field id="edit-reason" label="Motif" error={formErrors.reason}>
                             <Input
                                 id="edit-reason"
@@ -84,7 +92,7 @@ export function CancelDialog({ delivery, mode, onClose }: { delivery: DeliveryDe
                         </DialogTitle>
                         <DialogDescription>
                             {delivery.status === 'sent'
-                                ? 'Les quantités envoyées reviennent dans le stock du magasin central. Le bon passe « Annulé ».'
+                                ? 'Les quantités envoyées reviennent à leur lieu de départ. Le bon passe « Annulé ».'
                                 : 'Le bon passe « Annulé » et ne peut plus être envoyé.'}
                         </DialogDescription>
                     </DialogHeader>

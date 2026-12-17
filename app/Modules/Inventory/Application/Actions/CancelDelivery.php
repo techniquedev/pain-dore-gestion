@@ -19,7 +19,7 @@ use App\Modules\Shared\Domain\Decimal;
 /**
  * La direction annule un bon « À préparer » ou « En cours de livraison ». Une fois
  * envoyé, des contre-mouvements (transfer_in au départ) remettent exactement les
- * quantités et les lots envoyés au magasin central.
+ * quantités et les lots envoyés au magasin général.
  */
 final class CancelDelivery
 {

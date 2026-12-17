@@ -19,7 +19,7 @@ use App\Modules\Shared\Domain\BusinessRuleViolation;
 use App\Modules\Shared\Domain\Decimal;
 
 /**
- * Le magasinier central ne modifie jamais un bon : il propose une quantité par
+ * Le magasinier général ne modifie jamais un bon : il propose une quantité par
  * ligne. Le bon garde ses quantités et son envoi est bloqué jusqu'à la décision.
  */
 final class RequestDeliveryChange

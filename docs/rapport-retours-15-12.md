@@ -1,0 +1,56 @@
+# Rapport : retours de la cliente du 15/12
+
+## Bloc 1 : emplacements, production par site et livraisons (17/12/2026)
+
+### Fait
+
+1. **Trois emplacements par site**, avec les mêmes noms partout : Boulangerie-Pâtisserie, Alimentation générale, Produits laitiers. Ils sont créés avec le site et remplacent l'ancienne organisation.
+2. **Un seul magasin général**, sur le site principal. Le magasinier de site n'existe plus : le gérant ou l'agent commercial réceptionne les livraisons ; le gérant sort les matières vers les ateliers et met en rayon.
+3. **Production par site** : trois cases sur la fiche du site (boulangerie, pâtisserie, produits laitiers). Une case cochée ouvre l'atelier correspondant, sur n'importe quel site.
+4. **Fiche produit** : un ou plusieurs emplacements autorisés, et un emplacement principal obligatoire, proposé par défaut dans les bons et la mise en rayon. Exemples : l'arôme va dans les trois ; la levure, seulement en Boulangerie-Pâtisserie.
+5. **Refus par le serveur** : aucun produit n'entre dans un emplacement que sa fiche n'autorise pas. Le message cite le produit, l'emplacement refusé et ceux qui sont autorisés.
+6. **Écarts de réception** : un manquant, un surplus ou des articles abîmés ouvrent une alerte à la direction, avec le produit, l'envoyé, le reçu, l'écart et un lien vers le bon. La personne qui réceptionne n'est pas prévenue de l'écart.
+7. **Démo** : SITE-01 (site principal) produit boulangerie, pâtisserie et produits laitiers ; SITE-02 produit boulangerie et pâtisserie ; SITE-03 vend seulement.
+
+### URL des écrans
+
+Recette : `https://paindore.onrender.com`, suivi du chemin. Ces changements y seront après la mise en ligne, qui n'est pas encore faite.
+
+| Écran | Chemin | Pour qui |
+|---|---|---|
+| Sites et production | `/admin/sites` | direction, gérant (lecture) |
+| Fiches produits | `/admin/products` | direction, magasinier général (sans prix), gérant (lecture) |
+| Magasin & stocks | `/stocks` | tous les rôles du stock |
+| Bons de livraison | `/stocks/deliveries` | direction, magasinier général, gérant et agent du site destinataire |
+| Sorties vers les ateliers | `/stocks/issues` | direction, magasinier général, gérant |
+| Mise en rayon | `/stocks/shelf` | direction, magasinier général, gérant |
+| Alertes | `/alerts` | direction |
+
+### Comptes de démo
+
+Le mot de passe de démo n'a pas changé.
+
+| Compte | À essayer |
+|---|---|
+| `directeur@paindore.demo` | cocher une production sur un site, changer les emplacements d'un produit, créer un bon, lire les alertes d'écart |
+| `magasinier.central@paindore.demo` (Magasinier général) | envoyer un bon, sortir des matières, mettre en rayon sur SITE-01 |
+| `gerant@paindore.demo` | réceptionner le bon en cours de SITE-02, sortir des matières, mettre en rayon |
+| `agent.site2@paindore.demo` | réceptionner le même bon (une seule réception par bon) |
+| `boulanger.site2@paindore.demo`, `patissiere.site2@paindore.demo` (nouveaux) | produire sur SITE-02 |
+
+Comptes retirés : `magasinier.site@paindore.demo` et `magasinier.site1@paindore.demo`.
+
+### Limites
+
+- Un bon part d'un seul lieu, et chaque article y figure une fois, pour un seul emplacement d'arrivée.
+- Un bon vers le site principal arrive dans ses trois emplacements, pas au magasin général.
+- Le départ d'un bon depuis SITE-02 est validé par la direction : le gérant n'envoie pas de bon.
+- On peut toujours sortir un produit d'un emplacement non autorisé, pour pouvoir le vider.
+- Annuler une vente ou un bon est refusé si l'emplacement a été retiré de la fiche du produit entre-temps. Il suffit de l'autoriser à nouveau.
+- Sur la base de recette actuelle, les anciens emplacements sont vidés et masqués ; les nouveaux prennent les numéros suivants. Une remise à zéro de la démo donne une numérotation propre.
+- L'affichage à l'écran n'a pas été contrôlé ; seuls les tests automatiques l'ont été.
+
+### À confirmer
+
+1. Les emplacements autorisés de chaque produit. Par défaut, tout est en Boulangerie-Pâtisserie ; yaourts et glaces sont en Produits laitiers, et autorisés aussi en Boulangerie-Pâtisserie.
+2. Une caisse vend aujourd'hui le stock d'un seul emplacement, choisi à l'ouverture. Doit-elle vendre les trois à la fois ?

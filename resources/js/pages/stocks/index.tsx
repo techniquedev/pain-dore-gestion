@@ -151,6 +151,11 @@ export default function StocksIndex({ tab, overview, sites, selectedSite, consol
                         >
                             {formatUnits(cell.stock, r.stock_unit_short, r.stock_unit_plural)}
                         </span>
+                        {cell.locations?.map((l) => (
+                            <span key={l.name} className="text-pd-muted block text-xs">
+                                {l.name} : {formatUnits(l.stock, r.stock_unit_short, r.stock_unit_plural)}
+                            </span>
+                        ))}
                         <OnlineOnly>
                             <button
                                 type="button"
@@ -174,7 +179,7 @@ export default function StocksIndex({ tab, overview, sites, selectedSite, consol
             <PageHeader
                 icon={SCREEN_ICONS.stock}
                 title="Magasin et stocks"
-                subtitle={`Magasin central et magasins des sites${can.view_values ? ' — stocks valorisés au coût de référence' : ' — en quantités'}`}
+                subtitle={`Magasin général et emplacements des sites${can.view_values ? ' — stocks valorisés au coût de référence' : ' — en quantités'}`}
                 actions={newMovement}
             />
 
@@ -203,9 +208,7 @@ export default function StocksIndex({ tab, overview, sites, selectedSite, consol
                     onChange={(value) => visit({ site: value === 'all' ? null : value })}
                 />
             )}
-            {sites.length > 1 && (
-                <p className="text-pd-muted mb-5 text-[13px]">Seuls les sites disposant d’un magasin de matières premières sont listés.</p>
-            )}
+            {sites.length > 1 && <p className="text-pd-muted mb-5 text-[13px]">Seuls les sites qui ont des emplacements de stock sont listés.</p>}
 
             <StockCards
                 overview={overview}
@@ -215,9 +218,9 @@ export default function StocksIndex({ tab, overview, sites, selectedSite, consol
 
             {overview.central.map((c) => (
                 <section key={c.id} className="mt-8">
-                    <h2 className="text-pd-ink mb-3 text-base font-semibold">Magasin central ({c.code}) — matières premières</h2>
+                    <h2 className="text-pd-ink mb-3 text-base font-semibold">Magasin général ({c.code}) — matières premières</h2>
                     <FilterTabs
-                        label={`Filtrer le magasin central ${c.code}`}
+                        label={`Filtrer le magasin général ${c.code}`}
                         options={stateTabs(c.rows.map((r) => r.state))}
                         value={centralFilter}
                         onChange={setCentralFilter}
@@ -230,7 +233,7 @@ export default function StocksIndex({ tab, overview, sites, selectedSite, consol
                         empty={
                             centralFilter === 'all' ? (
                                 <EmptyState icon={PackageOpen} action={newMovement}>
-                                    Aucune matière en stock dans ce magasin pour le moment.
+                                    Aucune matière au magasin général pour le moment.
                                 </EmptyState>
                             ) : (
                                 filteredEmpty
@@ -242,21 +245,22 @@ export default function StocksIndex({ tab, overview, sites, selectedSite, consol
 
             <section className="mt-8">
                 <h2 className="text-pd-ink text-base font-semibold">
-                    {finished ? 'Produits finis — stock disponible par site' : 'Magasins de site — stock disponible'}
+                    {finished ? 'Produits finis — stock disponible par site' : 'Emplacements des sites — stock disponible'}
                 </h2>
                 <p className="text-pd-muted mb-3 text-[13px]">
-                    {finished ? 'Tous les emplacements de chaque site.' : 'Calculé à partir des mouvements de chaque site.'} Minimum par site
+                    {finished
+                        ? 'Magasin général, emplacements et ateliers de chaque site.'
+                        : 'Total des trois emplacements de chaque site, avec le détail.'}{' '}
+                    Minimum par site
                     {can.minimum && ' (cliquer pour le modifier)'}.
                 </p>
-                <FilterTabs label="Filtrer les magasins de site" options={stateTabs(siteStates)} value={siteFilter} onChange={setSiteFilter} />
+                <FilterTabs label="Filtrer le stock des sites" options={stateTabs(siteStates)} value={siteFilter} onChange={setSiteFilter} />
                 <DataTable
                     columns={siteColumns}
                     rows={overview.site_rows.filter((r) => keep(siteFilter, worstState(r.cells)))}
                     rowKey={(r) => r.product_id}
                     rowTone={(r) => stateTone[worstState(r.cells)]}
-                    empty={
-                        siteFilter === 'all' ? <EmptyState icon={PackageOpen}>Aucun magasin de site dans ce périmètre.</EmptyState> : filteredEmpty
-                    }
+                    empty={siteFilter === 'all' ? <EmptyState icon={PackageOpen}>Aucun stock de site dans ce périmètre.</EmptyState> : filteredEmpty}
                 />
             </section>
 

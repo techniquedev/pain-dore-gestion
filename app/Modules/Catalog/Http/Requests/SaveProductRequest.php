@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Modules\Catalog\Http\Requests;
 
 use App\Modules\Identity\Domain\Permissions;
+use App\Modules\Shared\Domain\StockLocation;
 use App\Modules\Shared\Infrastructure\PhotoStore;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 /** Création (POST) et modification (PUT) d'un produit fini ou d'une matière première. */
 final class SaveProductRequest extends FormRequest
@@ -31,6 +33,9 @@ final class SaveProductRequest extends FormRequest
             'is_perishable' => ['boolean'],
             'shelf_life_days' => ['nullable', 'integer', 'min:0', 'max:3650'],
             'is_flour' => ['boolean'],
+            'locations' => ['required', 'array', 'min:1'],
+            'locations.*' => ['distinct', Rule::enum(StockLocation::class)],
+            'main_location' => ['required', 'in_array:locations.*'],
             'photo' => PhotoStore::RULES,
             'format' => ['nullable', 'string', 'max:30'],
             'unit_weight_grams' => ['nullable', $decimal],
@@ -58,9 +63,19 @@ final class SaveProductRequest extends FormRequest
         return [
             'name' => 'nom', 'description' => 'description', 'category_id' => 'catégorie', 'stock_unit_id' => 'unité de stock',
             'purchase_unit_id' => 'unité d’achat', 'packaging_name' => 'conditionnement', 'packaging_quantity' => 'quantité par conditionnement',
-            'minimum' => 'stock minimum', 'is_perishable' => 'périssable', 'shelf_life_days' => 'durée de conservation', 'is_flour' => 'farine', 'photo' => 'photo', 'format' => 'format',
+            'minimum' => 'stock minimum', 'is_perishable' => 'périssable', 'shelf_life_days' => 'durée de conservation', 'is_flour' => 'farine', 'locations' => 'emplacements autorisés', 'locations.*' => 'emplacement', 'main_location' => 'emplacement principal', 'photo' => 'photo', 'format' => 'format',
             'unit_weight_grams' => 'grammage', 'recipe_code' => 'fiche technique', 'retail_price' => 'prix détail',
             'wholesale_price' => 'prix gros', 'reference_cost' => 'coût de référence',
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return [
+            'locations.required' => 'Choisir au moins un emplacement autorisé.',
+            'main_location.required' => 'Choisir l’emplacement principal.',
+            'main_location.in_array' => 'L’emplacement principal doit faire partie des emplacements autorisés.',
         ];
     }
 

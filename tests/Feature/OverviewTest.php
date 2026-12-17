@@ -37,8 +37,8 @@ it('affiche le stock réel, les sites et les derniers mouvements de la période'
         ->where('siteRows.0.code', 'SITE-01')
         ->where('siteRows.0.value', fn ($v) => $v > 1759900)
         ->where('alerts.open_count', 4)->where('alerts.latest.0.status', 'new')
-        ->where('production.minimum', '400')->where('production.yield', fn ($v) => (float) $v > 400)->where('production.bags', '2')
-        ->has('production.rows', 3)->where('production.rows.0.kneadings', 1)->where('production.rows.1.kneadings', 0)
+        ->where('production.minimum', '400')->where('production.yield', fn ($v) => (float) $v > 400)->where('production.bags', '4')
+        ->has('production.rows', 3)->where('production.rows.0.kneadings', 1)->where('production.rows.1.kneadings', 1)->where('production.rows.2.kneadings', 0)
         ->has('movements', 10));
 
     $site2 = (string) DB::table('sites')->where('code', 'SITE-02')->value('id');

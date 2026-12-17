@@ -22,7 +22,7 @@ function crossDemo(): array
 
     return [
         'director' => $user('directeur@paindore.demo'), 'manager' => $user('gerant@paindore.demo'),
-        'purchasing' => $user('achats@paindore.demo'), 'storekeeper' => $user('magasinier.site@paindore.demo'),
+        'purchasing' => $user('achats@paindore.demo'), 'storekeeper' => $user('gerant@paindore.demo'),
         'cashier' => $user('caissiere@paindore.demo'), 'site2' => $site('SITE-02'),
         'mag_s2' => (string) DB::table('warehouses')->where('site_id', $site('SITE-02'))->where('code', 'SITE-02-E01')->value('id'),
         'flour' => (string) DB::table('products')->where('sku', 'MP-0001')->value('id'),
@@ -65,7 +65,7 @@ it('affiche par défaut la date du jour sur le tableau de bord du directeur', fu
         ->where('period.label', $today->format('d/m/Y')));
 });
 
-it('montre la sortie du magasinier au directeur, au gérant et aux achats', function () {
+it('montre la sortie du gérant au directeur et aux achats', function () {
     $d = crossDemo();
 
     crossAs($d['director']);
@@ -92,7 +92,7 @@ it('montre la sortie du magasinier au directeur, au gérant et aux achats', func
     $siteAfter = collect($after['siteRows'])->firstWhere('code', 'SITE-02');
     expect($after['movements'][0])->toMatchArray([
         'type' => 'out', 'quantity' => '-'.$quantity, 'balance_after' => $remaining,
-        'site_code' => 'SITE-02', 'author' => 'Magasinier Boutique A (démo)',
+        'site_code' => 'SITE-02', 'author' => 'Gérant Boutique A (démo)',
     ])
         ->and($after['stock']['value'])->toBeLessThan($before['stock']['value'])
         ->and($before['stock']['value'] - $after['stock']['value'])->toBe($siteBefore['value'] - $siteAfter['value'])
@@ -128,7 +128,7 @@ it('montre au directeur le prix qu’il change, pas au gérant', function () {
         ->assertInertia(fn (Assert $page) => $page->missing('product.retail_price')->missing('product.price_history'));
 });
 
-it('montre au magasinier le minimum changé par le directeur', function () {
+it('montre au gérant le minimum changé par le directeur', function () {
     $d = crossDemo();
 
     crossAs($d['director']);

@@ -42,7 +42,7 @@ interface Props {
 const MEASURES: [Measure | DeliveryMeasure, string][] = [
     ['opening', 'Stock début'],
     ['entries', 'Entrées'],
-    ['received', 'Reçu du magasin central'],
+    ['received', 'Reçu d’un autre site'],
     ['exits', 'Sorties'],
     ['sent', 'Envoyé aux boutiques'],
     ['closing', 'Stock fin'],

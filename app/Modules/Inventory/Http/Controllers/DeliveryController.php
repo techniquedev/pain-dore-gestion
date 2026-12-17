@@ -40,10 +40,11 @@ final class DeliveryController extends Controller
         'lines.*.product_id' => ['required', 'uuid'],
         'lines.*.quantity' => ['required', 'regex:/^\d+([.,]\d{1,3})?$/'],
         'lines.*.unit' => ['required', 'in:stock,purchase'],
+        'lines.*.location' => ['nullable', 'string', 'max:30'],     // contrôlé par la fiche produit (Locations::arrival)
     ];
 
     private const LINE_NAMES = [
-        'lines' => 'articles', 'lines.*.product_id' => 'article', 'lines.*.quantity' => 'quantité demandée', 'lines.*.unit' => 'unité',
+        'lines' => 'articles', 'lines.*.product_id' => 'article', 'lines.*.quantity' => 'quantité demandée', 'lines.*.unit' => 'unité', 'lines.*.location' => 'emplacement d’arrivée',
     ];
 
     public function index(Request $request, Deliveries $deliveries, StockAccess $access): Response
@@ -66,13 +67,12 @@ final class DeliveryController extends Controller
     {
         $this->authorize(Permissions::DELIVERY_CREATE);
         $data = $request->validate([
-            'to_site_id' => ['required', 'uuid'], 'from_warehouse_id' => ['required', 'uuid'], 'to_warehouse_id' => ['required', 'uuid'],
+            'to_site_id' => ['required', 'uuid'], 'from_warehouse_id' => ['required', 'uuid'],
         ] + self::LINE_RULES, [], [
-            'to_site_id' => 'site destinataire', 'from_warehouse_id' => 'emplacement de départ', 'to_warehouse_id' => 'emplacement d’arrivée',
+            'to_site_id' => 'site destinataire', 'from_warehouse_id' => 'lieu de départ',
         ] + self::LINE_NAMES);
         $created = $action->handle(
-            $this->currentUser($request)->id, (string) $data['to_site_id'], (string) $data['from_warehouse_id'], (string) $data['to_warehouse_id'],
-            $this->lines($data),
+            $this->currentUser($request)->id, (string) $data['to_site_id'], (string) $data['from_warehouse_id'], $this->lines($data),
         );
 
         return to_route('stocks.deliveries.show', $created['id'])->with('success', "Bon {$created['number']} créé, à préparer.");
@@ -205,6 +205,6 @@ final class DeliveryController extends Controller
      */
     private function lines(array $data): array
     {
-        return array_map(fn (array $l) => new DeliveryLine((string) $l['product_id'], (string) $l['quantity'], (string) $l['unit']), array_values((array) $data['lines']));
+        return array_map(fn (array $l) => new DeliveryLine((string) $l['product_id'], (string) $l['quantity'], (string) $l['unit'], location: $l['location'] ?? null), array_values((array) $data['lines']));
     }
 }

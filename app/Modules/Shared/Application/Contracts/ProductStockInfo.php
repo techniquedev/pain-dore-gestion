@@ -7,6 +7,7 @@ namespace App\Modules\Shared\Application\Contracts;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
 use App\Modules\Shared\Domain\Decimal;
 use App\Modules\Shared\Domain\Quantity;
+use App\Modules\Shared\Domain\StockLocation;
 use InvalidArgumentException;
 
 /**
@@ -39,7 +40,20 @@ final class ProductStockInfo
         public readonly ?string $unitWeightGrams = null,
         public readonly ?int $shelfLifeDays = null,
         public readonly bool $isFlour = false,            // comptée en sacs dans le rendement (RG-01)
+        /** @var list<string> emplacements autorisés (StockLocation) */
+        public readonly array $locations = [StockLocation::BakeryPastry->value],
+        public readonly string $mainLocation = StockLocation::BakeryPastry->value,
     ) {}
+
+    /** Refuse un emplacement que la fiche produit n'autorise pas. */
+    public function ensureAllowedIn(StockLocation $location): void
+    {
+        if (! in_array($location->value, $this->locations, true)) {
+            $allowed = array_map(fn (string $l) => StockLocation::from($l)->label(), $this->locations);
+            throw new BusinessRuleViolation(sprintf('%s n’est pas autorisé dans l’emplacement « %s ». Autorisé : %s (voir la fiche produit).',
+                $this->title(), $location->label(), implode(', ', $allowed)));
+        }
+    }
 
     /** « Pain standard 150 g ». */
     public function title(): string

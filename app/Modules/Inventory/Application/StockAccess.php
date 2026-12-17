@@ -9,6 +9,7 @@ use App\Modules\Identity\Application\Sites;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Identity\Domain\SiteType;
 use App\Modules\Inventory\Domain\MovementType;
+use App\Modules\Inventory\Domain\WarehouseType;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
 use App\Modules\Shared\Application\Contracts\ProductStockInfo;
 use Illuminate\Support\Facades\DB;
@@ -40,7 +41,7 @@ final class StockAccess
     }
 
     /**
-     * Sites proposés dans le filtre (actifs, visibles, avec un magasin matières).
+     * Sites proposés dans le filtre (actifs, visibles, avec des emplacements de stock).
      *
      * @return list<array{id: string, code: string, name: string}>
      */
@@ -56,18 +57,16 @@ final class StockAccess
     }
 
     /**
-     * Sites du tableau de bord DG : tous les sites actifs et visibles de type
-     * Production ou Boutique, même sans magasin matières (has_stock = false).
+     * Sites du tableau de bord DG : tous les sites actifs et visibles, sauf un bureau
+     * sans stock ; has_stock = false tant que les emplacements manquent.
      *
      * @return list<array{id: string, code: string, name: string, has_stock: bool}>
      */
     public function dashboardSites(string $userId): array
     {
-        $sites = array_values(array_filter(
-            $this->sites->all($this->visibleSiteIds($userId)),
-            fn (array $s) => $s['is_active'] && in_array($s['type'], [SiteType::Production->value, SiteType::Shop->value], true),
-        ));
+        $sites = array_values(array_filter($this->sites->all($this->visibleSiteIds($userId)), fn (array $s) => $s['is_active']));
         $withStores = $this->sitesWithStores($sites);
+        $sites = array_values(array_filter($sites, fn (array $s) => $s['type'] !== SiteType::Headquarters->value || in_array($s['id'], $withStores, true)));
 
         return array_map(
             fn (array $s) => ['id' => $s['id'], 'code' => $s['code'], 'name' => $s['name'], 'has_stock' => in_array($s['id'], $withStores, true)],
@@ -76,7 +75,7 @@ final class StockAccess
     }
 
     /**
-     * Identifiants des sites ayant un magasin matières (central ou de site).
+     * Identifiants des sites ayant le magasin général ou des emplacements.
      *
      * @param  list<array{id: string}>  $sites
      * @return list<string>
@@ -88,7 +87,7 @@ final class StockAccess
         }
 
         return array_values(DB::table('warehouses')->whereIn('site_id', array_map(fn (array $s) => $s['id'], $sites))
-            ->whereIn('type', ['central_store', 'raw_materials'])->whereNull('deleted_at')
+            ->whereIn('type', WarehouseType::stores())->whereNull('deleted_at')
             ->pluck('site_id')->map(fn ($id) => (string) $id)->unique()->all());
     }
 
@@ -121,17 +120,17 @@ final class StockAccess
     }
 
     /**
-     * Emplacements actifs des sites visibles, par code (le code commence par celui du site).
+     * Lieux de stock actifs des sites visibles, par code (le code commence par celui du site).
      *
-     * @return list<array{id: string, code: string, name: string, site_id: string}>
+     * @return list<array{id: string, code: string, name: string, site_id: string, type: string}>
      */
     public function warehouses(string $userId): array
     {
         $sites = array_filter($this->sites->all($this->visibleSiteIds($userId)), fn (array $s) => $s['is_active']);
 
         return array_values(DB::table('warehouses')->whereIn('site_id', array_column($sites, 'id'))
-            ->where('is_active', true)->whereNull('deleted_at')->orderBy('code')->get(['id', 'site_id', 'code', 'name'])
-            ->map(fn (object $w) => ['id' => (string) $w->id, 'code' => (string) $w->code, 'name' => (string) $w->name, 'site_id' => (string) $w->site_id])->all());
+            ->where('is_active', true)->whereNull('deleted_at')->orderBy('code')->get(['id', 'site_id', 'code', 'name', 'type'])
+            ->map(fn (object $w) => ['id' => (string) $w->id, 'code' => (string) $w->code, 'name' => (string) $w->name, 'site_id' => (string) $w->site_id, 'type' => (string) $w->type])->all());
     }
 
     /** Produits finis et livraisons ; sinon (achats), matières premières seulement. */
@@ -147,26 +146,29 @@ final class StockAccess
             'id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'type' => $p->type,
             'stock_unit_short' => $p->stockUnitShort, 'stock_unit_plural' => $p->stockUnitPlural,
             'purchase_unit_label' => $p->purchaseUnitLabel, 'purchase_factor' => $p->purchaseFactor,
+            'locations' => $p->locations, 'main_location' => $p->mainLocation,
         ], [...$this->products->rawMaterials(), ...($this->seesFinished($userId) ? $this->products->finishedProducts() : [])]);
     }
 
     /**
-     * Formulaire « Nouveau bon » : départ au magasin central (site de production).
+     * Formulaire « Nouveau bon » : départ du magasin général, ou d'un emplacement d'un site de production.
      *
-     * @return array{sites: list<array{id: string, code: string, name: string}>, from: list<array<string, string>>, to: list<array<string, string>>, products: list<array<string, mixed>>}
+     * @return array{sites: list<array{id: string, code: string, name: string}>, from: list<array<string, string>>, products: list<array<string, mixed>>}
      */
     public function deliveryForm(string $userId): array
     {
         $sites = array_values(array_filter($this->sites->all($this->visibleSiteIds($userId)), fn (array $s) => $s['is_active']));
-        $production = array_column(array_filter($sites, fn (array $s) => $s['type'] === SiteType::Production->value), 'id');
-        $warehouses = $this->warehouses($userId);
-        $withWarehouses = array_column($warehouses, 'site_id');
+        $production = array_column(array_filter($sites, fn (array $s) => $s['type'] === SiteType::Main->value || $s['produces'] !== []), 'id');
+        $withStores = $this->sitesWithStores($sites);
+        $from = array_values(array_filter($this->warehouses($userId),
+            fn (array $w) => in_array($w['site_id'], $production, true) && in_array($w['type'], WarehouseType::stores(), true)));
+        // Le magasin général d'abord : proposé par défaut.
+        usort($from, fn (array $a, array $b) => ($b['type'] === WarehouseType::CentralStore->value) <=> ($a['type'] === WarehouseType::CentralStore->value));
 
         return [
             'sites' => array_values(array_map(fn (array $s) => ['id' => $s['id'], 'code' => $s['code'], 'name' => $s['name']],
-                array_filter($sites, fn (array $s) => in_array($s['id'], $withWarehouses, true)))),
-            'from' => array_values(array_filter($warehouses, fn (array $w) => in_array($w['site_id'], $production, true))),
-            'to' => $warehouses,
+                array_filter($sites, fn (array $s) => in_array($s['id'], $withStores, true)))),
+            'from' => $from,
             'products' => $this->productOptions($userId),
         ];
     }

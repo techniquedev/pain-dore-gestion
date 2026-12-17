@@ -22,8 +22,8 @@ use stdClass;
 /**
  * Lecture des bons de livraison. Aucun montant, et chaque quantité n'est présente
  * dans la réponse que si le lecteur y a droit (décisions du 07/12/2026) :
- * - demandé, envoyé et lots envoyés : inventory.delivery.view_sent (magasinier central, direction) ;
- * - reçu, abîmés, lot, photo : après réception, les agents du site et la direction ;
+ * - demandé, envoyé et lots envoyés : inventory.delivery.view_sent (magasinier général, direction) ;
+ * - reçu, abîmés, lot, photo : après réception, le gérant et les agents du site, et la direction ;
  * - écart : inventory.alert.manage (direction) ;
  * - historique : sans view_sent, seulement création, envoi et réception (les demandes
  *   de modification révéleraient les quantités envoyées).
@@ -172,6 +172,7 @@ final class Deliveries
         return array_intersect_key($this->header($t, $this->siteNames()), array_flip(['number', 'sent_at', 'from', 'to'])) + [
             'articles' => array_values($lines->map(fn (stdClass $l) => [
                 'sku' => $infos[(string) $l->product_id]->sku ?? '', 'name' => $infos[(string) $l->product_id]->name ?? 'Produit inconnu',
+                'location' => (string) $l->to_name,
             ])->all()),
         ];
     }
@@ -191,9 +192,7 @@ final class Deliveries
     /** Un bon annulé ne se remet plus à un livreur. */
     private const PRINTABLE = ['sent', 'received'];
 
-    private const COLUMNS = [
-        't.*', 'f.code as from_code', 'f.name as from_name', 'd.code as to_code', 'd.name as to_name',
-    ];
+    private const COLUMNS = ['t.*', 'f.code as from_code', 'f.name as from_name'];
 
     private function canSeeReception(string $userId, stdClass $t): bool
     {
@@ -209,12 +208,13 @@ final class Deliveries
                 DeliveryEventType::Created->value, DeliveryEventType::Sent->value, DeliveryEventType::Received->value,
             ]))->orderBy('created_at')->orderBy('id')->get();
         $names = $this->accounts->names(array_values($events->pluck('created_by')->filter()->map(fn ($id) => (string) $id)->unique()->all()));
-        /** @var array<string, list<array{line_id: string, product_id: string, before: string|null, after: string}>> $changes */
+        /** @var array<string, list<array{line_id: string, product_id: string, before: string|null, after: string, to_warehouse_id?: string}>> $changes */
         $changes = [];
         foreach ($events as $e) {
             $changes[(string) $e->id] = $viewSent && $e->lines !== null ? json_decode((string) $e->lines, true, 512, JSON_THROW_ON_ERROR) : [];
         }
         $infos = $this->products->stockInfos(array_values(array_unique(array_column(array_merge(...array_values($changes)), 'product_id'))));
+        $locations = DB::table('warehouses')->whereIn('id', array_column(array_merge(...array_values($changes)), 'to_warehouse_id'))->pluck('name', 'id');
 
         return array_values($events->map(fn (stdClass $e) => [
             'id' => (string) $e->id,
@@ -232,19 +232,19 @@ final class Deliveries
                 'stock_unit_plural' => $infos[$c['product_id']]->stockUnitPlural ?? '',
                 'before' => self::quantity($c['before']),
                 'after' => self::quantity($c['after']),
+                'location' => $locations[$c['to_warehouse_id'] ?? ''] ?? null,
             ], $changes[(string) $e->id]),
         ] : []))->all());
     }
 
     /**
-     * Direction : tous les bons. Magasinier central : ceux qui partent de ses sites.
-     * Agent commercial : ceux qui arrivent à ses sites, une fois envoyés.
+     * Direction : tous les bons. Magasinier général : ceux qui partent de ses sites.
+     * Gérant et agent commercial : ceux qui arrivent à ses sites, une fois envoyés.
      */
     private function visible(string $userId): Builder
     {
         $query = DB::table('stock_transfers as t')
-            ->join('warehouses as f', 'f.id', '=', 't.from_warehouse_id')
-            ->leftJoin('warehouses as d', 'd.id', '=', 't.to_warehouse_id');
+            ->join('warehouses as f', 'f.id', '=', 't.from_warehouse_id');
         if ($this->authorizer->allows($userId, Permissions::ALL_SITES) && $this->authorizer->allows($userId, Permissions::DELIVERY_CREATE)) {
             return $query;
         }
@@ -271,16 +271,17 @@ final class Deliveries
             'sent_at' => self::iso($t->sent_at),
             'received_at' => self::iso($t->received_at),
             'from' => ['site' => $sites[(string) $t->site_id] ?? '', 'warehouse' => "{$t->from_code} · {$t->from_name}"],
-            'to' => ['site' => $sites[(string) $t->to_site_id] ?? '', 'warehouse' => "{$t->to_code} · {$t->to_name}"],
+            'to' => ['site' => $sites[(string) $t->to_site_id] ?? ''],
         ];
     }
 
     /** @return Collection<int, stdClass> sans les articles retirés du bon ni, après l'envoi, ceux qui n'ont pas été envoyés */
     private function lines(stdClass $t): Collection
     {
-        return DB::table('stock_transfer_lines')->where('transfer_id', $t->id)->where('requested_quantity', '>', 0)
-            ->when($t->sent_at !== null, fn (Builder $q) => $q->where('sent_quantity', '>', 0))
-            ->orderBy('position')->get();
+        return DB::table('stock_transfer_lines as l')->join('warehouses as w', 'w.id', '=', 'l.to_warehouse_id')
+            ->where('l.transfer_id', $t->id)->where('l.requested_quantity', '>', 0)
+            ->when($t->sent_at !== null, fn (Builder $q) => $q->where('l.sent_quantity', '>', 0))
+            ->orderBy('l.position')->get(['l.*', 'w.type as to_type', 'w.name as to_name']);
     }
 
     /**
@@ -305,6 +306,8 @@ final class Deliveries
             'purchase_unit_label' => $info?->purchaseUnitLabel,
             'purchase_factor' => $info?->purchaseFactor,
             'is_perishable' => $info->isPerishable ?? false,
+            'location' => (string) $l->to_type,
+            'location_label' => (string) $l->to_name,
         ];
     }
 

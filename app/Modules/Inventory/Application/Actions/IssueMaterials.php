@@ -23,9 +23,9 @@ use App\Modules\Shared\Domain\Quantity;
 use Illuminate\Support\Facades\DB;
 
 /**
- * US-20, première validation : le magasinier de site émet un bon de sortie vers un
- * atelier de son site. Le stock ne bouge qu'à la confirmation de l'atelier.
- * Sans choix du magasinier, le lot proposé est celui dont la date limite est la plus proche (US-23).
+ * US-20, première validation : le magasinier général (site principal) ou le gérant émet un
+ * bon de sortie vers un atelier de son site, depuis le magasin général ou un des trois emplacements. Le stock ne bouge qu'à la confirmation de l'atelier.
+ * Sans choix, le lot proposé est celui dont la date limite est la plus proche (US-23).
  */
 final class IssueMaterials
 {
@@ -50,8 +50,8 @@ final class IssueMaterials
         $workshop = $this->issues->warehouse($workshopId);
         $siteId = (string) $from->site_id;
         $this->authorizer->ensure($actorId, Permissions::ISSUE_CREATE, $siteId);
-        if (! in_array((string) $from->type, WorkshopIssues::STORES, true)) {
-            throw new BusinessRuleViolation('Les matières partent du magasin ou de la chambre froide du site.');
+        if (! in_array((string) $from->type, WarehouseType::stores(), true)) {
+            throw new BusinessRuleViolation('Les matières partent du magasin général ou d’un emplacement du site.');
         }
         if (WarehouseType::from((string) $workshop->type)->line() === null || (string) $workshop->site_id !== $siteId) {
             throw new BusinessRuleViolation('Choisir un atelier du même site.');

@@ -13,6 +13,7 @@ use App\Modules\Inventory\Domain\WarehouseType;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
 use App\Modules\Shared\Application\Contracts\ProductStockInfo;
 use App\Modules\Shared\Domain\Decimal;
+use App\Modules\Shared\Domain\StockLocation;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -39,11 +40,10 @@ final class Shelving
     public function form(string $userId): array
     {
         $warehouses = DB::table('warehouses')->whereIn('site_id', $this->siteIds($userId))->where('is_active', true)->whereNull('deleted_at')
-            ->whereIn('type', [WarehouseType::FinishedGoods->value, WarehouseType::SalesStock->value])->orderBy('code')->get(['id', 'site_id', 'code', 'name', 'type']);
-        $of = fn (WarehouseType $type) => array_values($warehouses->where('type', $type->value)->map(
-            fn (stdClass $w) => ['id' => (string) $w->id, 'code' => (string) $w->code, 'name' => (string) $w->name, 'site_id' => (string) $w->site_id],
-        )->all());
-        $from = $of(WarehouseType::FinishedGoods);
+            ->whereIn('type', WarehouseType::stores())->orderBy('code')->get(['id', 'site_id', 'code', 'name', 'type']);
+        $from = array_values($warehouses->map(fn (stdClass $w) => [
+            'id' => (string) $w->id, 'code' => (string) $w->code, 'name' => (string) $w->name, 'site_id' => (string) $w->site_id, 'type' => (string) $w->type,
+        ])->all());
         $levels = [];
         foreach (DB::table('stock_levels')->whereIn('warehouse_id', array_column($from, 'id'))->where('quantity', '>', 0)->get(['warehouse_id', 'product_id', 'quantity']) as $l) {
             $levels[(string) $l->warehouse_id][(string) $l->product_id] = Decimal::trim((string) $l->quantity);
@@ -51,12 +51,12 @@ final class Shelving
 
         return [
             'from' => $from,
-            'to' => $of(WarehouseType::SalesStock),
+            'to' => array_values(array_filter($from, fn (array $w) => StockLocation::tryFrom($w['type']) !== null)),
             'products' => array_map(fn (ProductStockInfo $p) => [
                 'id' => $p->id, 'sku' => $p->sku, 'name' => $p->title(), 'type' => $p->type,
                 'stock_unit_short' => $p->stockUnitShort, 'stock_unit_plural' => $p->stockUnitPlural,
-                'purchase_unit_label' => null, 'purchase_factor' => null,
-            ], $this->products->finishedProducts()),
+                'purchase_unit_label' => null, 'purchase_factor' => null, 'locations' => $p->locations, 'main_location' => $p->mainLocation,
+            ], [...$this->products->finishedProducts(), ...$this->products->rawMaterials()]),
             'levels' => $levels,
             'lots' => $this->lots->available(array_column($from, 'id')),
         ];

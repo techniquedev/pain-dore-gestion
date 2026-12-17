@@ -24,9 +24,6 @@ final class WorkshopIssues
     /** reference_type des mouvements ; « transfer » est réservé aux bons de livraison. */
     public const REFERENCE = 'workshop_issue';
 
-    /** Types d'emplacement d'où partent les matières d'un site. */
-    public const STORES = ['raw_materials', 'cold_room'];
-
     public function __construct(
         private readonly Authorizer $authorizer,
         private readonly Sites $sites,
@@ -62,13 +59,13 @@ final class WorkshopIssues
             ->where('status', IssueStatus::Issued->value)->where('created_by', '<>', $userId)->count();
     }
 
-    /** @return array<string, mixed> magasins, ateliers, matières et stock disponible des sites de l'utilisateur */
+    /** @return array<string, mixed> lieux de départ (magasin général, emplacements), ateliers, matières et stock disponible des sites de l'utilisateur */
     public function form(string $userId): array
     {
         $warehouses = DB::table('warehouses')->whereIn('site_id', $this->storeSites($userId))->where('is_active', true)->whereNull('deleted_at')
             ->orderBy('code')->get(['id', 'site_id', 'code', 'name', 'type']);
         $map = fn (stdClass $w) => ['id' => (string) $w->id, 'code' => (string) $w->code, 'name' => (string) $w->name, 'site_id' => (string) $w->site_id];
-        $stores = array_values($warehouses->whereIn('type', self::STORES)->map($map)->all());
+        $stores = array_values($warehouses->whereIn('type', WarehouseType::stores())->map($map)->all());
         $levels = [];
         foreach (DB::table('stock_levels')->whereIn('warehouse_id', array_column($stores, 'id'))->where('quantity', '>', 0)->get() as $l) {
             $levels[(string) $l->warehouse_id][(string) $l->product_id] = Decimal::trim((string) $l->quantity);

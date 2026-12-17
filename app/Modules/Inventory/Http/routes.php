@@ -6,7 +6,6 @@ use App\Modules\Inventory\Http\Controllers\AlertController;
 use App\Modules\Inventory\Http\Controllers\DeliveryController;
 use App\Modules\Inventory\Http\Controllers\ShelfController;
 use App\Modules\Inventory\Http\Controllers\StockController;
-use App\Modules\Inventory\Http\Controllers\WarehouseController;
 use App\Modules\Inventory\Http\Controllers\WorkshopIssueController;
 use Illuminate\Support\Facades\Route;
 
@@ -47,10 +46,4 @@ Route::middleware(['web', 'auth'])->group(function () {
     Route::get('alerts', [AlertController::class, 'index'])->name('alerts.index');
     Route::post('alerts/{alert}/take', [AlertController::class, 'take'])->whereUuid('alert')->name('alerts.take');
     Route::post('alerts/{alert}/close', [AlertController::class, 'close'])->whereUuid('alert')->name('alerts.close');
-
-    // Emplacements (écran Administration › Sites & emplacements).
-    Route::post('admin/warehouses', [WarehouseController::class, 'store'])->name('admin.warehouses.store');
-    Route::put('admin/warehouses/{warehouse}', [WarehouseController::class, 'update'])->whereUuid('warehouse')->name('admin.warehouses.update');
-    Route::post('admin/warehouses/{warehouse}/deactivate', [WarehouseController::class, 'deactivate'])->whereUuid('warehouse')->name('admin.warehouses.deactivate');
-    Route::post('admin/warehouses/{warehouse}/reactivate', [WarehouseController::class, 'reactivate'])->whereUuid('warehouse')->name('admin.warehouses.reactivate');
 });

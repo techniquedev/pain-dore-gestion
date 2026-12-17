@@ -22,8 +22,8 @@ it('crée le jeu de démonstration et reste idempotent', function () {
 
     expect($first)->toBe([
         'sites' => 4, 'users' => 15, 'user_site_roles' => 15, 'units' => 16, 'product_categories' => 6,
-        'products' => 28, 'product_prices' => 30, 'warehouses' => 24, 'stock_transfers' => 2, 'alerts' => 4,
-        'workshop_issues' => 6, 'production_batches' => 5, 'production_scraps' => 5, 'stock_movements' => 143,
+        'products' => 28, 'product_prices' => 30, 'warehouses' => 15, 'stock_transfers' => 2, 'alerts' => 4,
+        'workshop_issues' => 8, 'production_batches' => 7, 'production_scraps' => 5, 'stock_movements' => 188,
         'cash_sessions' => 6, 'sales' => 8,
     ])->and(demoCounts())->toBe($first)
         ->and(DB::table('products')->where('type', 'raw')->count())->toBe(12)
@@ -35,7 +35,7 @@ it('crée les 4 sites typés et les emplacements des sites 1 à 3', function () 
     $this->seed(DemoSeeder::class);
 
     expect(DB::table('sites')->orderBy('code')->get(['code', 'name', 'type'])->map(fn ($s) => (array) $s)->all())->toBe([
-        ['code' => 'SITE-01', 'name' => 'Unité de production et magasin central', 'type' => 'production'],
+        ['code' => 'SITE-01', 'name' => 'Unité de production et magasin général', 'type' => 'production'],
         ['code' => 'SITE-02', 'name' => 'Boutique A', 'type' => 'shop'],
         ['code' => 'SITE-03', 'name' => 'Boutique B', 'type' => 'shop'],
         ['code' => 'SITE-04', 'name' => 'Direction Générale', 'type' => 'headquarters'],
@@ -43,12 +43,15 @@ it('crée les 4 sites typés et les emplacements des sites 1 à 3', function () 
 
     $site1 = DB::table('sites')->where('code', 'SITE-01')->value('id');
     expect(DB::table('warehouses')->where('site_id', $site1)->orderBy('code')->pluck('type', 'code')->all())->toBe([
-        'SITE-01-E01' => 'central_store', 'SITE-01-E02' => 'raw_materials', 'SITE-01-E03' => 'cold_room', 'SITE-01-E04' => 'workshop_bakery',
-        'SITE-01-E05' => 'workshop_pastry', 'SITE-01-E06' => 'workshop_dairy', 'SITE-01-E07' => 'finished_goods', 'SITE-01-E08' => 'sales_stock',
+        'SITE-01-E01' => 'central_store', 'SITE-01-E02' => 'bakery_pastry', 'SITE-01-E03' => 'grocery', 'SITE-01-E04' => 'dairy',
+        'SITE-01-E05' => 'workshop_bakery', 'SITE-01-E06' => 'workshop_pastry', 'SITE-01-E07' => 'workshop_dairy',
     ]);
+    $site2 = DB::table('sites')->where('code', 'SITE-02')->value('id');
+    expect(DB::table('warehouses')->where('site_id', $site2)->orderBy('code')->pluck('type')->all())
+        ->toBe(['bakery_pastry', 'grocery', 'dairy', 'workshop_bakery', 'workshop_pastry']);
     $site3 = DB::table('sites')->where('code', 'SITE-03')->value('id');
-    expect(DB::table('warehouses')->where('site_id', $site3)->orderBy('code')->pluck('code')->all())
-        ->toBe(array_map(fn (int $i) => "SITE-03-E0{$i}", range(1, 8)));
+    expect(DB::table('warehouses')->where('site_id', $site3)->orderBy('code')->pluck('name', 'code')->all())
+        ->toBe(['SITE-03-E01' => 'Boulangerie-Pâtisserie', 'SITE-03-E02' => 'Alimentation générale', 'SITE-03-E03' => 'Produits laitiers']);
 });
 
 it('crée un compte par rôle et un agent commercial par boutique, mot de passe Demo@2026 et PIN hachés', function () {
@@ -73,7 +76,7 @@ it('part d’une base vide sans aucune trace de l’ancien site COT01, et le dir
         ->map(fn (object $col) => "{$col->t}.{$col->c}")->values()->all();
 
     expect($traces)->toBe([])
-        ->and(DB::table('stock_movements')->count())->toBe(143);
+        ->and(DB::table('stock_movements')->count())->toBe(188);
 
     $this->post('/login', ['email' => 'directeur@paindore.demo', 'password' => 'Demo@2026'])
         ->assertRedirect('/dashboard');
@@ -93,13 +96,13 @@ it('prépare un bon en cours de livraison vers SITE-02 et un bon réceptionné a
     ])->and(DB::table('alerts')->orderBy('number')->first())->number->toBe("AL-{$year}-0001")->status->toBe('new')->type->toBe('gap');
 });
 
-it('prépare trois jours de production sur SITE-01, sans enfourneur', function () {
+it('prépare trois jours de production sur SITE-01 et une journée sur SITE-02, sans enfourneur', function () {
     Storage::fake();
     $this->seed(DemoSeeder::class);
     $batches = DB::table('production_batches as b')->join('production_runs as r', 'r.id', '=', 'b.run_id')->orderBy('b.number')
         ->get(['b.line', 'b.status', 'b.scrap_total', 'b.manufactured_on', 'b.expires_on', 'r.yield_per_bag']);
 
-    expect($batches->pluck('status')->all())->toBe(['closed', 'closed', 'closed', 'closed', 'in_oven'])
+    expect($batches->pluck('status')->all())->toBe(['closed', 'closed', 'closed', 'closed', 'in_oven', 'in_oven', 'closed'])
         ->and((float) $batches[1]->yield_per_bag)->toBeLessThan(400.0)
         ->and($batches[3])->line->toBe('dairy')->expires_on->toBeGreaterThan($batches[3]->manufactured_on)
         ->and(DB::table('alerts')->where('subject_type', 'production_batch')->orderBy('number')->pluck('type')->all())->toBe(['low_yield', 'scrap_rate'])

@@ -43,6 +43,7 @@ function lineColumns(delivery: DeliveryDetail): Column<DeliveryLine>[] {
     const columns: Column<DeliveryLine>[] = [
         { key: 'sku', header: 'Code', cell: (l) => <span className="font-medium whitespace-nowrap">{l.sku}</span> },
         { key: 'name', header: 'Article', cell: (l) => l.name },
+        { key: 'location', header: 'Emplacement d’arrivée', cell: (l) => l.location_label },
     ];
     if (has('requested')) columns.push({ key: 'requested', header: 'Demandé', align: 'right', cell: (l) => quantity(l, l.requested) });
     if (has('sent')) columns.push({ key: 'sent', header: 'Envoyé', align: 'right', cell: (l) => quantity(l, l.sent) });
@@ -132,7 +133,7 @@ export default function DeliveryShow({ delivery, products, changeReasons }: Prop
     const close = () => setDialog(null);
     const facts: [string, string | null | undefined][] = [
         ['Provenance', `${delivery.from.site} — ${delivery.from.warehouse}`],
-        ['Destination', `${delivery.to.site} — ${delivery.to.warehouse}`],
+        ['Destination', `${delivery.to.site}`],
         ['Créé', `${formatDateTime(delivery.created_at)}${delivery.created_by ? ` par ${delivery.created_by}` : ''}`],
         ['Envoyé', delivery.sent_at && `${formatDateTime(delivery.sent_at)}${delivery.sent_by ? ` par ${delivery.sent_by}` : ''}`],
         [
@@ -209,7 +210,7 @@ export default function DeliveryShow({ delivery, products, changeReasons }: Prop
     );
 }
 
-/** Magasinier central : envoie exactement les quantités du bon, ou demande une modification. */
+/** Magasinier général : envoie exactement les quantités du bon, ou demande une modification. */
 function SendPanel({ delivery, reasons }: { delivery: DeliveryDetail; reasons: ReasonOption[] }) {
     const [requesting, setRequesting] = useState(false);
     const { data, setData, post, processing, errors, transform } = useForm({ version: delivery.version, lots: {} as Record<string, string> });
@@ -353,7 +354,7 @@ function ChangeRequestForm({ delivery: current, reasons, onClose }: { delivery: 
     );
 }
 
-/** Direction : accepter ou refuser la dernière demande du magasinier central. */
+/** Direction : accepter ou refuser la dernière demande du magasinier général. */
 function DecisionPanel({ delivery, onRefuse }: { delivery: DeliveryDetail; onRefuse: () => void }) {
     const { post, processing, errors, transform } = useForm({ version: delivery.version });
     transform(() => ({ version: delivery.version }));
@@ -467,6 +468,9 @@ function ReceiveForm({ delivery }: { delivery: DeliveryDetail }) {
 
                     return (
                         <Card key={line.id} title={`${line.sku} · ${line.name}`}>
+                            <p className="text-pd-muted mb-4 text-sm">
+                                À ranger dans : <span className="text-pd-ink font-semibold">{line.location_label}</span>
+                            </p>
                             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
                                 <Field id={id('received')} label="Quantité reçue" hint="Tout compté, abîmés compris." error={error('received')}>
                                     <Input

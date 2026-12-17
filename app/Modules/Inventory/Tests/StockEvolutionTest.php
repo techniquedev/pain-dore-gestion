@@ -55,10 +55,10 @@ function evolutionDelivery(array $f, string $status = 'received'): array
     $shop = Fixtures::site('SITE-92');
     $common = ['version' => 1, 'created_at' => now('UTC'), 'updated_at' => now('UTC')];
     $to = Id::generate();
-    DB::table('warehouses')->insert(['id' => $to, 'site_id' => $shop, 'code' => 'SITE-92-E01', 'name' => 'Boutique', 'type' => 'raw_materials', 'is_active' => true] + $common);
+    DB::table('warehouses')->insert(['id' => $to, 'site_id' => $shop, 'code' => 'SITE-92-E01', 'name' => 'Boutique', 'type' => 'bakery_pastry', 'is_active' => true] + $common);
     $bon = Id::generate();
     DB::table('stock_transfers')->insert(['id' => $bon, 'number' => 'BL-T', 'site_id' => $f['site'], 'from_warehouse_id' => $f['warehouse'], 'to_site_id' => $shop,
-        'to_warehouse_id' => $to, 'status' => $status, 'sent_at' => '2026-10-30 08:00', 'received_at' => $status === 'received' ? '2026-11-02 08:00' : null] + $common);
+        'status' => $status, 'sent_at' => '2026-10-30 08:00', 'received_at' => $status === 'received' ? '2026-11-02 08:00' : null] + $common);
     $move = fn (string $warehouse, MovementType $type, string $q, string $at, bool $ref = true) => app(RecordStockMovement::class)
         ->handle($f['admin'], [new MovementLine($warehouse, $f['product'], $type, $q)], $ref ? ['type' => 'transfer', 'id' => $bon] : null, CarbonImmutable::parse($at, 'UTC'));
     $move($f['warehouse'], MovementType::In, '500', '2026-10-10 08:00', false);

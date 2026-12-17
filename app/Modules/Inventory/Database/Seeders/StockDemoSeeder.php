@@ -19,28 +19,31 @@ use Illuminate\Support\Facades\DB;
  * Auteur : le Directeur Général de démonstration. Idempotent : un couple
  * emplacement / matière qui a déjà un mouvement est laissé tel quel.
  *
- * SITE-01-E01 et E02 : quantités de la maquette. SITE-02-E01, SITE-03-E01 et les produits finis : la maquette
- * ne donne qu'une colonne d'exemple, ces quantités sont inventées.
+ * Matières de SITE-01 (magasin général et Boulangerie-Pâtisserie) : quantités de la maquette. Autres sites et
+ * produits finis : la maquette ne donne qu'une colonne d'exemple, ces quantités sont inventées.
  */
 final class StockDemoSeeder extends Seeder
 {
     public const AUTHOR = 'directeur@paindore.demo';
 
-    /** site => emplacement => sku => quantité en unité de stock */
+    /** site => type de lieu => sku => quantité en unité de stock */
     public const STOCKS = [
         'SITE-01' => [
-            'SITE-01-E01' => [
+            'central_store' => [
                 'MP-0001' => '1350', 'MP-0002' => '15', 'MP-0003' => '125', 'MP-0004' => '300', 'MP-0005' => '100', 'MP-0006' => '720',
                 'MP-0007' => '70', 'MP-0008' => '240', 'MP-0009' => '6', 'MP-0010' => '3000', 'MP-0011' => '1000', 'MP-0012' => '3500',
+                'PF-0001' => '400', 'PF-0002' => '250', 'PF-0003' => '180', 'PF-0004' => '120',
             ],
-            'SITE-01-E02' => ['MP-0001' => '976', 'MP-0002' => '24.85', 'MP-0003' => '103.5', 'MP-0004' => '130.82', 'MP-0005' => '34.44', 'MP-0006' => '150', 'MP-0007' => '26.25'],
-            'SITE-01-E07' => ['PF-0001' => '400', 'PF-0002' => '250', 'PF-0003' => '180', 'PF-0004' => '120'],
+            'bakery_pastry' => ['MP-0001' => '976', 'MP-0002' => '24.85', 'MP-0003' => '103.5', 'MP-0004' => '130.82', 'MP-0005' => '34.44', 'MP-0006' => '150', 'MP-0007' => '26.25'],
         ],
         'SITE-02' => [
-            'SITE-02-E01' => ['MP-0001' => '412.5', 'MP-0002' => '12.4', 'MP-0003' => '60', 'MP-0004' => '160', 'MP-0005' => '52', 'MP-0006' => '330', 'MP-0007' => '18.75'],
+            'bakery_pastry' => ['MP-0001' => '412.5', 'MP-0002' => '12.4', 'MP-0003' => '60', 'MP-0004' => '160', 'MP-0005' => '52', 'MP-0006' => '330', 'MP-0007' => '18.75', 'MP-0009' => '1'],
+            // L'arôme est autorisé partout : le site en a dans ses trois emplacements.
+            'grocery' => ['MP-0009' => '1'],
+            'dairy' => ['MP-0009' => '1'],
         ],
         'SITE-03' => [
-            'SITE-03-E01' => ['MP-0001' => '650', 'MP-0002' => '21.2', 'MP-0003' => '45', 'MP-0004' => '175.5', 'MP-0005' => '61.3', 'MP-0006' => '420', 'MP-0007' => '32'],
+            'bakery_pastry' => ['MP-0001' => '650', 'MP-0002' => '21.2', 'MP-0003' => '45', 'MP-0004' => '175.5', 'MP-0005' => '61.3', 'MP-0006' => '420', 'MP-0007' => '32'],
         ],
     ];
 
@@ -69,8 +72,8 @@ final class StockDemoSeeder extends Seeder
             if ($site === null) {
                 continue;
             }
-            foreach ($warehouses as $code => $quantities) {
-                $warehouse = DB::table('warehouses')->where('site_id', $site['id'])->where('code', $code)->value('id');
+            foreach ($warehouses as $type => $quantities) {
+                $warehouse = DB::table('warehouses')->where('site_id', $site['id'])->where('type', $type)->value('id');
                 if ($warehouse === null) {
                     continue;
                 }

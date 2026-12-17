@@ -19,7 +19,7 @@ use App\Modules\Shared\Application\Transaction;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Étape 2 : le magasinier central envoie exactement les quantités du bon (sinon,
+ * Étape 2 : le magasinier général envoie exactement les quantités du bon (sinon,
  * il demande une modification). Elles sortent du stock de départ (transfer_out) et
  * le bon passe « En cours de livraison ». Les lots partent par date limite la plus
  * proche, sauf lot choisi par le magasinier (US-23). Une transaction : bon + lignes + mouvements + audit + outbox.

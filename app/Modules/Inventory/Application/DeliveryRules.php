@@ -23,12 +23,13 @@ final class DeliveryRules
         private readonly CurrentSite $currentSite,
         private readonly ProductLookup $products,
         private readonly Authorizer $authorizer,
+        private readonly Locations $locations,
     ) {}
 
     /**
      * Seul un utilisateur du site destinataire, avec le droit de réception, réceptionne un bon
      * (décision du 10/12/2026). Jamais la direction (portée tous sites) ni ceux qui créent ou
-     * envoient les bons (magasinier central), même s'ils ont aussi un rôle sur ce site.
+     * envoient les bons (magasinier général), même s'ils ont aussi un rôle sur ce site.
      */
     public function canReceive(string $userId, stdClass $delivery): bool
     {
@@ -48,7 +49,7 @@ final class DeliveryRules
     public function ensureReceiver(string $userId, stdClass $delivery): void
     {
         if (! $this->canReceive($userId, $delivery)) {
-            throw new AuthorizationException('Seul un agent du site destinataire peut réceptionner ce bon.');
+            throw new AuthorizationException('Seul le gérant ou un agent du site destinataire peut réceptionner ce bon.');
         }
     }
 
@@ -100,11 +101,11 @@ final class DeliveryRules
         return array_values(array_filter($this->lines($deliveryId), fn (stdClass $l) => Decimal::compare((string) $l->requested_quantity, '0') > 0));
     }
 
-    /** @param list<array{line_id: string, product_id: string, before: string|null, after: string}> $changes */
+    /** @param list<array{line_id: string, product_id: string, before: string|null, after: string, to_warehouse_id?: string}> $changes */
     public function applyQuantities(array $changes): void
     {
         foreach ($changes as $change) {
-            DB::table('stock_transfer_lines')->where('id', $change['line_id'])->update([
+            DB::table('stock_transfer_lines')->where('id', $change['line_id'])->update((isset($change['to_warehouse_id']) ? ['to_warehouse_id' => $change['to_warehouse_id']] : []) + [
                 'requested_quantity' => $change['after'], 'version' => DB::raw('version + 1'), 'updated_at' => now('UTC'),
             ]);
         }
@@ -120,9 +121,10 @@ final class DeliveryRules
 
     /**
      * @param  list<DeliveryLine>  $lines
-     * @return array<string, string> produit => quantité demandée, en unité de stock
+     * @param  string  $toSiteId  site destinataire : chaque article va dans un de ses emplacements autorisés
+     * @return array<string, array{quantity: string, warehouse: string}> produit => quantité demandée, en unité de stock, et lieu d'arrivée
      */
-    public function requested(array $lines): array
+    public function requested(array $lines, string $toSiteId): array
     {
         if ($lines === []) {
             throw new BusinessRuleViolation('Ajouter au moins un article.');
@@ -141,7 +143,7 @@ final class DeliveryRules
             if (! $quantity->isPositive()) {
                 throw new BusinessRuleViolation("La quantité demandée de {$info->name} doit être positive.");
             }
-            $result[$line->productId] = $quantity->toDecimal();
+            $result[$line->productId] = ['quantity' => $quantity->toDecimal(), 'warehouse' => $this->locations->arrival($toSiteId, $info, $line->location)];
         }
 
         return $result;

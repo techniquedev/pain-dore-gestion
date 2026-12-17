@@ -23,6 +23,8 @@ export interface StockCell {
     value?: number;
     state: StockState;
     overridden?: boolean;
+    /** Sites seulement : détail par emplacement, là où il y a du stock. */
+    locations?: { name: string; stock: string }[];
 }
 
 export type CentralRow = MaterialIdentity & StockCell;
@@ -46,6 +48,8 @@ export interface Warehouse {
     code: string;
     name: string;
     site_id: string;
+    /** central_store, bakery_pastry, grocery, dairy ou workshop_… ; absent des sorties vers les ateliers. */
+    type?: string;
 }
 
 export interface SiteOption {
@@ -63,6 +67,9 @@ export interface ProductOption {
     stock_unit_plural: string;
     purchase_unit_label: string | null;
     purchase_factor: string | null;
+    /** Emplacements autorisés et emplacement principal de la fiche produit. */
+    locations: string[];
+    main_location: string;
 }
 
 /** Lot daté encore en stock dans un emplacement. */

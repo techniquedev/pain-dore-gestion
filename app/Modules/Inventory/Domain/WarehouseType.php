@@ -5,20 +5,37 @@ declare(strict_types=1);
 namespace App\Modules\Inventory\Domain;
 
 use App\Modules\Identity\Domain\Permissions;
+use App\Modules\Shared\Domain\StockLocation;
 
-/** Type d'emplacement de stockage (table warehouses). */
+/**
+ * Type d'un lieu de stock (table warehouses) : le magasin général du site principal, les trois
+ * emplacements de chaque site et ses ateliers. Un site n'a qu'un lieu actif de chaque type.
+ */
 enum WarehouseType: string
 {
     case CentralStore = 'central_store';
-    case RawMaterials = 'raw_materials';
-    case ColdRoom = 'cold_room';
+    case BakeryPastry = 'bakery_pastry';
+    case Grocery = 'grocery';
+    case Dairy = 'dairy';
     case WorkshopBakery = 'workshop_bakery';
     case WorkshopPastry = 'workshop_pastry';
     case WorkshopDairy = 'workshop_dairy';
-    case FinishedGoods = 'finished_goods';
-    case SalesStock = 'sales_stock';
+    /** Emplacement de l'ancienne organisation : vide et inactif, gardé pour le journal. */
+    case Retired = 'retired';
 
-    /** Ligne de production de l'atelier, null pour les autres emplacements. */
+    /** L'un des trois emplacements, null pour le magasin général et les ateliers. */
+    public function location(): ?StockLocation
+    {
+        return StockLocation::tryFrom($this->value);
+    }
+
+    /** @return list<string> magasin général et emplacements : d'où partent livraisons, sorties et mises en rayon */
+    public static function stores(): array
+    {
+        return [self::CentralStore->value, ...StockLocation::values()];
+    }
+
+    /** Ligne de production de l'atelier, null pour les autres lieux. */
     public function line(): ?string
     {
         return match ($this) {
@@ -42,14 +59,12 @@ enum WarehouseType: string
     public function label(): string
     {
         return match ($this) {
-            self::CentralStore => 'Magasin central',
-            self::RawMaterials => 'Magasin matières premières',
-            self::ColdRoom => 'Chambre froide',
+            self::CentralStore => 'Magasin général',
+            self::BakeryPastry, self::Grocery, self::Dairy => StockLocation::from($this->value)->label(),
             self::WorkshopBakery => 'Atelier boulangerie',
             self::WorkshopPastry => 'Atelier pâtisserie',
-            self::WorkshopDairy => 'Atelier yaourts et glaces',
-            self::FinishedGoods => 'Stock produits finis',
-            self::SalesStock => 'Stock de vente',
+            self::WorkshopDairy => 'Atelier produits laitiers',
+            self::Retired => 'Ancien emplacement',
         };
     }
 }

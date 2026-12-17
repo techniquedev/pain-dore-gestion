@@ -26,8 +26,8 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Caisse de SITE-01, jouée par les Actions : mise en rayon depuis le stock de produits
- * finis, puis la remise des recettes (décisions du 10/12/2026) :
+ * Caisse de SITE-01, jouée par les Actions : mise en rayon en Boulangerie-Pâtisserie depuis le
+ * magasin général (pains) et les Produits laitiers (yaourts), puis la remise des recettes (décisions du 10/12/2026) :
  * - CS 1 : remise, reçue juste par le gérant, versée à la direction, reçue juste ;
  * - CS 2 : remise, reçue avec 500 F de manquant par le gérant (alerte), versée, à confirmer par la direction ;
  * - CS 3 : remise, à confirmer par le gérant et par la direction ;
@@ -38,8 +38,8 @@ use Illuminate\Support\Facades\DB;
  */
 final class SalesDemoSeeder extends Seeder
 {
-    /** Mise en rayon, en pièces. */
-    private const SHELF = ['PF-0001' => 120, 'PF-0002' => 80, 'PF-0004' => 40, 'PF-0011' => 48];
+    /** Mise en rayon, en pièces : type du lieu de départ => produits. */
+    private const SHELF = ['central_store' => ['PF-0001' => 120, 'PF-0002' => 80, 'PF-0004' => 40], 'dairy' => ['PF-0011' => 48]];
 
     /** @var array<string, string> */
     private array $skus = [];
@@ -71,11 +71,14 @@ final class SalesDemoSeeder extends Seeder
             return;
         }
         $this->skus = array_column($this->products->finishedProducts(), 'id', 'sku');
-        $warehouses = DB::table('warehouses')->pluck('id', 'code');
+        $at = fn (string $code, string $type) => (string) DB::table('warehouses')->where('type', $type)
+            ->where('site_id', $this->sites->findByCode($code)['id'] ?? null)->value('id');
 
-        DB::transaction(function () use ($director, $manager, $cashier, $agent, $site, $warehouses) {
-            $shelf = (string) $warehouses['SITE-01-E08'];
-            $this->shelve($director, (string) $warehouses['SITE-01-E07'], $shelf);
+        DB::transaction(function () use ($director, $manager, $cashier, $agent, $site, $at) {
+            $shelf = $at('SITE-01', 'bakery_pastry');
+            foreach (self::SHELF as $from => $pieces) {
+                $this->shelve($director, $at('SITE-01', $from), $shelf, $pieces);
+            }
 
             $first = $this->closedSession($cashier, $shelf, ['PF-0001' => 6, 'PF-0002' => 4]);
             $this->confirm->handle($manager, $this->declared($cashier, $first), $this->handed($first));
@@ -92,7 +95,7 @@ final class SalesDemoSeeder extends Seeder
             $this->confirm->handle($director, $this->declared($cashier, $fourth), $this->handed($fourth));
 
             // SITE-03 n'a pas de gérant : la direction reçoit elle-même. Fond seul, aucune vente.
-            $this->open->handle($agent, (string) $warehouses['SITE-03-E07'], 10000);
+            $this->open->handle($agent, $at('SITE-03', 'bakery_pastry'), 10000);
             $this->close->handle($agent, CashCount::of([10000 => 1]));
             $this->declare->handle($agent, (string) DB::table('cash_sessions')->where('cashier_id', $agent)->value('id'), 0);
 
@@ -147,10 +150,11 @@ final class SalesDemoSeeder extends Seeder
         return CashCount::of($pieces);
     }
 
-    private function shelve(string $actor, string $from, string $to): void
+    /** @param array<string, int> $pieces sku => pièces */
+    private function shelve(string $actor, string $from, string $to, array $pieces): void
     {
         $this->shelf->handle($actor, $from, $to, array_map(
-            fn (string $sku, int $quantity) => new DeliveryLine($this->skus[$sku], (string) $quantity), array_keys(self::SHELF), array_values(self::SHELF),
+            fn (string $sku, int $quantity) => new DeliveryLine($this->skus[$sku], (string) $quantity), array_keys($pieces), array_values($pieces),
         ));
     }
 

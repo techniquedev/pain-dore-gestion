@@ -33,7 +33,7 @@ function deliveryDemo(): array
 
     return [
         'director' => $user('directeur@paindore.demo'), 'storekeeper' => $user('magasinier.central@paindore.demo'),
-        'site_storekeeper' => $user('magasinier.site@paindore.demo'), 'manager' => $user('gerant@paindore.demo'),
+        'manager' => $user('gerant@paindore.demo'),
         'agent2' => $user('agent.site2@paindore.demo'), 'agent3' => $user('agent.site3@paindore.demo'), 'cashier' => $user('caissiere@paindore.demo'),
         'site2' => (string) DB::table('sites')->where('code', 'SITE-02')->value('id'),
         'from' => $warehouse('SITE-01-E01'), 'to' => $warehouse('SITE-02-E01'),
@@ -53,7 +53,7 @@ function newDelivery(array $d): string
 {
     deliveryAs($d['director']);
     test()->post('/stocks/deliveries', [
-        'to_site_id' => $d['site2'], 'from_warehouse_id' => $d['from'], 'to_warehouse_id' => $d['to'],
+        'to_site_id' => $d['site2'], 'from_warehouse_id' => $d['from'],
         'lines' => [['product_id' => $d['flour'], 'quantity' => '2', 'unit' => 'purchase'], ['product_id' => $d['yeast'], 'quantity' => '5', 'unit' => 'stock']],
     ])->assertSessionHasNoErrors();
 
@@ -155,7 +155,7 @@ it('calcule l’écart, sort les abîmés en perte et ouvre une alerte, sans rie
     $alert = DB::table('alerts')->where('subject_id', $id)->first();
     expect(stockAt($d['to'], $d['flour']))->toBe('492.500')            // 412,5 + 80 en bon état
         ->and($alert)->type->toBe('gap')->severity->toBe('high')->status->toBe('new')
-        ->and($alert->detail)->toContain('envoyé 100 kg, reçu 90 kg, écart 10 kg')->toContain('abîmés 10 kg (Sac percé)')
+        ->and($alert->detail)->toContain('envoyé 100 kg, reçu 90 kg, écart 10 kg (manquant)')->toContain('abîmés 10 kg (Sac percé)')
         ->and(DB::table('stock_movements')->where('reference_id', $id)->where('type', 'out')->first())
         ->quantity->toBe('-10.000')->reason->toBe('Perte à réception : Sac percé');
 
@@ -269,7 +269,7 @@ it('bloque l’envoi pendant une demande, puis applique les quantités acceptée
         ->and(DB::table('sync_outbox')->whereIn('type', ['inventory.delivery.change_requested', 'inventory.delivery.change_accepted'])->count())->toBe(2);
     $this->get("/stocks/deliveries/{$id}")->assertInertia(fn (Assert $page) => $page
         ->where('delivery.history.1.reason', 'Stock insuffisant')->where('delivery.history.1.comment', 'Sacs mouillés')
-        ->where('delivery.history.1.author', 'Magasinier central (démo)')->where('delivery.history.1.changes.0.before', '100')
+        ->where('delivery.history.1.author', 'Magasinier général (démo)')->where('delivery.history.1.changes.0.before', '100')
         ->where('delivery.history.1.changes.0.after', '60'));
 });
 
@@ -354,19 +354,69 @@ it('refuse d’agir sur un bon modifié depuis son affichage', function () {
     expect(deliveryStatus($id))->toBe('to_prepare');
 });
 
-it('refuse un départ hors du magasin central ou une arrivée hors du site destinataire', function () {
+it('part du magasin général ou d’un site de production, jamais d’un atelier, d’un site sans production ni du site destinataire', function () {
     $d = deliveryDemo();
-    $create = fn (string $from, string $to) => app(CreateDelivery::class)->handle($d['director'], $d['site2'], $from, $to, [new DeliveryLine($d['flour'], '1')]);
+    $warehouse = fn (string $code) => (string) DB::table('warehouses')->where('code', $code)->value('id');
+    $create = fn (string $from, string $to = 'SITE-03') => app(CreateDelivery::class)->handle(
+        $d['director'], (string) DB::table('sites')->where('code', $to)->value('id'), $warehouse($from), [new DeliveryLine($d['flour'], '1')],
+    );
 
-    expect(fn () => $create($d['to'], $d['to']))->toThrow(BusinessRuleViolation::class, 'magasin central')
-        ->and(fn () => $create($d['from'], $d['from']))->toThrow(BusinessRuleViolation::class, 'n’appartient pas');
+    expect(fn () => $create('SITE-03-E01', 'SITE-02'))->toThrow(BusinessRuleViolation::class, 'magasin général')
+        ->and(fn () => $create('SITE-02-E04'))->toThrow(BusinessRuleViolation::class, 'magasin général')
+        ->and(fn () => $create('SITE-02-E01', 'SITE-02'))->toThrow(BusinessRuleViolation::class, 'mise en rayon')
+        ->and($create('SITE-02-E01')['number'])->toStartWith('BL-');
+});
+
+it('range chaque article dans son emplacement principal, ou dans un autre emplacement autorisé, et refuse le reste', function () {
+    $d = deliveryDemo();
+    $product = fn (string $sku) => (string) DB::table('products')->where('sku', $sku)->value('id');
+    $post = fn (array $lines) => $this->post('/stocks/deliveries', ['to_site_id' => $d['site2'], 'from_warehouse_id' => $d['from'], 'lines' => array_map(
+        fn (array $l) => ['product_id' => $product($l[0]), 'quantity' => '1', 'unit' => 'stock'] + (isset($l[1]) ? ['location' => $l[1]] : []), $lines,
+    )]);
+    deliveryAs($d['director']);
+
+    $post([['MP-0002', 'dairy']])->assertSessionHasErrors([
+        'action' => 'Levure boulangère n’est pas autorisé dans l’emplacement « Produits laitiers ». Autorisé : Boulangerie-Pâtisserie (voir la fiche produit).',
+    ]);
+    $post([['MP-0002', 'cave']])->assertSessionHasErrors();
+    expect(DB::table('stock_transfers')->where('status', 'to_prepare')->exists())->toBeFalse();
+
+    $post([['MP-0002'], ['MP-0009', 'grocery'], ['PF-0011']])->assertSessionHasNoErrors();
+    $id = (string) DB::table('stock_transfers')->where('status', 'to_prepare')->value('id');
+    expect(DB::table('stock_transfer_lines as l')->join('warehouses as w', 'w.id', '=', 'l.to_warehouse_id')->where('l.transfer_id', $id)->orderBy('l.position')->pluck('w.code')->all())
+        ->toBe(['SITE-02-E01', 'SITE-02-E02', 'SITE-02-E03']);
+    $this->get("/stocks/deliveries/{$id}")->assertInertia(fn (Assert $page) => $page
+        ->where('delivery.lines.1.location', 'grocery')->where('delivery.lines.1.location_label', 'Alimentation générale'));
+});
+
+it('laisse le gérant réceptionner, refuse une réception si la fiche a changé, et signale un surplus à la direction avec le lien du bon', function () {
+    $d = deliveryDemo();
+    $id = newDelivery($d);
+    sendDelivery($d, $id);
+
+    DB::table('products')->where('id', $d['flour'])->update(['locations' => '["grocery"]', 'main_location' => 'grocery']);
+    deliveryAs($d['manager']);
+    $this->post("/stocks/deliveries/{$id}/receive", reception($id, ['received' => '103']))->assertSessionHasErrors('action');
+    expect(session('errors')->first('action'))->toContain('n’est pas autorisé dans l’emplacement « Boulangerie-Pâtisserie »')
+        ->and(deliveryStatus($id))->toBe('sent');
+
+    DB::table('products')->where('id', $d['flour'])->update(['locations' => '["bakery_pastry"]', 'main_location' => 'bakery_pastry']);
+    $this->post("/stocks/deliveries/{$id}/receive", reception($id, ['received' => '103']))->assertSessionHasNoErrors();
+    $this->get('/alerts')->assertInertia(fn (Assert $page) => $page->has('alerts', 0));     // le gérant ne voit pas les écarts de livraison
+    expect(stockAt($d['to'], $d['flour']))->toBe('515.500');
+
+    deliveryAs($d['director']);
+    $alert = DB::table('alerts')->where('subject_id', $id)->first();
+    expect($alert->detail)->toContain('Farine', 'envoyé 100 kg, reçu 103 kg, écart 3 kg (surplus)');
+    $this->get('/alerts')->assertInertia(fn (Assert $page) => $page
+        ->where('alerts', fn ($all) => collect($all)->contains(fn ($a) => $a['id'] === $alert->id && $a['subject_type'] === 'transfer' && $a['subject_id'] === $id)));
 });
 
 it('refuse chaque étape aux autres rôles et aux autres sites', function () {
     $d = deliveryDemo();
     $id = newDelivery($d);
 
-    foreach (['cashier', 'manager', 'site_storekeeper'] as $role) {
+    foreach (['cashier'] as $role) {
         deliveryAs($d[$role]);
         $this->get('/stocks/deliveries')->assertForbidden();
         $this->get("/stocks/deliveries/{$d['sent']}")->assertForbidden();
@@ -394,9 +444,9 @@ it('refuse chaque étape aux autres rôles et aux autres sites', function () {
     expect(DB::table('stock_transfers')->where('id', $id)->value('status'))->toBe('sent');
 });
 
-it('ne laisse jamais la direction ni le magasinier central réceptionner, même avec un rôle sur le site', function () {
+it('ne laisse jamais la direction ni le magasinier général réceptionner, même avec un rôle sur le site', function () {
     $d = deliveryDemo();
-    $id = $d['sent'];      // bon de SITE-02, créé par la direction et envoyé par le magasinier central
+    $id = $d['sent'];      // bon de SITE-02, créé par la direction et envoyé par le magasinier général
 
     deliveryAs($d['director']);
     $this->get("/stocks/deliveries/{$id}")->assertInertia(fn (Assert $page) => $page->where('delivery.can.receive', false)->where('delivery.can.cancel', true));
@@ -423,7 +473,7 @@ it('imprime le bon du livreur sans quantités ni prix, même pour la direction',
 
     $this->get("/stocks/deliveries/{$d['sent']}/print")->assertOk()->assertInertia(fn (Assert $page) => $page
         ->component('stocks/deliveries/print')->has('delivery.articles', 3)
-        ->where('delivery.articles.0', fn ($a) => collect($a)->keys()->sort()->values()->all() === ['name', 'sku'])
+        ->where('delivery.articles.0', fn ($a) => collect($a)->keys()->sort()->values()->all() === ['location', 'name', 'sku'])
         ->where('delivery', fn ($b) => collect($b)->keys()->sort()->values()->all() === ['articles', 'from', 'number', 'sent_at', 'to']));
 });
 
@@ -447,7 +497,7 @@ it('traite une alerte : prise en charge puis clôture commentée, direction seul
     $this->get('/overview')->assertInertia(fn (Assert $page) => $page->where('alerts.open_count', 3)->has('alerts.latest', 3));     // écart de remise compris
 });
 
-/** Trois lots de levure au magasin central : périmé (6 kg), proche (3 kg), lointain (4 kg). */
+/** Trois lots de levure au magasin général : périmé (6 kg), proche (3 kg), lointain (4 kg). */
 function yeastLots(array $d): void
 {
     $day = fn (int $days) => now('Africa/Porto-Novo')->addDays($days)->format('Y-m-d');
@@ -548,6 +598,8 @@ it('ne suit pas la péremption du pain reçu', function () {
 
     // La reprise par la migration l'ignore aussi.
     DB::table('stock_lots')->delete();
+    DB::statement('ALTER TABLE stock_transfers ADD COLUMN to_warehouse_id uuid');      // schéma de l'époque : une seule arrivée par bon
+    DB::statement('UPDATE stock_transfers t SET to_warehouse_id = (SELECT l.to_warehouse_id FROM stock_transfer_lines l WHERE l.transfer_id = t.id LIMIT 1)');
     $migration = require base_path('app/Modules/Inventory/Database/migrations/2026_12_08_500000_stock_lots_and_expiry_alerts.php');
     (new ReflectionMethod($migration, 'backfill'))->invoke($migration);
     expect(DB::table('stock_lots')->where('product_id', $bread)->exists())->toBeFalse();

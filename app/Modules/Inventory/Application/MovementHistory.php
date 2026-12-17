@@ -82,7 +82,7 @@ final class MovementHistory
         $lastPage = max(1, (int) ceil($total / $perPage));
         $page = min(max(1, $page), $lastPage);
         $rows = $query->orderByDesc('m.occurred_at')->orderByDesc('m.id')->forPage($page, $perPage)
-            ->get(['m.id', 'm.site_id', 'm.product_id', 'm.type', 'm.quantity', 'm.balance_after', 'm.reason', 'm.reference_type', 'm.occurred_at', 'm.created_by', 'm.warehouse_id', 't.from_warehouse_id', 'w.code as warehouse_code', 'w.name as warehouse_name']);
+            ->get(['m.id', 'm.site_id', 'm.product_id', 'm.type', 'm.quantity', 'm.balance_after', 'm.reason', 'm.reference_type', 'm.occurred_at', 'm.created_by', 't.site_id as from_site_id', 'w.code as warehouse_code', 'w.name as warehouse_name']);
 
         $products = $this->products->stockInfos(array_values(array_unique($rows->map(fn ($r) => (string) $r->product_id)->all())));
         $authors = $this->accounts->names(array_values(array_unique($rows->pluck('created_by')->filter()->map(fn ($id) => (string) $id)->all())));
@@ -98,7 +98,7 @@ final class MovementHistory
                 $productId = (string) $r->product_id;
                 $product = $products[$productId] ?? null;
                 $type = MovementType::tryFrom((string) $r->type);
-                $hidden = $r->reference_type === 'transfer' && ! ($r->warehouse_id === $r->from_warehouse_id
+                $hidden = $r->reference_type === 'transfer' && ! ($r->site_id === $r->from_site_id
                     ? $viewSent
                     : $receives[(string) $r->site_id]);
 

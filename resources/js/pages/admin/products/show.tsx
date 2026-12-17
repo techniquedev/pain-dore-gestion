@@ -128,6 +128,8 @@ function ProductForm({
         format: product.type === 'finished' ? (product.format ?? '') : '',
         unit_weight_grams: product.type === 'finished' ? (product.unit_weight_grams ?? '') : '',
         recipe_code: product.type === 'finished' ? (product.recipe_code ?? '') : '',
+        locations: product.locations,
+        main_location: product.main_location,
         is_active: product.is_active,
     });
 

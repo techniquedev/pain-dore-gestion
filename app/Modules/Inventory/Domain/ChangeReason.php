@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Inventory\Domain;
 
-/** Motifs d'une demande de modification par le magasinier central. */
+/** Motifs d'une demande de modification par le magasinier général. */
 enum ChangeReason: string
 {
     case InsufficientStock = 'insufficient_stock';

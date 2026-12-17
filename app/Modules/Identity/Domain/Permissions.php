@@ -69,7 +69,7 @@ final class Permissions
 
     public const MINIMUM_MANAGE = 'inventory.minimum.manage';
 
-    // Bons de livraison : magasin central vers site
+    // Bons de livraison : site principal vers les autres sites
     public const DELIVERY_CREATE = 'inventory.delivery.create';
 
     public const DELIVERY_SEND = 'inventory.delivery.send';
@@ -86,10 +86,10 @@ final class Permissions
     /** Lecture des alertes de péremption de ses sites (gérant) ; les traiter reste à la direction. */
     public const EXPIRY_VIEW = 'inventory.expiry.view';
 
-    /** Sorties de matières du magasin vers les ateliers du site (US-20). */
+    /** Sorties de matières vers les ateliers du site (US-20). */
     public const ISSUE_CREATE = 'inventory.issue.create';
 
-    /** Mise en rayon : du stock de produits finis au stock de vente du site. */
+    /** Mise en rayon : du magasin général, ou d'un emplacement, vers un emplacement du même site. */
     public const SHELF_STOCK = 'inventory.shelf.stock';
 
     // Production : qui opère un atelier confirme aussi ses bons de sortie
@@ -159,7 +159,7 @@ final class Permissions
             self::ALERT_MANAGE => 'Voir les écarts et traiter les alertes',
             self::EXPIRY_VIEW => 'Voir les alertes de péremption de ses sites',
             self::ISSUE_CREATE => 'Sortir des matières vers les ateliers',
-            self::SHELF_STOCK => 'Mettre en rayon les produits finis du site',
+            self::SHELF_STOCK => 'Mettre en rayon : ranger les produits dans les emplacements du site',
             self::BAKERY_OPERATE => 'Boulangerie : réception des matières, pétrissées et cuissons',
             self::PASTRY_OPERATE => 'Pâtisserie, yaourts et glaces : réception des matières et production',
             self::PRODUCTION_VIEW => 'Consulter la production de ses sites',
@@ -179,28 +179,25 @@ final class Permissions
     public static function defaultRoles(): array
     {
         $seller = [self::PRODUCT_VIEW, self::SALE_CREATE];
-        $storekeeper = [
-            self::PRODUCT_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::MOVEMENT_IN, self::MOVEMENT_OUT,
-            self::COUNT_MANAGE, self::TRANSFER_MANAGE,
-        ];
 
         return [
             // Tout, sauf la saisie de production, la vente et la réception des bons (B.3 : lecture et validation).
             'director' => ['label' => 'Directeur Général', 'permissions' => array_values(array_diff(
                 array_keys(self::all()), [self::BAKERY_OPERATE, self::PASTRY_OPERATE, self::SALE_CREATE, self::DELIVERY_RECEIVE],
             ))],
+            // Les sites n'ont plus de magasinier : le gérant réceptionne, sert les ateliers et sort les rebuts.
             'manager' => ['label' => 'Gérant', 'permissions' => [
                 self::USER_VIEW, self::SITE_VIEW, self::PRODUCT_VIEW, self::RECIPE_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::PRODUCTION_VIEW,
-                self::EXPIRY_VIEW, self::SHELF_STOCK, self::SALE_VIEW, self::SALE_CANCEL, self::SESSION_CLOSE, self::HANDOVER_CONFIRM,
+                self::EXPIRY_VIEW, self::DELIVERY_RECEIVE, self::ISSUE_CREATE, self::SHELF_STOCK, self::MOVEMENT_OUT, self::SALE_VIEW, self::SALE_CANCEL, self::SESSION_CLOSE, self::HANDOVER_CONFIRM,
             ]],
             // Lecture seule des matières premières de tous les sites : ni produits finis, ni bons de livraison.
             'purchasing' => ['label' => 'Responsable Service Achats', 'permissions' => [
                 self::PRODUCT_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_ALL_SITES,
             ]],
-            'central_storekeeper' => ['label' => 'Magasinier central', 'permissions' => [
-                ...$storekeeper, self::PRODUCT_CREATE, self::PRODUCT_UPDATE, self::DELIVERY_SEND, self::DELIVERY_VIEW_SENT,
+            'central_storekeeper' => ['label' => 'Magasinier général', 'permissions' => [
+                self::PRODUCT_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::MOVEMENT_IN, self::MOVEMENT_OUT, self::COUNT_MANAGE, self::TRANSFER_MANAGE,
+                self::PRODUCT_CREATE, self::PRODUCT_UPDATE, self::DELIVERY_SEND, self::DELIVERY_VIEW_SENT, self::ISSUE_CREATE, self::SHELF_STOCK,
             ]],
-            'site_storekeeper' => ['label' => 'Magasinier de site', 'permissions' => [...$storekeeper, self::ISSUE_CREATE, self::SHELF_STOCK]],
             // Un ou plusieurs par site : réception à l'aveugle, stock de son site en quantités seulement, vente comme un boutiquier.
             'sales_agent' => ['label' => 'Agent commercial', 'permissions' => [
                 self::PRODUCT_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::DELIVERY_RECEIVE, self::SALE_CREATE,

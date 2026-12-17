@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Field, NativeSelect } from '@/shared/form';
+import { locationLabel, STOCK_LOCATIONS } from '@/shared/locations';
 import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
 import { type Category, type RecipeSummary, type Unit } from '@/types/catalog';
 import { useForm } from '@inertiajs/react';
@@ -25,6 +26,9 @@ export type SheetData = {
     format: string;
     unit_weight_grams: string;
     recipe_code: string;
+    /** Emplacements autorisés ; l'emplacement principal en fait partie. */
+    locations: string[];
+    main_location: string;
 };
 
 export const NEW_PACKAGING = 'new';
@@ -46,7 +50,7 @@ export function sheetPayload<T extends SheetData>(data: T): Omit<T, 'is_perishab
 interface FieldsProps {
     type: ProductType;
     data: SheetData;
-    set: (key: keyof SheetData, value: string | boolean | File | null) => void;
+    set: (key: keyof SheetData, value: string | boolean | string[] | File | null) => void;
     errors: Record<string, string | undefined>;
     stockUnit: Unit | undefined;
     units: Unit[];
@@ -57,6 +61,14 @@ interface FieldsProps {
 /** Champs d'une fiche produit, sans aucun prix : communs à la création et à la modification. */
 export function ProductSheetFields({ type, data, set, errors, stockUnit, units, categories, recipes }: FieldsProps) {
     const unitName = stockUnit?.short_plural ?? stockUnit?.code ?? 'unité de stock';
+    const locationsError = errors.locations ?? Object.entries(errors).find(([key]) => key.startsWith('locations.'))?.[1];
+    const toggleLocation = (value: string, allowed: boolean) => {
+        const next = STOCK_LOCATIONS.map((l) => l.value as string).filter((l) => (l === value ? allowed : data.locations.includes(l)));
+        set('locations', next);
+        if (!next.includes(data.main_location)) {
+            set('main_location', next[0] ?? '');
+        }
+    };
 
     return (
         <>
@@ -158,6 +170,33 @@ export function ProductSheetFields({ type, data, set, errors, stockUnit, units, 
                     </>
                 )}
             </div>
+            <div className="grid items-start gap-5 sm:grid-cols-2">
+                <fieldset className="grid gap-2">
+                    <legend className="text-pd-neutral mb-2 text-[13px] font-medium">Emplacements autorisés</legend>
+                    {STOCK_LOCATIONS.map((l) => (
+                        <label key={l.value} className="flex items-center gap-2.5 text-sm">
+                            <input
+                                type="checkbox"
+                                checked={data.locations.includes(l.value)}
+                                onChange={(e) => toggleLocation(l.value, e.target.checked)}
+                                className="accent-pd-accent size-4"
+                            />
+                            {l.label}
+                        </label>
+                    ))}
+                    {locationsError && <p className="text-pd-danger text-xs font-medium">{locationsError}</p>}
+                </fieldset>
+                <Field id="main-location" label="Emplacement principal" hint="Proposé par défaut partout." error={errors.main_location}>
+                    <NativeSelect id="main-location" required value={data.main_location} onChange={(e) => set('main_location', e.target.value)}>
+                        {data.locations.length === 0 && <option value="">Choisir un emplacement autorisé…</option>}
+                        {data.locations.map((l) => (
+                            <option key={l} value={l}>
+                                {locationLabel(l)}
+                            </option>
+                        ))}
+                    </NativeSelect>
+                </Field>
+            </div>
             <label className="flex items-center gap-2.5 text-sm">
                 <input
                     type="checkbox"
@@ -230,6 +269,8 @@ export function ProductDialog({ type, units, categories, recipes, canPrice, onCl
         format: '',
         unit_weight_grams: '',
         recipe_code: '',
+        locations: ['bakery_pastry'] as string[],
+        main_location: 'bakery_pastry',
         retail_price: '',
         wholesale_price: '',
         reference_cost: '',

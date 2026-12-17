@@ -7,6 +7,7 @@ namespace App\Modules\Catalog\Database\Seeders;
 use App\Modules\Shared\Application\CodeGenerator;
 use App\Modules\Shared\Domain\Decimal;
 use App\Modules\Shared\Domain\Id;
+use App\Modules\Shared\Domain\StockLocation;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -73,6 +74,18 @@ final class DemoSeeder extends Seeder
 
     /** Lot et DLC demandés à la réception : levure, œufs, margarine. Les produits finis le sont tous. */
     public const PERISHABLE_MATERIALS = ['MP-0002', 'MP-0006', 'MP-0007'];
+
+    /**
+     * Emplacements autorisés, le principal en premier (retours cliente du 15/12) : l'arôme va partout,
+     * la levure seulement en Boulangerie-Pâtisserie. Les matières absentes d'ici suivent la levure.
+     */
+    public const MATERIAL_LOCATIONS = [
+        'MP-0004' => ['bakery_pastry', 'grocery', 'dairy'],
+        'MP-0005' => ['bakery_pastry', 'dairy'],
+        'MP-0009' => ['bakery_pastry', 'grocery', 'dairy'],
+        'MP-0010' => ['dairy'],
+        'MP-0011' => ['dairy'],
+    ];
 
     /** Ateliers des catégories ; les autres se font en pâtisserie. */
     public const LINES = ['Boulangerie' => 'bakery', 'Yaourt' => 'dairy', 'Glace' => 'dairy'];
@@ -150,7 +163,7 @@ final class DemoSeeder extends Seeder
                     'stock_unit_id' => $this->unitId($unit), 'purchase_unit_id' => $this->unitId($purchaseUnit),
                     'alert_threshold' => $minimum, 'is_perishable' => in_array($sku, self::PERISHABLE_MATERIALS, true),
                     'is_flour' => $sku === 'MP-0001',
-                ], $common);
+                ] + $this->locations(self::MATERIAL_LOCATIONS[$sku] ?? ['bakery_pastry']), $common);
                 if (! DB::table('product_costs')->where('product_id', $id)->whereNull('valid_to')->exists()) {
                     DB::table('product_costs')->insert(['id' => Id::generate(), 'product_id' => $id, 'amount' => $cost, 'valid_from' => $now] + $common);
                 }
@@ -166,7 +179,8 @@ final class DemoSeeder extends Seeder
                     'stock_unit_id' => $this->unitId('pc'), 'format' => $format, 'unit_weight_grams' => $weight,
                     'recipe_code' => $recipe, 'alert_threshold' => '0', 'is_perishable' => true,
                     'shelf_life_days' => self::SHELF_LIFE[$category],
-                ], $common);
+                    // Yaourts et glaces : aussi au rayon boulangerie, où la caisse vend tout (une caisse vend un seul emplacement).
+                ] + $this->locations((self::LINES[$category] ?? 'pastry') === 'dairy' ? ['dairy', 'bakery_pastry'] : ['bakery_pastry']), $common);
                 DB::table('products')->where('id', $id)->whereNull('shelf_life_days')->update(['shelf_life_days' => self::SHELF_LIFE[$category]]);
                 foreach (['retail' => $retail, 'wholesale' => $wholesale] as $type => $amount) {
                     $exists = DB::table('product_prices')->where('product_id', $id)->where('price_type', $type)->whereNull('site_id')->exists();
@@ -177,6 +191,18 @@ final class DemoSeeder extends Seeder
                 }
             }
         });
+    }
+
+    /**
+     * @param  list<string>  $locations  le principal en premier
+     * @return array{locations: string, main_location: string}
+     */
+    private function locations(array $locations): array
+    {
+        return [
+            'locations' => json_encode(array_values(array_intersect(StockLocation::values(), $locations)), JSON_THROW_ON_ERROR),
+            'main_location' => $locations[0],
+        ];
     }
 
     /**

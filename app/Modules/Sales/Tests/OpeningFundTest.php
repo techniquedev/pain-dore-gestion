@@ -94,7 +94,7 @@ it('n’alerte pas si le fond est le bon, ni à la toute première ouverture', f
 
 it('ne compare ni à un autre point de vente, ni à un fond déjà repris par une autre vendeuse', function () {
     openingFundLeft();
-    app(App\Modules\Sales\Application\Actions\OpenCashSession::class)->handle(saleUser('agent.site3'), shelf('SITE-03-E07'), 300);
+    app(App\Modules\Sales\Application\Actions\OpenCashSession::class)->handle(saleUser('agent.site3'), shelf('SITE-03-E01'), 300);
     openingFundFound(10000);
     $this->travel(5)->minutes();
     openRegister('agent.site2', 2500);      // autre tiroir, ouvert en même temps
