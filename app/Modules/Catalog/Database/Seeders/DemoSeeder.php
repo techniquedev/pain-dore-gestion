@@ -87,6 +87,9 @@ final class DemoSeeder extends Seeder
         'MP-0011' => ['dairy'],
     ];
 
+    /** Produits finis vendus ailleurs que dans l'emplacement de leur catégorie : le pain découpé, aussi en Alimentation générale. */
+    public const FINISHED_LOCATIONS = ['PF-0004' => ['bakery_pastry', 'grocery']];
+
     /** Ateliers des catégories ; les autres se font en pâtisserie. */
     public const LINES = ['Boulangerie' => 'bakery', 'Yaourt' => 'dairy', 'Glace' => 'dairy'];
 
@@ -179,8 +182,9 @@ final class DemoSeeder extends Seeder
                     'stock_unit_id' => $this->unitId('pc'), 'format' => $format, 'unit_weight_grams' => $weight,
                     'recipe_code' => $recipe, 'alert_threshold' => '0', 'is_perishable' => true,
                     'shelf_life_days' => self::SHELF_LIFE[$category],
-                    // Yaourts et glaces : aussi au rayon boulangerie, où la caisse vend tout (une caisse vend un seul emplacement).
-                ] + $this->locations((self::LINES[$category] ?? 'pastry') === 'dairy' ? ['dairy', 'bakery_pastry'] : ['bakery_pastry']), $common);
+                    // Yaourts et glaces : aussi autorisés en Boulangerie-Pâtisserie (à confirmer par la cliente).
+                ] + $this->locations(self::FINISHED_LOCATIONS[$sku]
+                    ?? ((self::LINES[$category] ?? 'pastry') === 'dairy' ? ['dairy', 'bakery_pastry'] : ['bakery_pastry'])), $common);
                 DB::table('products')->where('id', $id)->whereNull('shelf_life_days')->update(['shelf_life_days' => self::SHELF_LIFE[$category]]);
                 foreach (['retail' => $retail, 'wholesale' => $wholesale] as $type => $amount) {
                     $exists = DB::table('product_prices')->where('product_id', $id)->where('price_type', $type)->whereNull('site_id')->exists();

@@ -21,8 +21,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Vente au comptoir (US-10, US-29), dans la session ouverte du vendeur.
- * Le prix détail vient du Catalogue et se fige sur le ticket. Le stock du point de vente
- * baisse dans la même transaction : sans stock suffisant, aucune vente.
+ * Le prix détail vient du Catalogue et se fige sur le ticket. Le stock du site baisse
+ * dans la même transaction, dans l'emplacement de chaque produit : sans stock suffisant, aucune vente.
  */
 final class RecordSale
 {
@@ -80,7 +80,7 @@ final class RecordSale
             DB::table('sales')->insert($values + ['id' => $id, 'request_id' => $requestId, 'site_id' => $siteId] + $common);
             DB::table('sale_lines')->insert(array_map(fn (array $l) => $l + ['id' => Id::generate(), 'sale_id' => $id] + $common, $lines));
 
-            $this->stock->sell($actorId, Permissions::SALE_CREATE, (string) $session->warehouse_id, $quantities, "Vente {$number}", ['type' => CashBook::SALE, 'id' => $id]);
+            $this->stock->sell($actorId, Permissions::SALE_CREATE, $siteId, $quantities, "Vente {$number}", ['type' => CashBook::SALE, 'id' => $id]);
             $this->book->trace($actorId, 'sales.sale.recorded', 'sales', $id, 1, $siteId, null, $values + ['lines' => $lines]);
 
             return ['id' => $id, 'number' => $number];

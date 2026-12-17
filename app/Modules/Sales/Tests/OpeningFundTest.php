@@ -15,7 +15,7 @@ require_once dirname(__DIR__, 4).'/tests/Support/sales.php';
 
 uses(RefreshDatabase::class);
 
-/* Fond trouvé à l'ouverture contre fond laissé à la clôture précédente du même point de vente (16/12/2026). */
+/* Fond trouvé à l'ouverture contre fond laissé à la clôture précédente de la caisse du site (16/12/2026). */
 
 beforeEach(function () {
     $this->withoutVite();
@@ -37,7 +37,7 @@ function openingFundLeft(int $kept = 10000): void
 function openingFundFound(int $amount): void
 {
     saleAs('boutiquier');
-    test()->post('/shop/register/open', ['warehouse_id' => shelf(), 'opening_amount' => $amount])
+    test()->post('/shop/register/open', ['site_id' => saleSite(), 'opening_amount' => $amount])
         ->assertSessionHasNoErrors()->assertSessionHas('success', fn (string $message) => ! str_contains(mb_strtolower($message), 'écart'));
 }
 
@@ -92,12 +92,15 @@ it('n’alerte pas si le fond est le bon, ni à la toute première ouverture', f
     expect(openingFundAlerts())->toBe([]);
 });
 
-it('ne compare ni à un autre point de vente, ni à un fond déjà repris par une autre vendeuse', function () {
+it('ne compare ni à un autre site, ni à un fond déjà repris par une autre vendeuse', function () {
     openingFundLeft();
-    app(App\Modules\Sales\Application\Actions\OpenCashSession::class)->handle(saleUser('agent.site3'), shelf('SITE-03-E01'), 300);
+    app(App\Modules\Sales\Application\Actions\OpenCashSession::class)->handle(saleUser('agent.site3'), saleSite('SITE-03'), 300);
     openingFundFound(10000);
     $this->travel(5)->minutes();
-    openRegister('agent.site2', 2500);      // autre tiroir, ouvert en même temps
+    saleAs('boutiquier');
+    $this->post('/shop/register/close', ['counts' => ['10000' => 1]])->assertSessionHasNoErrors();
+    $this->travel(5)->minutes();
+    openRegister('agent.site2', 2500);      // la dernière clôture est celle du boutiquier, dont le fond n'est pas encore déclaré
 
     expect(openingFundAlerts())->toBe([]);
 });

@@ -196,7 +196,7 @@ const ALERTS: HelpSection = {
         },
         {
             term: 'Écart de fond à l’ouverture',
-            text: 'Le fond compté à l’ouverture n’est pas celui laissé à la clôture précédente du même point de vente.',
+            text: 'Le fond compté à l’ouverture n’est pas celui laissé à la clôture précédente de la caisse du site.',
         },
         { term: 'Écart de remise', text: 'Le montant reçu par le gérant ou la Direction n’est pas celui que le vendeur a remis.' },
         { term: 'Traiter', text: 'Indique que vous vous en occupez : l’alerte passe « En cours ».' },
@@ -258,9 +258,10 @@ const PRODUCTION: HelpSection = {
 
 const REGISTER: HelpSection = {
     title: 'Caisse',
-    intro: 'Chacun ouvre sa propre caisse, vend, puis compte ses espèces à la clôture.',
+    intro: 'Le site a une seule caisse, tenue par une personne à la fois : ouvrez-la, vendez, puis comptez les espèces à la clôture.',
     items: [
         { term: 'Fond de caisse', text: 'Les espèces déjà dans le tiroir au début. Comptez-les avant d’ouvrir.' },
+        { text: 'Un même ticket peut réunir des produits de Boulangerie-Pâtisserie, d’Alimentation générale et de Produits laitiers.' },
         { text: 'Touchez un produit pour l’ajouter au panier. Un produit sans stock ne peut pas être vendu.' },
         { term: 'Espèces', text: 'Saisissez ce que le client vous donne : la monnaie à rendre est calculée.' },
         { term: 'Mobile Money', text: 'Recopiez la référence du message de l’opérateur. Une référence ne sert qu’une fois.' },
@@ -315,7 +316,7 @@ const SHELF: HelpSection = {
     title: 'Mise en rayon',
     items: [
         {
-            text: 'Les produits passent du magasin général, ou d’un emplacement, à un autre emplacement du même site. Une caisse vend le stock de son emplacement.',
+            text: 'Les produits passent du magasin général, ou d’un emplacement, à un autre emplacement du même site. La caisse vend le stock des trois emplacements du site.',
         },
         { text: 'Le lot dont la date limite est la plus proche est proposé. Vous pouvez en choisir un autre. Les lots suivent les produits.' },
         { text: 'Seuls les emplacements autorisés par la fiche du produit sont acceptés. Son emplacement principal est proposé.' },

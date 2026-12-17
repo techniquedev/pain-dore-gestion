@@ -59,10 +59,11 @@ it('met en rayon en gardant les lots, date limite la plus proche d’abord', fun
     $this->get('/stocks/shelf')->assertInertia(fn (Assert $page) => $page->has('recent', 1)->where('recent.0.quantity', '12')
         ->where('recent.0.lots', fn ($lots) => collect($lots)->sort()->values()->all() === ['L-LOIN', 'L-PROCHE']));
 
-    // La caisse les vend aussitôt.
+    // La caisse vend d'abord les 8 pièces restées en Produits laitiers, l'emplacement principal, puis celles-ci.
     openRegister();
-    sellCash('PF-0011', 11, 2200);
-    expect(shelfLots())->toBe(['L-LOIN' => '1.000', 'L-PROCHE' => '0.000']);
+    sellCash('PF-0011', 19, 3800);
+    expect(shelfLots())->toBe(['L-LOIN' => '1.000', 'L-PROCHE' => '0.000'])
+        ->and(Fixtures::level(shelf('SITE-02-E03'), saleSku('PF-0011')))->toBe('0.000');
 });
 
 it('refuse un lot périmé, même choisi', function () {

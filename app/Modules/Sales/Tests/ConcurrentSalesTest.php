@@ -16,8 +16,8 @@ use Illuminate\Support\Facades\Schema;
 use Tests\Support\Fixtures;
 
 /*
- * Ventes simultanées dans des processus séparés : 10 caisses vendent la même pièce,
- * il en reste 6. Voir ConcurrentStockMovementTest pour le nettoyage de la base.
+ * Mouvements simultanés dans des processus séparés : 6 ventes d'une pièce à la caisse, prises dans deux
+ * emplacements (3 pièces chacun), contre 4 sorties du premier emplacement. Il y a 6 pièces en tout. Voir ConcurrentStockMovementTest pour le nettoyage de la base.
  */
 uses(DatabaseTruncation::class);
 
@@ -30,7 +30,7 @@ afterEach(function () {
     });
 });
 
-it('ne vend que les pièces en stock quand 10 caisses encaissent en même temps', function () {
+it('ne vend que les pièces en stock quand ventes et sorties se disputent les emplacements', function () {
     if (! function_exists('pcntl_fork')) {
         $this->markTestSkipped('Extension pcntl requise (Linux / CI).');
     }
@@ -38,29 +38,35 @@ it('ne vend que les pièces en stock quand 10 caisses encaissent en même temps'
     $f = Fixtures::bakery(allowNegative: true);
     Fixtures::central();
     DB::table('warehouses')->where('id', $f['warehouse'])->update(['type' => 'bakery_pastry']);
-    DB::table('products')->where('id', $f['product'])->update(['type' => 'finished']);
+    DB::table('products')->where('id', $f['product'])->update([
+        'type' => 'finished', 'locations' => '["bakery_pastry","grocery"]', 'main_location' => 'bakery_pastry',
+    ]);
+    $second = Id::generate();
+    DB::table('warehouses')->insert(['id' => $second, 'site_id' => $f['site'], 'code' => 'SITE-90-E02', 'name' => 'Alimentation générale', 'type' => 'grocery', 'created_at' => now('UTC'), 'updated_at' => now('UTC')]);
     DB::table('product_prices')->insert([
         'id' => Id::generate(), 'product_id' => $f['product'], 'price_type' => 'retail', 'amount' => 150,
         'valid_from' => now('UTC'), 'created_at' => now('UTC'), 'updated_at' => now('UTC'),
     ]);
-    app(RecordStockMovement::class)->handle($f['admin'], [new MovementLine($f['warehouse'], $f['product'], MovementType::In, '6')]);
-    $cashiers = [];
-    for ($n = 0; $n < 10; $n++) {
-        $cashiers[$n] = Fixtures::user('cashier', $f['site']);
-        app(OpenCashSession::class)->handle($cashiers[$n], $f['warehouse'], 0);
-    }
+    app(RecordStockMovement::class)->handle($f['admin'], array_map(
+        fn (string $w) => new MovementLine($w, $f['product'], MovementType::In, '3'), [$f['warehouse'], $second],
+    ));
+    app(OpenCashSession::class)->handle($f['cashier'], $f['site'], 0);
 
     $dir = sys_get_temp_dir().'/paindore-sales-'.uniqid();
     mkdir($dir);
     DB::disconnect();
     $pids = [];
-    foreach ($cashiers as $n => $cashier) {
+    for ($n = 0; $n < 10; $n++) {
         $pid = pcntl_fork();
         if ($pid === 0) {
             $outcome = 'ok';
             try {
                 DB::reconnect();
-                app(RecordSale::class)->handle($cashier, Id::generate(), [$f['product'] => 1], Payment::cash(150), 150);
+                if ($n % 5 < 3) {
+                    app(RecordSale::class)->handle($f['cashier'], Id::generate(), [$f['product'] => 1], Payment::cash(150), 150);
+                } else {
+                    app(RecordStockMovement::class)->handle($f['admin'], [new MovementLine($f['warehouse'], $f['product'], MovementType::Out, '1', neverNegative: true)]);
+                }
             } catch (BusinessRuleViolation) {
                 $outcome = 'refused';
             } catch (Throwable $e) {
@@ -82,7 +88,10 @@ it('ne vend que les pièces en stock quand 10 caisses encaissent en même temps'
     rmdir($dir);
     ksort($counts);
 
+    // Quel que soit l'ordre : une vente passe tant qu'il reste une pièce dans l'un des deux emplacements.
+    $out = -(int) DB::table('stock_movements')->where('type', 'out')->whereNull('reference_type')->sum('quantity');
     expect($counts)->toBe(['ok' => 6, 'refused' => 4])
         ->and(Fixtures::level($f['warehouse'], $f['product']))->toBe('0.000')
-        ->and(DB::table('sales')->distinct()->count('number'))->toBe(6);
+        ->and(Fixtures::level($second, $f['product']))->toBe('0.000')
+        ->and(DB::table('sales')->distinct()->count('number'))->toBe(6 - $out);
 })->group('concurrency');

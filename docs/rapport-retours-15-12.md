@@ -10,7 +10,8 @@
 4. **Fiche produit** : un ou plusieurs emplacements autorisés, et un emplacement principal obligatoire, proposé par défaut dans les bons et la mise en rayon. Exemples : l'arôme va dans les trois ; la levure, seulement en Boulangerie-Pâtisserie.
 5. **Refus par le serveur** : aucun produit n'entre dans un emplacement que sa fiche n'autorise pas. Le message cite le produit, l'emplacement refusé et ceux qui sont autorisés.
 6. **Écarts de réception** : un manquant, un surplus ou des articles abîmés ouvrent une alerte à la direction, avec le produit, l'envoyé, le reçu, l'écart et un lien vers le bon. La personne qui réceptionne n'est pas prévenue de l'écart.
-7. **Démo** : SITE-01 (site principal) produit boulangerie, pâtisserie et produits laitiers ; SITE-02 produit boulangerie et pâtisserie ; SITE-03 vend seulement.
+7. **Une seule caisse par site** : elle vend les produits des trois emplacements sur un même ticket, sans choix d'emplacement à l'ouverture. Chaque article sort de l'emplacement principal de sa fiche, puis de ses autres emplacements autorisés, date limite la plus proche d'abord ; un lot périmé ne se vend pas.
+8. **Démo** : SITE-01 (site principal) produit boulangerie, pâtisserie et produits laitiers ; SITE-02 produit boulangerie et pâtisserie ; SITE-03 vend seulement. Sur SITE-01, le premier ticket de la caisse ouverte réunit les trois emplacements.
 
 ### URL des écrans
 
@@ -24,7 +25,8 @@ Recette : `https://paindore.onrender.com`, suivi du chemin. Ces changements y se
 | Bons de livraison | `/stocks/deliveries` | direction, magasinier général, gérant et agent du site destinataire |
 | Sorties vers les ateliers | `/stocks/issues` | direction, magasinier général, gérant |
 | Mise en rayon | `/stocks/shelf` | direction, magasinier général, gérant |
-| Alertes | `/alerts` | direction |
+| Caisse | `/shop/register` | caissière, boutiquier, agent commercial |
+| Alertes | `/alerts` | direction, gérant (son site, lecture : péremptions et écarts de fond) |
 
 ### Comptes de démo
 
@@ -36,12 +38,15 @@ Le mot de passe de démo n'a pas changé.
 | `magasinier.central@paindore.demo` (Magasinier général) | envoyer un bon, sortir des matières, mettre en rayon sur SITE-01 |
 | `gerant@paindore.demo` | réceptionner le bon en cours de SITE-02, sortir des matières, mettre en rayon |
 | `agent.site2@paindore.demo` | réceptionner le même bon (une seule réception par bon) |
+| `caissiere.site1@paindore.demo` | vendre pain, pain découpé et yaourt sur un même ticket (caisse déjà ouverte sur SITE-01) |
 | `boulanger.site2@paindore.demo`, `patissiere.site2@paindore.demo` (nouveaux) | produire sur SITE-02 |
 
 Comptes retirés : `magasinier.site@paindore.demo` et `magasinier.site1@paindore.demo`.
 
 ### Limites
 
+- Une seule personne tient la caisse d'un site à la fois : la suivante ouvre après la clôture.
+- La caisse vend les produits finis qui ont un prix détail. Un article acheté pour être revendu n'a pas encore de fiche adaptée.
 - Un bon part d'un seul lieu, et chaque article y figure une fois, pour un seul emplacement d'arrivée.
 - Un bon vers le site principal arrive dans ses trois emplacements, pas au magasin général.
 - Le départ d'un bon depuis SITE-02 est validé par la direction : le gérant n'envoie pas de bon.
@@ -52,5 +57,4 @@ Comptes retirés : `magasinier.site@paindore.demo` et `magasinier.site1@paindore
 
 ### À confirmer
 
-1. Les emplacements autorisés de chaque produit. Par défaut, tout est en Boulangerie-Pâtisserie ; yaourts et glaces sont en Produits laitiers, et autorisés aussi en Boulangerie-Pâtisserie.
-2. Une caisse vend aujourd'hui le stock d'un seul emplacement, choisi à l'ouverture. Doit-elle vendre les trois à la fois ?
+Les emplacements autorisés de chaque produit. Par défaut, tout est en Boulangerie-Pâtisserie ; yaourts et glaces sont en Produits laitiers, et autorisés aussi en Boulangerie-Pâtisserie.

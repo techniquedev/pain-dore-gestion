@@ -23,7 +23,7 @@ it('crée le jeu de démonstration et reste idempotent', function () {
     expect($first)->toBe([
         'sites' => 4, 'users' => 15, 'user_site_roles' => 15, 'units' => 16, 'product_categories' => 6,
         'products' => 28, 'product_prices' => 30, 'warehouses' => 15, 'stock_transfers' => 2, 'alerts' => 4,
-        'workshop_issues' => 8, 'production_batches' => 7, 'production_scraps' => 5, 'stock_movements' => 188,
+        'workshop_issues' => 8, 'production_batches' => 7, 'production_scraps' => 5, 'stock_movements' => 187,
         'cash_sessions' => 6, 'sales' => 8,
     ])->and(demoCounts())->toBe($first)
         ->and(DB::table('products')->where('type', 'raw')->count())->toBe(12)
@@ -76,7 +76,7 @@ it('part d’une base vide sans aucune trace de l’ancien site COT01, et le dir
         ->map(fn (object $col) => "{$col->t}.{$col->c}")->values()->all();
 
     expect($traces)->toBe([])
-        ->and(DB::table('stock_movements')->count())->toBe(188);
+        ->and(DB::table('stock_movements')->count())->toBe(187);
 
     $this->post('/login', ['email' => 'directeur@paindore.demo', 'password' => 'Demo@2026'])
         ->assertRedirect('/dashboard');
@@ -120,6 +120,10 @@ it('ouvre une caisse sur SITE-01 avec quelques ventes, dont une annulée, et mon
     expect((array) $session)->toBe(['code' => 'SITE-01', 'status' => 'open', 'opening_amount' => 20000])
         ->and(DB::table('sales')->where('session_id', $open)->orderBy('number')->pluck('status')->all())->toBe(['completed', 'completed', 'completed', 'cancelled'])
         ->and(DB::table('sales')->where('payment_method', 'mobile_money')->count())->toBe(1)
+        // Un même ticket sort des trois emplacements.
+        ->and(DB::table('stock_movements as m')->join('warehouses as w', 'w.id', '=', 'm.warehouse_id')
+            ->where('m.reference_id', DB::table('sales')->where('session_id', $open)->orderBy('number')->value('id'))
+            ->orderBy('w.type')->pluck('w.type')->all())->toBe(['bakery_pastry', 'dairy', 'grocery'])
         // Remises (écart gérant, écart direction, versement) : versée et reçue ; versée avec manquant, à confirmer ; à confirmer ;
         // reçue par la direction elle-même, le gérant peut encore confirmer ; SITE-03 sans gérant.
         ->and(DB::table('cash_handovers as h')->leftJoin('cash_remittances as r', 'r.id', '=', 'h.remittance_id')->orderBy('h.number')

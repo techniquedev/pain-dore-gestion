@@ -230,6 +230,21 @@ Choix faits en l'absence de réponse de la cliente (**à confirmer**) :
 - L'emplacement d'arrivée est choisi **article par article** (`stock_transfer_lines.to_warehouse_id`), et non plus pour tout le bon.
 - Tout écart de réception (manquant, surplus, abîmé) ouvre une alerte à la direction : produit, envoyé, reçu, écart et son sens, avec le lien vers le bon. Il reste une alerte par bon, qui liste tous les articles concernés.
 
-**Caisse** : une caisse vend le stock d'un seul des trois emplacements, choisi à l'ouverture. Vendre depuis les trois à la fois est **à confirmer**.
+**Caisse** : elle vend les trois emplacements du site. Voir « une seule caisse par site », ci-dessous.
 
 **Données existantes** (migration `three_locations_per_site`) : le stock de vente d'un site devient Boulangerie-Pâtisserie ; les autres anciens emplacements sont vidés par des mouvements au journal, vers le magasin général (site principal) ou l'emplacement principal du produit (autres sites), puis fermés et masqués. Les lots suivent. Un atelier qui a servi coche la production de son site. Le retour arrière rétablit le schéma, pas l'ancien rangement.
+
+## 17/12/2026 : une seule caisse par site, qui vend les trois emplacements
+
+**Demandé** (retours de la cliente du 15/12, bloc 1, correction). Cette section l'emporte sur les décisions précédentes qui lient une caisse à un stock de vente ou à un emplacement, ou qui admettent plusieurs caisses au même point de vente (08/12 et 16/12/2026).
+
+- **Une caisse par site** : une seule session ouverte à la fois. La personne suivante ouvre après la clôture de la précédente ; une caisse oubliée est clôturée par le gérant ou la direction, comme avant. Les sessions déjà ouvertes au moment de la mise à jour continuent jusqu'à leur clôture.
+- **Plus de choix d'emplacement à l'ouverture** : la session est liée au site (migration `one_register_per_site`, `cash_sessions.warehouse_id` supprimé). Un vendeur rattaché à plusieurs sites choisit seulement le site.
+- **Un même ticket** réunit des produits des trois emplacements. L'écran affiche, par produit, le total vendable de ses emplacements autorisés.
+- **Sortie du stock** : l'emplacement principal du produit d'abord, puis ses autres emplacements autorisés. Une ligne peut donc sortir de plusieurs emplacements : un mouvement par emplacement, une seule ligne sur le ticket.
+- **Lots** : dans chaque emplacement, la date limite la plus proche part d'abord et un lot périmé ne se vend pas. L'emplacement principal passe avant la date limite : un lot plus proche de sa date, rangé dans un autre emplacement, part après.
+- **Stock insuffisant** : la vente est refusée si le total des emplacements autorisés ne suffit pas. Le stock resté dans un emplacement non autorisé n'est pas vendable.
+- **Annulation** : chaque article revient dans l'emplacement et le lot d'où il est sorti.
+- **Fond à l'ouverture** : il est comparé au fond laissé à la dernière clôture du site.
+- **Toujours valable** : la caisse vend les produits finis qui ont un prix détail.
+- **Démo (SITE-01)** : le pain découpé est aussi autorisé en Alimentation générale et y est mis en rayon ; les yaourts se vendent depuis les Produits laitiers, sans mise en rayon. Le premier ticket de la caisse ouverte réunit les trois emplacements.

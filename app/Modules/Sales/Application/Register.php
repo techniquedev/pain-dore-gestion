@@ -22,10 +22,10 @@ final class Register
         private readonly Sites $sites,
     ) {}
 
-    /** @return array{number: string, site: string, warehouse_id: string, opened_at: string, opening_amount: int, expected_amount: int}|null session ouverte de la personne */
+    /** @return array{number: string, site: string, site_id: string, opened_at: string, opening_amount: int, expected_amount: int}|null session ouverte de la personne */
     public function session(string $userId): ?array
     {
-        $session = DB::table('cash_sessions')->where('cashier_id', $userId)->where('status', 'open')->first(['id', 'number', 'site_id', 'warehouse_id', 'opened_at', 'opening_amount']);
+        $session = DB::table('cash_sessions')->where('cashier_id', $userId)->where('status', 'open')->first(['id', 'number', 'site_id', 'opened_at', 'opening_amount']);
         if ($session === null) {
             return null;
         }
@@ -37,16 +37,16 @@ final class Register
             'number' => (string) $session->number, 'site' => $site === null ? '' : "{$site['code']} · {$site['name']}",
             'opening_amount' => (int) $session->opening_amount,
             'expected_amount' => (int) $session->opening_amount + $cash,
-            'warehouse_id' => (string) $session->warehouse_id,
+            'site_id' => (string) $session->site_id,
             'opened_at' => CarbonImmutable::parse((string) $session->opened_at, 'UTC')->toIso8601ZuluString(),
         ];
     }
 
-    /** @return list<array{id: string, sku: string, name: string, category: string, unit_price: int, stock: int}> produits finis ayant un prix détail */
-    public function products(string $warehouseId): array
+    /** @return list<array{id: string, sku: string, name: string, category: string, unit_price: int, stock: int}> produits finis ayant un prix détail, des trois emplacements du site */
+    public function products(string $siteId): array
     {
         $prices = $this->prices->retail();
-        $levels = $this->stock->sellable($warehouseId);
+        $levels = $this->stock->sellable($siteId);
         $rows = [];
         foreach ($this->products->finishedProducts() as $p) {
             if (($prices[$p->id] ?? 0) > 0) {

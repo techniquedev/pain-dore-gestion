@@ -45,8 +45,8 @@ final class RegisterController extends Controller
 
         return Inertia::render('shop/register', [
             'session' => $session,
-            'locations' => $session === null ? $access->locations($userId) : [],
-            'products' => $session === null ? [] : $register->products($session['warehouse_id']),
+            'sites' => $session === null ? $access->registers($userId) : [],
+            'products' => $session === null ? [] : $register->products($session['site_id']),
             'operators' => array_map(fn (MobileOperator $o) => ['value' => $o->value, 'label' => $o->label()], MobileOperator::cases()),
             'denominations' => CashCount::DENOMINATIONS,
             'lastSale' => is_string($last) ? $history->find($userId, $last) : null,
@@ -57,9 +57,9 @@ final class RegisterController extends Controller
     {
         $this->authorize(Permissions::SALE_CREATE);
         $data = $request->validate([
-            'warehouse_id' => ['required', 'uuid'], 'opening_amount' => ['required', 'integer', 'min:0', 'max:100000000'],
-        ], [], ['warehouse_id' => 'point de vente', 'opening_amount' => 'fond de caisse']);
-        $session = $action->handle($this->currentUser($request)->id, (string) $data['warehouse_id'], (int) $data['opening_amount']);
+            'site_id' => ['required', 'uuid'], 'opening_amount' => ['required', 'integer', 'min:0', 'max:100000000'],
+        ], [], ['site_id' => 'point de vente', 'opening_amount' => 'fond de caisse']);
+        $session = $action->handle($this->currentUser($request)->id, (string) $data['site_id'], (int) $data['opening_amount']);
 
         return to_route('shop.register')->with('success', "Caisse ouverte : session {$session['number']}.");
     }

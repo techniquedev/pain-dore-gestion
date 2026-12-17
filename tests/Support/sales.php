@@ -30,22 +30,28 @@ function saleSku(string $sku): string
     return (string) DB::table('products')->where('sku', $sku)->value('id');
 }
 
-/** Boulangerie-Pâtisserie de SITE-02, où vendent ses caisses. */
+/** Site d'une caisse ; SITE-02 par défaut. */
+function saleSite(string $code = 'SITE-02'): string
+{
+    return (string) DB::table('sites')->where('code', $code)->value('id');
+}
+
+/** Emplacement d'un site ; par défaut Boulangerie-Pâtisserie de SITE-02. */
 function shelf(string $code = 'SITE-02-E01'): string
 {
     return (string) DB::table('warehouses')->where('code', $code)->value('id');
 }
 
 /** @param list<array{0: string, 1: string, 2: string}> $lots numéro, date limite, quantité */
-function shelve(string $sku, string $quantity, array $lots = []): void
+function shelve(string $sku, string $quantity, array $lots = [], string $location = 'SITE-02-E01'): void
 {
-    app(RecordStockMovement::class)->handle(saleUser('directeur'), [new MovementLine(shelf(), saleSku($sku), MovementType::In, $quantity,
+    app(RecordStockMovement::class)->handle(saleUser('directeur'), [new MovementLine(shelf($location), saleSku($sku), MovementType::In, $quantity,
         lots: array_map(fn (array $l) => ['lot_number' => $l[0], 'expires_on' => $l[1], 'quantity' => $l[2]], $lots))]);
 }
 
 function openRegister(string $name = 'caissiere', int $amount = 10000): void
 {
-    app(OpenCashSession::class)->handle(saleUser($name), shelf(), $amount);
+    app(OpenCashSession::class)->handle(saleUser($name), saleSite(), $amount);
 }
 
 /** Vente en espèces, compte juste, par l'Action. */

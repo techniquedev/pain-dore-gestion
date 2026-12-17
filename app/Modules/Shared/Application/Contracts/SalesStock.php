@@ -8,25 +8,30 @@ namespace App\Modules\Shared\Application\Contracts;
 interface SalesStock
 {
     /**
-     * Les trois emplacements de chaque site, par code : une caisse vend le stock d'un seul.
+     * Parmi ces sites, ceux qui ont au moins un des trois emplacements : une caisse peut y ouvrir.
      *
      * @param  list<string>  $siteIds
-     * @return list<array{id: string, code: string, name: string, site_id: string}>
+     * @return list<string>
      */
-    public function locations(array $siteIds): array;
-
-    /** @return array<string, string> produit => quantité vendable : en stock, hors lots périmés (positives seulement) */
-    public function sellable(string $warehouseId): array;
+    public function sellingSites(array $siteIds): array;
 
     /**
-     * Sort les articles d'une vente, tous ou aucun. Les dates limites les plus proches partent
+     * Stock vendable d'un site : somme des emplacements autorisés par la fiche de chaque produit, hors lots périmés.
+     *
+     * @return array<string, string> produit => quantité (positives seulement)
+     */
+    public function sellable(string $siteId): array;
+
+    /**
+     * Sort les articles d'une vente, tous ou aucun : de l'emplacement principal de chaque produit d'abord,
+     * puis de ses autres emplacements autorisés sur ce site. Dans chaque emplacement, les dates limites les plus proches partent
      * d'abord ; un lot périmé ou un stock insuffisant est refusé, même pour un produit dont le
      * stock peut être négatif.
      *
      * @param  array<string, int>  $quantities  produit => pièces
      * @param  array{type: string, id: string}  $reference
      */
-    public function sell(string $actorId, string $permission, string $warehouseId, array $quantities, string $reason, array $reference): void;
+    public function sell(string $actorId, string $permission, string $siteId, array $quantities, string $reason, array $reference): void;
 
     /**
      * Contre-mouvements d'une vente : mêmes quantités, dans les mêmes lots.

@@ -13,14 +13,15 @@ import { OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { type Option } from '@/types';
 import { type SaleDetail, type SaleProduct } from '@/types/sales';
-import { type Warehouse } from '@/types/stock';
+import { type SiteOption } from '@/types/stock';
 import { Printer, Store } from 'lucide-react';
 import { useState } from 'react';
 
 interface Props {
     /** null : caisse fermée. */
     session: { number: string; site: string; opened_at: string; opening_amount: number; expected_amount: number } | null;
-    locations: Warehouse[];
+    /** Sites où ouvrir la caisse, quand elle est fermée. */
+    sites: SiteOption[];
     products: SaleProduct[];
     operators: Option[];
     denominations: number[];
@@ -36,7 +37,7 @@ const plain = (text: string) =>
         .toLowerCase();
 
 /** Boutique › Caisse : ouverture, vente et clôture. */
-export default function Register({ session, locations, products, operators, denominations, lastSale }: Props) {
+export default function Register({ session, sites, products, operators, denominations, lastSale }: Props) {
     const [cart, setCart] = useState<Record<string, number>>({});
     const [search, setSearch] = useState('');
     const [category, setCategory] = useState<string | null>(null);
@@ -53,12 +54,12 @@ export default function Register({ session, locations, products, operators, deno
         return (
             <AppLayout title="Caisse">
                 <PageHeader icon={SCREEN_ICONS.register} title="Caisse" subtitle="Votre caisse est fermée" />
-                {locations.length === 0 ? (
+                {sites.length === 0 ? (
                     <Card>
                         <EmptyState icon={Store}>Aucun emplacement actif sur votre site : la Direction doit vérifier la fiche du site.</EmptyState>
                     </Card>
                 ) : (
-                    <OpenSession locations={locations} />
+                    <OpenSession sites={sites} />
                 )}
             </AppLayout>
         );

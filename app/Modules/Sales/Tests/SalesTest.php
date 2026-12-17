@@ -30,7 +30,7 @@ beforeEach(function () {
 it('vend en espèces : prix du catalogue, monnaie à rendre, stock en baisse, ticket numéroté', function () {
     shelve('PF-0001', '10');
     saleAs('caissiere');
-    $this->post('/shop/register/open', ['warehouse_id' => shelf(), 'opening_amount' => 10000])->assertSessionHasNoErrors();
+    $this->post('/shop/register/open', ['site_id' => saleSite(), 'opening_amount' => 10000])->assertSessionHasNoErrors();
 
     postSale('PF-0001', 3, 450, ['received' => 1000])->assertSessionHasNoErrors()->assertRedirect('/shop/register');
     $sale = DB::table('sales')->first();
@@ -79,6 +79,71 @@ it('sort d’abord la date limite la plus proche, refuse les lots périmés et r
     app(CancelSale::class)->handle(saleUser('gerant'), $sale, 'Erreur de saisie');
     expect(shelfLots())->toBe(['L-LOIN' => '10.000', 'L-PERIME' => '10.000', 'L-PROCHE' => '10.000'])
         ->and(Fixtures::level(shelf(), saleSku('PF-0011')))->toBe('30.000');
+});
+
+it('vend les trois emplacements du site sur un même ticket, chaque article depuis le sien', function () {
+    DB::table('products')->where('sku', 'PF-0004')->update(['locations' => '["grocery"]', 'main_location' => 'grocery']);
+    shelve('PF-0001', '10');
+    shelve('PF-0004', '10', location: 'SITE-02-E02');
+    shelve('PF-0011', '10', [['L-LAIT', inDays(5), '10']], 'SITE-02-E03');
+    saleAs('caissiere');
+    $this->get('/shop/register')->assertInertia(fn (Assert $page) => $page->missing('locations')->has('sites', 1)->where('sites.0.code', 'SITE-02'));
+    openRegister();
+
+    $cart = [saleSku('PF-0001') => 2, saleSku('PF-0004') => 1, saleSku('PF-0011') => 3];
+    $sale = app(RecordSale::class)->handle(saleUser('caissiere'), Id::generate(), $cart, Payment::cash(1015), 1015)['id'];
+    $levels = fn () => [
+        Fixtures::level(shelf('SITE-02-E01'), saleSku('PF-0001')), Fixtures::level(shelf('SITE-02-E02'), saleSku('PF-0004')), Fixtures::level(shelf('SITE-02-E03'), saleSku('PF-0011')),
+    ];
+    expect(DB::table('sales')->count())->toBe(1)->and($levels())->toBe(['8.000', '9.000', '7.000']);
+
+    app(CancelSale::class)->handle(saleUser('gerant'), $sale, 'Erreur');
+    expect($levels())->toBe(['10.000', '10.000', '10.000'])
+        ->and(DB::table('stock_lots')->where('lot_number', 'L-LAIT')->value('quantity'))->toBe('10.000');
+});
+
+it('vide l’emplacement principal avant les autres emplacements autorisés, sans toucher aux lots périmés ni aux emplacements non autorisés', function () {
+    // Yaourt : Produits laitiers (principal), puis Boulangerie-Pâtisserie.
+    shelve('PF-0011', '8', [['L-PERIME', inDays(-1), '3'], ['L-PRINCIPAL', inDays(9), '5']], 'SITE-02-E03');
+    shelve('PF-0011', '6', [['L-AUTRE', inDays(2), '6']]);
+    $stray = ['id' => Id::generate(), 'site_id' => saleSite(), 'warehouse_id' => shelf('SITE-02-E02'), 'product_id' => saleSku('PF-0011'), 'quantity' => '50'];
+    DB::table('stock_levels')->insert($stray + ['created_at' => now('UTC'), 'updated_at' => now('UTC')]);
+    openRegister();
+    saleAs('caissiere');
+    $this->get('/shop/register')->assertInertia(fn (Assert $page) => $page
+        ->where('products', fn ($products) => collect($products)->firstWhere('sku', 'PF-0011')['stock'] === 11));
+
+    $sale = sellCash('PF-0011', 7, 1400);
+    $lots = fn () => DB::table('stock_lots')->orderBy('lot_number')->pluck('quantity', 'lot_number')->all();
+    expect($lots())->toBe(['L-AUTRE' => '4.000', 'L-PERIME' => '3.000', 'L-PRINCIPAL' => '0.000'])
+        ->and(DB::table('sale_lines')->count())->toBe(1)
+        ->and(fn () => sellCash('PF-0011', 5, 1000))->toThrow(BusinessRuleViolation::class, 'hors lots périmés : disponible 4 unités, demandé 5 unités')
+        ->and(Fixtures::level(shelf('SITE-02-E02'), saleSku('PF-0011')))->toBe('50.000');
+
+    app(CancelSale::class)->handle(saleUser('gerant'), $sale, 'Erreur');
+    expect($lots())->toBe(['L-AUTRE' => '6.000', 'L-PERIME' => '3.000', 'L-PRINCIPAL' => '5.000']);
+});
+
+it('n’ouvre qu’une caisse à la fois par site', function () {
+    openRegister();
+    expect(fn () => openRegister('boutiquier'))->toThrow(BusinessRuleViolation::class, 'déjà ouverte par une autre personne');
+
+    // Un autre site a sa propre caisse ; celle-ci se rouvre après la clôture.
+    app(OpenCashSession::class)->handle(saleUser('agent.site3'), saleSite('SITE-03'), 0);
+    saleAs('caissiere');
+    $this->post('/shop/register/close', ['counts' => ['10000' => 1]])->assertSessionHasNoErrors();
+    openRegister('boutiquier');
+    expect(DB::table('cash_sessions')->where('status', 'open')->count())->toBe(2);
+});
+
+it('rend aux sessions leur emplacement si la migration est annulée, et la rejoue', function () {
+    openRegister();
+    $migration = require base_path('app/Modules/Sales/Database/migrations/2026_12_17_400000_one_register_per_site.php');
+
+    $migration->down();
+    expect(DB::table('cash_sessions')->value('warehouse_id'))->toBe(shelf());
+    $migration->up();
+    expect(DB::table('cash_sessions')->first())->not->toHaveProperty('warehouse_id')->site_id->toBe(saleSite());
 });
 
 it('réserve l’annulation à la direction et au gérant du site, une seule fois, avec un motif', function () {
@@ -184,7 +249,7 @@ it('fige une caisse clôturée et n’ouvre aucune alerte quand le compte est ju
     openRegister();
     $sale = sellCash('PF-0001', 10, 1500);
     saleAs('caissiere');
-    $this->post('/shop/register/open', ['warehouse_id' => shelf(), 'opening_amount' => 0])->assertSessionHasErrors('action');
+    $this->post('/shop/register/open', ['site_id' => saleSite(), 'opening_amount' => 0])->assertSessionHasErrors('action');
     $this->post('/shop/register/close', ['counts' => ['7' => 1]])->assertSessionHasErrors('counts');
     $this->post('/shop/register/close', ['counts' => ['10000' => 1, '500' => 3]])->assertSessionHasNoErrors();
 
@@ -192,18 +257,20 @@ it('fige une caisse clôturée et n’ouvre aucune alerte quand le compte est ju
         ->and(fn () => app(CancelSale::class)->handle(saleUser('directeur'), $sale, 'Trop tard'))->toThrow(BusinessRuleViolation::class, 'clôturée')
         ->and(fn () => sellCash('PF-0001', 1, 150))->toThrow(BusinessRuleViolation::class, 'pas ouverte');
     $this->post('/shop/register/close', ['counts' => ['500' => 1]])->assertSessionHasErrors('action');
-    $this->post('/shop/register/open', ['warehouse_id' => shelf(), 'opening_amount' => 0])->assertSessionHasNoErrors();
+    $this->post('/shop/register/open', ['site_id' => saleSite(), 'opening_amount' => 0])->assertSessionHasNoErrors();
 });
 
 it('laisse vendre le boutiquier et l’agent commercial, sur leur site seulement', function () {
     shelve('PF-0001', '20');
-    foreach (['boutiquier', 'agent.site2'] as $name) {
-        openRegister($name);
-        sellCash('PF-0001', 1, 150, $name);
-    }
+    openRegister('boutiquier');
+    sellCash('PF-0001', 1, 150, 'boutiquier');
+    saleAs('boutiquier');
+    $this->post('/shop/register/close', ['counts' => ['10000' => 1, '100' => 1, '50' => 1]])->assertSessionHasNoErrors();
+    openRegister('agent.site2');
+    sellCash('PF-0001', 1, 150, 'agent.site2');
     expect(fn () => openRegister('agent.site3'))->toThrow(BusinessRuleViolation::class, 'hors de vos sites')
         ->and(fn () => openRegister('directeur'))->toThrow(BusinessRuleViolation::class)
-        ->and(fn () => app(OpenCashSession::class)->handle(saleUser('agent.site2'), shelf('SITE-02-E04'), 0))->toThrow(BusinessRuleViolation::class);
+        ->and(fn () => app(OpenCashSession::class)->handle(saleUser('agent.site2'), saleSite('SITE-04'), 0))->toThrow(BusinessRuleViolation::class);
     foreach (['directeur', 'gerant', 'livreur', 'magasinier.central'] as $name) {
         saleAs($name);
         $this->get('/shop/register')->assertForbidden();

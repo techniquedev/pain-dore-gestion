@@ -4,13 +4,13 @@ import { Input } from '@/components/ui/input';
 import { Card } from '@/shared/card';
 import { Field, NativeSelect } from '@/shared/form';
 import { OnlineFieldset } from '@/shared/online-only';
-import { type Warehouse } from '@/types/stock';
+import { type SiteOption } from '@/types/stock';
 import { useForm } from '@inertiajs/react';
 import { type FormEventHandler } from 'react';
 
-export function OpenSession({ locations }: { locations: Warehouse[] }) {
-    const { data, setData, post, processing, errors } = useForm({ warehouse_id: locations[0]?.id ?? '', opening_amount: '' });
-    const formErrors = errors as Partial<Record<'warehouse_id' | 'opening_amount' | 'action', string>>;
+export function OpenSession({ sites }: { sites: SiteOption[] }) {
+    const { data, setData, post, processing, errors } = useForm({ site_id: sites[0]?.id ?? '', opening_amount: '' });
+    const formErrors = errors as Partial<Record<'site_id' | 'opening_amount' | 'action', string>>;
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
@@ -22,20 +22,22 @@ export function OpenSession({ locations }: { locations: Warehouse[] }) {
             <form onSubmit={submit}>
                 <OnlineFieldset>
                     <FormError>{formErrors.action}</FormError>
-                    <Field
-                        id="warehouse"
-                        label="Emplacement vendu"
-                        hint="La caisse vend le stock de cet emplacement."
-                        error={formErrors.warehouse_id}
-                    >
-                        <NativeSelect id="warehouse" required value={data.warehouse_id} onChange={(e) => setData('warehouse_id', e.target.value)}>
-                            {locations.map((l) => (
-                                <option key={l.id} value={l.id}>
-                                    {l.code} · {l.name}
-                                </option>
-                            ))}
-                        </NativeSelect>
-                    </Field>
+                    {sites.length > 1 ? (
+                        <Field id="site" label="Point de vente" error={formErrors.site_id}>
+                            <NativeSelect id="site" required value={data.site_id} onChange={(e) => setData('site_id', e.target.value)}>
+                                {sites.map((s) => (
+                                    <option key={s.id} value={s.id}>
+                                        {s.code} · {s.name}
+                                    </option>
+                                ))}
+                            </NativeSelect>
+                        </Field>
+                    ) : (
+                        <p className="text-pd-ink text-sm font-semibold">
+                            {sites[0].code} · {sites[0].name}
+                        </p>
+                    )}
+                    <FormError>{sites.length > 1 ? undefined : formErrors.site_id}</FormError>
                     <Field
                         id="opening"
                         label="Fond trouvé dans le tiroir (FCFA)"

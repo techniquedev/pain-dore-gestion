@@ -1,4 +1,4 @@
-/** Produit vendable. Prix détail du catalogue ; stock du point de vente, hors lots périmés. */
+/** Produit vendable. Prix détail du catalogue ; stock des emplacements autorisés du site, hors lots périmés. */
 export interface SaleProduct {
     id: string;
     sku: string;

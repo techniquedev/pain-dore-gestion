@@ -136,7 +136,7 @@ it('déroule un bon conforme : création, envoi, réception, sans alerte', funct
         ->and(stockAt($d['to'], $d['yeast']))->toBe('17.400')
         ->and(DB::table('stock_transfers')->where('id', $id)->first())->status->toBe('received')->driver_name->toBe('Koffi')
         ->and(DB::table('alerts')->where('subject_id', $id)->exists())->toBeFalse()
-        ->and(DB::table('audit_logs')->where('entity_id', $id)->pluck('action')->all())
+        ->and(DB::table('audit_logs')->where('entity_id', $id)->orderBy('id')->pluck('action')->all())
         ->toBe(['inventory.delivery.created', 'inventory.delivery.sent', 'inventory.delivery.received'])
         ->and(DB::table('sync_outbox')->where('type', 'inventory.delivery.received')->count())->toBe(2);
 });

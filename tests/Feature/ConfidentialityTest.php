@@ -97,13 +97,15 @@ it('ne montre à la caissière que l’attendu de sa propre caisse ouverte, sans
     $mine = DB::table('cash_sessions')->where('status', 'open')->where('cashier_id', DB::table('users')->where('email', $email)->value('id'))->sole();
     $cash = (int) DB::table('sales')->where('session_id', $mine->id)->where('status', 'completed')->where('payment_method', 'cash')->sum('total_amount');
 
-    // Une collègue du même site a aussi sa caisse ouverte, avec un fond reconnaissable.
-    $colleague = Fixtures::user('cashier', (string) $mine->site_id);
-    app(OpenCashSession::class)->handle($colleague, (string) $mine->warehouse_id, 987650);
+    // Une collègue a aussi une caisse ouverte sur ce site (cas d'avant la caisse unique), avec un fond reconnaissable.
+    $site2 = (string) DB::table('sites')->where('code', 'SITE-02')->value('id');
+    $colleague = Fixtures::user('cashier', $site2);
+    app(OpenCashSession::class)->handle($colleague, $site2, 987650);
+    DB::table('cash_sessions')->where('cashier_id', $colleague)->update(['site_id' => $mine->site_id]);
     $other = DB::table('cash_sessions')->where('cashier_id', $colleague)->sole();
 
     $session = propsFor($email, '/shop/register')['session'];
-    expect(array_keys($session))->toEqualCanonicalizing(['number', 'site', 'opening_amount', 'expected_amount', 'warehouse_id', 'opened_at'])
+    expect(array_keys($session))->toEqualCanonicalizing(['number', 'site', 'opening_amount', 'expected_amount', 'site_id', 'opened_at'])
         ->and($session['number'])->toBe($mine->number)
         ->and($session['expected_amount'])->toBe((int) $mine->opening_amount + $cash);
 
@@ -123,15 +125,12 @@ it('ne montre à la caissière que l’attendu de sa propre caisse ouverte, sans
         ->and(forbiddenKeys(propsFor($email, '/shop/sessions'), [...$private, 'expected_amount']))->toBe([]);
 });
 
-it('montre à chaque vendeur l’attendu de sa seule session ouverte, même au même point de vente', function () {
+it('montre à chaque vendeur l’attendu de sa seule session ouverte, même quand ils se relaient à la même caisse', function () {
     $this->seed(DemoSeeder::class);
-    $shelf = (string) DB::table('warehouses')->where('code', 'SITE-02-E01')->value('id');
+    $site = (string) DB::table('sites')->where('code', 'SITE-02')->value('id');
     $funds = ['caissiere@paindore.demo' => 911100, 'boutiquier@paindore.demo' => 922200, 'agent.site2@paindore.demo' => 933300];
     foreach ($funds as $email => $fund) {
-        app(OpenCashSession::class)->handle((string) DB::table('users')->where('email', $email)->value('id'), $shelf, $fund);
-    }
-
-    foreach ($funds as $email => $fund) {
+        app(OpenCashSession::class)->handle((string) DB::table('users')->where('email', $email)->value('id'), $site, $fund);
         $register = propsFor($email, '/shop/register');
         $sessions = propsFor($email, '/shop/sessions');
         expect($register['session']['expected_amount'])->toBe($fund, $email)
@@ -141,6 +140,7 @@ it('montre à chaque vendeur l’attendu de sa seule session ouverte, même au m
         foreach (array_diff($funds, [$fund]) as $other) {
             expect((string) json_encode([$register, $sessions]))->not->toContain((string) $other);
         }
+        $this->post('/shop/register/close', ['counts' => ['10000' => 1]])->assertSessionHasNoErrors();
     }
 });
 

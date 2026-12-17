@@ -26,8 +26,9 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Caisse de SITE-01, jouée par les Actions : mise en rayon en Boulangerie-Pâtisserie depuis le
- * magasin général (pains) et les Produits laitiers (yaourts), puis la remise des recettes (décisions du 10/12/2026) :
+ * Caisse de SITE-01, jouée par les Actions : mise en rayon depuis le magasin général (pains en
+ * Boulangerie-Pâtisserie, pain découpé en Alimentation générale ; les yaourts sont déjà en Produits laitiers, où
+ * la production les range), ventes des trois emplacements sur les mêmes tickets, puis la remise des recettes (décisions du 10/12/2026) :
  * - CS 1 : remise, reçue juste par le gérant, versée à la direction, reçue juste ;
  * - CS 2 : remise, reçue avec 500 F de manquant par le gérant (alerte), versée, à confirmer par la direction ;
  * - CS 3 : remise, à confirmer par le gérant et par la direction ;
@@ -38,8 +39,8 @@ use Illuminate\Support\Facades\DB;
  */
 final class SalesDemoSeeder extends Seeder
 {
-    /** Mise en rayon, en pièces : type du lieu de départ => produits. */
-    private const SHELF = ['central_store' => ['PF-0001' => 120, 'PF-0002' => 80, 'PF-0004' => 40], 'dairy' => ['PF-0011' => 48]];
+    /** Mise en rayon depuis le magasin général, en pièces : emplacement d'arrivée => produits. */
+    private const SHELF = ['bakery_pastry' => ['PF-0001' => 120, 'PF-0002' => 80], 'grocery' => ['PF-0004' => 40]];
 
     /** @var array<string, string> */
     private array $skus = [];
@@ -71,37 +72,36 @@ final class SalesDemoSeeder extends Seeder
             return;
         }
         $this->skus = array_column($this->products->finishedProducts(), 'id', 'sku');
-        $at = fn (string $code, string $type) => (string) DB::table('warehouses')->where('type', $type)
-            ->where('site_id', $this->sites->findByCode($code)['id'] ?? null)->value('id');
+        $at = fn (string $type) => (string) DB::table('warehouses')->where('type', $type)->where('site_id', $site['id'])->value('id');
 
         DB::transaction(function () use ($director, $manager, $cashier, $agent, $site, $at) {
-            $shelf = $at('SITE-01', 'bakery_pastry');
-            foreach (self::SHELF as $from => $pieces) {
-                $this->shelve($director, $at('SITE-01', $from), $shelf, $pieces);
+            foreach (self::SHELF as $to => $pieces) {
+                $this->shelve($director, $at('central_store'), $at($to), $pieces);
             }
 
-            $first = $this->closedSession($cashier, $shelf, ['PF-0001' => 6, 'PF-0002' => 4]);
+            $first = $this->closedSession($cashier, $site['id'], ['PF-0001' => 6, 'PF-0002' => 4]);
             $this->confirm->handle($manager, $this->declared($cashier, $first), $this->handed($first));
             $this->remit->handle($manager, $site['id']);
             $this->confirmRemittance->handle($director, (string) DB::table('cash_remittances')->value('id'), $this->handed($first));
 
-            $second = $this->closedSession($cashier, $shelf, ['PF-0002' => 6, 'PF-0011' => 3]);
+            $second = $this->closedSession($cashier, $site['id'], ['PF-0002' => 6, 'PF-0011' => 3]);
             $this->confirm->handle($manager, $this->declared($cashier, $second), $this->handed($second) - 500);
             $this->remit->handle($manager, $site['id']);
 
-            $this->declared($cashier, $this->closedSession($cashier, $shelf, ['PF-0001' => 5]));
+            $this->declared($cashier, $this->closedSession($cashier, $site['id'], ['PF-0001' => 5]));
 
-            $fourth = $this->closedSession($cashier, $shelf, ['PF-0002' => 3]);
+            $fourth = $this->closedSession($cashier, $site['id'], ['PF-0002' => 3]);
             $this->confirm->handle($director, $this->declared($cashier, $fourth), $this->handed($fourth));
 
             // SITE-03 n'a pas de gérant : la direction reçoit elle-même. Fond seul, aucune vente.
-            $this->open->handle($agent, $at('SITE-03', 'bakery_pastry'), 10000);
+            $this->open->handle($agent, (string) ($this->sites->findByCode('SITE-03')['id'] ?? ''), 10000);
             $this->close->handle($agent, CashCount::of([10000 => 1]));
             $this->declare->handle($agent, (string) DB::table('cash_sessions')->where('cashier_id', $agent)->value('id'), 0);
 
-            $this->open->handle($cashier, $shelf, 20000);
+            $this->open->handle($cashier, $site['id'], 20000);
 
-            $this->sale($cashier, ['PF-0001' => 4, 'PF-0011' => 2], fn () => Payment::cash(2000));
+            // Un même ticket pour les trois emplacements.
+            $this->sale($cashier, ['PF-0001' => 4, 'PF-0004' => 1, 'PF-0011' => 2], fn () => Payment::cash(2000));
             $this->sale($cashier, ['PF-0002' => 10, 'PF-0004' => 2], fn (int $total) => Payment::cash($total));
             $this->sale($cashier, ['PF-0011' => 12, 'PF-0001' => 10], fn () => Payment::mobile(MobileOperator::Mtn, 'DEMO-0001'));
             $mistake = $this->sale($cashier, ['PF-0001' => 20], fn () => Payment::cash(5000));
@@ -114,9 +114,9 @@ final class SalesDemoSeeder extends Seeder
      *
      * @param  array<string, int>  $cart
      */
-    private function closedSession(string $cashier, string $shelf, array $cart): string
+    private function closedSession(string $cashier, string $siteId, array $cart): string
     {
-        $this->open->handle($cashier, $shelf, 20000);
+        $this->open->handle($cashier, $siteId, 20000);
         $this->sale($cashier, $cart, fn (int $total) => Payment::cash($total));
         $session = DB::table('cash_sessions')->where('cashier_id', $cashier)->where('status', 'open')->sole(['id', 'opening_amount']);
         $cash = (int) DB::table('sales')->where('session_id', $session->id)->where('status', 'completed')->sum('total_amount');

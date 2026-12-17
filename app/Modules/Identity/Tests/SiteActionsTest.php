@@ -35,7 +35,7 @@ it('crée un site typé puis le modifie, avec audit et outbox', function () {
         ->and($site->address)->toBeNull()
         ->and((bool) $site->is_active)->toBeTrue()
         ->and($site->version)->toBe(2)
-        ->and(DB::table('sync_outbox')->where('entity', 'sites')->pluck('type')->all())->toBe(['identity.site.created', 'identity.site.updated']);
+        ->and(DB::table('sync_outbox')->where('entity', 'sites')->orderBy('id')->pluck('type')->all())->toBe(['identity.site.created', 'identity.site.updated']);
 });
 
 /** @return array<string, string> type => nom des lieux de stock actifs */
@@ -121,7 +121,7 @@ it('désactive puis réactive un site sans rien supprimer', function () {
 
     app(ChangeSiteStatus::class)->reactivate($f['admin'], $shop);
     expect((bool) siteRow($shop)->is_active)->toBeTrue()
-        ->and(DB::table('audit_logs')->pluck('action')->all())->toBe(['identity.site.deactivated', 'identity.site.reactivated']);
+        ->and(DB::table('audit_logs')->orderBy('id')->pluck('action')->all())->toBe(['identity.site.deactivated', 'identity.site.reactivated']);
 });
 
 it('refuse de désactiver un site où l’auteur a lui-même un rôle', function () {

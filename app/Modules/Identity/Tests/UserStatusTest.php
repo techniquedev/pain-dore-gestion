@@ -34,8 +34,8 @@ it('désactive puis réactive un compte, avec audit et outbox, sans le supprimer
     expect((bool) userRow($f['cashier'])->is_active)->toBeTrue()
         ->and(userRow($f['cashier'])->version)->toBe(3)
         ->and(app(PermissionResolver::class)->has($f['cashier'], Permissions::PRODUCT_VIEW))->toBeTrue()
-        ->and(DB::table('sync_outbox')->pluck('type')->all())->toBe(['identity.user.deactivated', 'identity.user.reactivated'])
-        ->and(DB::table('audit_logs')->pluck('action')->all())->toBe(['identity.user.deactivated', 'identity.user.reactivated']);
+        ->and(DB::table('sync_outbox')->orderBy('id')->pluck('type')->all())->toBe(['identity.user.deactivated', 'identity.user.reactivated'])
+        ->and(DB::table('audit_logs')->orderBy('id')->pluck('action')->all())->toBe(['identity.user.deactivated', 'identity.user.reactivated']);
 });
 
 it('refuse de désactiver sans la permission', function () {
