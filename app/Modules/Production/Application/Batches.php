@@ -21,7 +21,7 @@ use stdClass;
 
 /**
  * Lecture des lots. Aucun montant. Les dépassements de seuil (« low_yield »,
- * « high_scrap ») ne sont envoyés qu'à qui traite les alertes : la direction.
+ * « high_scrap ») ne sont envoyés qu'à qui lit les alertes de production : direction, responsable de production.
  */
 final class Batches
 {
@@ -31,21 +31,65 @@ final class Batches
         private readonly Sites $sites,
         private readonly ProductLookup $products,
         private readonly ProductionBook $book,
+        private readonly Dispatches $dispatches,
     ) {}
 
-    /** @return list<array<string, mixed>> lots de boulangerie à mettre au four ou à déclarer cuits, sur les sites du boulanger */
+    /** @return list<array<string, mixed>> pâtons à confirmer ou lots à déclarer cuits, sur les sites de l'enfourneur */
     public function forOven(string $userId): array
     {
         return $this->rows($userId, DB::table('production_batches as b')->where('b.line', ProductionLine::Bakery->value)
-            ->whereIn('b.site_id', $this->book->sitesWith($userId, Permissions::BAKERY_OPERATE))
-            ->whereIn('b.status', [BatchStatus::Created->value, BatchStatus::InOven->value]));
+            ->whereIn('b.site_id', $this->book->sitesWith($userId, Permissions::OVEN_OPERATE))
+            ->whereIn('b.status', [BatchStatus::Handed->value, BatchStatus::InOven->value]));
+    }
+
+    /** Lots de pâtons pas encore remis à l'enfourneur, sur les sites du boulanger. */
+    public function toHand(string $userId): int
+    {
+        return DB::table('production_batches')->where('line', ProductionLine::Bakery->value)->where('status', BatchStatus::Created->value)
+            ->whereIn('site_id', $this->book->sitesWith($userId, Permissions::BAKERY_OPERATE))->count();
+    }
+
+    /** @return list<array<string, mixed>> lots à répartir, avec le reste de chaque ligne, sur les sites de l'opérateur */
+    public function toDispatch(string $userId): array
+    {
+        $batches = $this->rows($userId, $this->dispatchable($userId));
+
+        return array_map(function (array $b) {
+            $remaining = $this->dispatches->remaining((string) $b['id']);
+            $b['lines'] = array_map(fn (array $l) => $l + ['remaining' => $remaining[$l['id']] ?? 0], (array) $b['lines']);
+
+            return $b;
+        }, $batches);
+    }
+
+    public function toDispatchCount(string $userId): int
+    {
+        return $this->dispatchable($userId)->count();
+    }
+
+    private function dispatchable(string $userId): Builder
+    {
+        return DB::table('production_batches as b')->where('b.status', BatchStatus::Baked->value)->where(function (Builder $q) use ($userId) {
+            foreach (ProductionLine::cases() as $line) {
+                $q->orWhere(fn (Builder $l) => $l->where('b.line', $line->value)->whereIn('b.site_id', $this->book->sitesWith($userId, $line->dispatchPermission())));
+            }
+        });
     }
 
     /** @return list<array<string, mixed>> lots que l'utilisateur a pétris, cuits ou fabriqués */
     public function mine(string $userId, bool $bakery): array
     {
         return $this->rows($userId, DB::table('production_batches as b')->where('b.line', $bakery ? '=' : '<>', ProductionLine::Bakery->value)
-            ->where(fn (Builder $q) => $q->where('b.kneaded_by', $userId)->orWhere('b.baked_by', $userId)));
+            ->where(fn (Builder $q) => $this->touched($q, $userId)
+                // Pâtons d'un collègue absent : tout boulanger du site peut les remettre.
+                ->when($bakery, fn (Builder $w) => $w->orWhere(fn (Builder $o) => $o->where('b.status', BatchStatus::Created->value)
+                    ->whereIn('b.site_id', $this->book->sitesWith($userId, Permissions::BAKERY_OPERATE))))));
+    }
+
+    /** Pétri, reçu au four ou cuit par cette personne. */
+    private function touched(Builder $query, string $userId): Builder
+    {
+        return $query->where('b.kneaded_by', $userId)->orWhere('b.oven_by', $userId)->orWhere('b.baked_by', $userId);
     }
 
     /**
@@ -76,7 +120,7 @@ final class Batches
         $others = [];
         if ($by !== 'baker') {
             foreach ($this->filtered($siteIds, $from, $to, $baker)->where('b.line', '<>', ProductionLine::Bakery->value)
-                ->groupByRaw("{$group}, b.category")->orderBy('b.category')->selectRaw("{$group} AS key, b.category, SUM(b.good_total) AS good")->get() as $o) {
+                ->groupByRaw("{$group}, b.category")->orderBy('b.category')->selectRaw("{$group} AS key, b.category, COALESCE(SUM(b.good_total), 0) AS good")->get() as $o) {
                 $others[(string) $o->key][] = ['category' => (string) $o->category, 'quantity' => (int) $o->good];
             }
         }
@@ -133,7 +177,7 @@ final class Batches
     public function myScraps(string $userId): array
     {
         $rows = DB::table('production_scraps as s')->join('production_batch_lines as l', 'l.id', '=', 's.batch_line_id')->join('production_batches as b', 'b.id', '=', 'l.batch_id')
-            ->where(fn (Builder $q) => $q->where('b.kneaded_by', $userId)->orWhere('b.baked_by', $userId))
+            ->where(fn (Builder $q) => $this->touched($q, $userId))
             ->orderByDesc('s.created_at')->orderBy('l.position')->limit(300)
             ->get(['s.*', 'l.product_id', 'b.id as batch_id', 'b.number as batch_number']);
         $infos = $this->products->stockInfos(array_values($rows->map(fn (stdClass $r) => (string) $r->product_id)->unique()->all()));
@@ -155,7 +199,7 @@ final class Batches
         $run = DB::table('production_runs')->where('id', $batch->run_id)->first();
         $inputs = DB::table('production_run_inputs')->where('run_id', $batch->run_id)->orderBy('id')->get();
         $infos = $this->products->stockInfos(array_values($inputs->map(fn (stdClass $i) => (string) $i->product_id)->all()));
-        $director = $this->authorizer->allows($userId, Permissions::ALERT_MANAGE);
+        $director = $this->readsAlerts($userId);
         $scraps = DB::table('production_scraps as s')->join('production_batch_lines as l', 'l.id', '=', 's.batch_line_id')
             ->where('l.batch_id', $batchId)->orderBy('s.id')->get(['s.*']);
 
@@ -171,11 +215,22 @@ final class Batches
                     + ($director && $i->expected_quantity !== null ? ['expected' => $info?->display((string) $i->expected_quantity)] : []);
             })->all()),
             'scraps' => array_values($scraps->map(fn (stdClass $s) => ['line_id' => (string) $s->batch_line_id] + $this->scrap($s))->all()),
+            // La quantité envoyée reste cachée au gérant du site : il la compte à l'aveugle.
+            'dispatches' => $this->dispatches->ofBatch($batchId, $director || $this->operates($userId, $batch)),
             'can' => [
-                'oven' => $batch->line === ProductionLine::Bakery->value && $batch->status === BatchStatus::Created->value && $this->operates($userId, $batch),
-                'bake' => $batch->line === ProductionLine::Bakery->value && $batch->status === BatchStatus::InOven->value && $this->operates($userId, $batch),
+                'hand' => $batch->status === BatchStatus::Created->value && $this->authorizer->allows($userId, Permissions::BAKERY_OPERATE, (string) $batch->site_id),
+                'receive' => $batch->status === BatchStatus::Handed->value && $this->authorizer->allows($userId, Permissions::OVEN_OPERATE, (string) $batch->site_id),
+                'bake' => $batch->status === BatchStatus::InOven->value && $this->authorizer->allows($userId, Permissions::OVEN_OPERATE, (string) $batch->site_id),
+                'dispatch' => $batch->status === BatchStatus::Baked->value
+                    && $this->authorizer->allows($userId, ProductionLine::from((string) $batch->line)->dispatchPermission(), (string) $batch->site_id),
             ],
         ];
+    }
+
+    /** Seuils dépassés et théorique : direction et responsable de production. */
+    private function readsAlerts(string $userId): bool
+    {
+        return $this->authorizer->allows($userId, Permissions::ALERT_MANAGE) || $this->authorizer->holdsAnywhere($userId, Permissions::PRODUCTION_ALERT_VIEW);
     }
 
     public function photoPath(string $userId, string $batchId, string $scrapId): ?string
@@ -211,19 +266,22 @@ final class Batches
     {
         $batch = DB::table('production_batches')->where('id', $batchId)->first();
 
-        return $batch !== null && ($this->authorizer->allows($userId, Permissions::PRODUCTION_VIEW, (string) $batch->site_id) || $this->operates($userId, $batch)) ? $batch : null;
+        return $batch !== null && ($this->book->allows($userId, Permissions::PRODUCTION_VIEW, (string) $batch->site_id) || $this->operates($userId, $batch)) ? $batch : null;
     }
 
     private function operates(string $userId, stdClass $batch): bool
     {
-        return $this->authorizer->allows($userId, ProductionLine::from((string) $batch->line)->permission(), (string) $batch->site_id);
+        $line = ProductionLine::from((string) $batch->line);
+
+        return $this->authorizer->allows($userId, $line->permission(), (string) $batch->site_id)
+            || $this->authorizer->allows($userId, $line->dispatchPermission(), (string) $batch->site_id);
     }
 
     /** @param list<string> $siteIds */
     private function filtered(array $siteIds, string $from, string $to, ?string $baker): Builder
     {
         return DB::table('production_batches as b')->whereIn('b.site_id', $siteIds)->whereBetween('b.manufactured_on', [$from, $to])
-            ->when($baker !== null, fn (Builder $q) => $q->where(fn (Builder $w) => $w->where('b.kneaded_by', $baker)->orWhere('b.baked_by', $baker)));
+            ->when($baker !== null, fn (Builder $q) => $q->where(fn (Builder $w) => $this->touched($w, (string) $baker)));
     }
 
     /** @return list<array<string, mixed>> */
@@ -233,13 +291,13 @@ final class Batches
             ->get(['b.*', 'pr.eps', 'pr.flour_bags', 'pr.yield_per_bag', 'pr.min_yield', 'pr.produced_at', 'pr.expected_pieces']);
         $lines = DB::table('production_batch_lines')->whereIn('batch_id', $rows->pluck('id')->all())->orderBy('position')->get()->groupBy('batch_id');
         $infos = $this->products->stockInfos(array_values($lines->flatten(1)->map(fn (stdClass $l) => (string) $l->product_id)->unique()->all()));
-        $names = $this->accounts->names(array_values($rows->pluck('kneaded_by')->merge($rows->pluck('baked_by'))->filter()->map(fn ($id) => (string) $id)->unique()->all()));
+        $names = $this->accounts->names(array_values($rows->pluck('kneaded_by')->merge($rows->pluck('baked_by'))->merge($rows->pluck('oven_by'))->filter()->map(fn ($id) => (string) $id)->unique()->all()));
         $sites = array_column($this->sites->all(), 'code', 'id');
-        $director = $this->authorizer->allows($userId, Permissions::ALERT_MANAGE);
+        $director = $this->readsAlerts($userId);
 
         return array_values($rows->map(function (stdClass $b) use ($lines, $infos, $names, $sites, $director) {
             $number = fn ($v) => $v === null ? null : Decimal::trim((string) $v);
-            $percent = $b->scrap_total === null ? null : Gap::percent((int) $b->scrap_total, (int) $b->shaped_total);
+            $percent = $b->scrap_total === null ? null : Gap::percent((int) $b->scrap_total, (int) $b->good_total + (int) $b->scrap_total);
 
             return [
                 'id' => (string) $b->id,
@@ -250,13 +308,16 @@ final class Batches
                 'status_label' => BatchStatus::from((string) $b->status)->label(),
                 'site' => $sites[(string) $b->site_id] ?? '',
                 'produced_at' => self::iso($b->produced_at),
+                'handed_at' => self::iso($b->handed_at),
                 'oven_at' => self::iso($b->oven_at),
+                'oven_by' => $names[(string) $b->oven_by] ?? null,
                 'baked_at' => self::iso($b->baked_at),
                 'manufactured_on' => (string) $b->manufactured_on,
                 'expires_on' => $b->expires_on,
                 'kneaded_by' => $names[(string) $b->kneaded_by] ?? null,
                 'baked_by' => $names[(string) $b->baked_by] ?? null,
                 'shaped' => (int) $b->shaped_total,
+                'received' => $b->received_total === null ? null : (int) $b->received_total,
                 'expected_pieces' => $b->expected_pieces === null ? null : (int) $b->expected_pieces,
                 'good' => $b->good_total === null ? null : (int) $b->good_total,
                 'scrap' => $b->scrap_total === null ? null : (int) $b->scrap_total,
@@ -268,6 +329,7 @@ final class Batches
                     'id' => (string) $l->id,
                     'product' => isset($infos[(string) $l->product_id]) ? $infos[(string) $l->product_id]->title() : 'Produit inconnu',
                     'shaped' => (int) $l->shaped_quantity,
+                    'received' => $l->received_quantity === null ? null : (int) $l->received_quantity,
                     'good' => $l->good_quantity === null ? null : (int) $l->good_quantity,
                 ])->all()),
             ] + ($director ? [

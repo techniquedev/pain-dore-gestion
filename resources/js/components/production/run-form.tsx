@@ -3,9 +3,11 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/shared/card';
 import { Field } from '@/shared/form';
 import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
+import { type Option } from '@/types';
 import { type Workshop, type WorkshopProduct } from '@/types/production';
 import { router, usePage } from '@inertiajs/react';
 import { type FormEventHandler, type ReactNode, useState } from 'react';
+import { ResultFields, type Results, resultsComplete, resultsPayload } from './result-fields';
 import { excesses, type MaterialEntries, MaterialFields, type ProductEntries, ProductFields, runPayload, usualMaterials } from './run-fields';
 
 interface Props {
@@ -15,14 +17,21 @@ interface Props {
     productsTitle: string;
     productHint: (product: WorkshopProduct) => string | null;
     submitLabel: string;
+    /** Matières proposées à l'ouverture, d'après un bon de sortie. */
+    initialMaterials?: MaterialEntries;
+    /** Champs envoyés en plus de la saisie. */
+    extra?: Record<string, string>;
+    /** Motifs de rebut : présents, l'opérateur déclare conformes et rebuts de chaque produit (pâtisserie). */
+    reasons?: Option[];
     /** Résumé affiché avant la validation, calculé sur la saisie en cours. */
     summary?: (materials: MaterialEntries, products: ProductEntries) => ReactNode;
 }
 
 /** Fabrication dans un atelier : matières consommées, quantités produites, validation. Adapté à la tablette. */
-export function RunForm({ url, workshop, products, productsTitle, productHint, submitLabel, summary }: Props) {
+export function RunForm({ url, workshop, products, productsTitle, productHint, submitLabel, summary, initialMaterials, extra, reasons }: Props) {
     const errors = usePage().props.errors as Record<string, string | undefined>;
-    const [materials, setMaterials] = useState<MaterialEntries>({});
+    const [materials, setMaterials] = useState<MaterialEntries>(initialMaterials ?? {});
+    const [results, setResults] = useState<Results>({});
     const [made, setMade] = useState<ProductEntries>({});
     const [comment, setComment] = useState('');
     const [processing, setProcessing] = useState(false);
@@ -30,12 +39,18 @@ export function RunForm({ url, workshop, products, productsTitle, productHint, s
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-        router.post(url, runPayload(workshop.id, materials, made, comment), {
-            preserveScroll: true,
-            preserveState: 'errors',
-            onStart: () => setProcessing(true),
-            onFinish: () => setProcessing(false),
-        });
+        const payload = runPayload(workshop.id, materials, made, comment);
+        router.post(
+            url,
+            { ...payload, ...extra, ...(reasons ? { products: resultsPayload(results) } : {}) },
+            {
+                forceFormData: reasons !== undefined,
+                preserveScroll: true,
+                preserveState: 'errors',
+                onStart: () => setProcessing(true),
+                onFinish: () => setProcessing(false),
+            },
+        );
     };
 
     return (
@@ -48,6 +63,8 @@ export function RunForm({ url, workshop, products, productsTitle, productHint, s
                     <Card title={productsTitle}>
                         {products.length === 0 ? (
                             <p className="text-pd-muted text-sm">Aucun produit pour cet atelier.</p>
+                        ) : reasons ? (
+                            <ResultFields products={products} results={results} reasons={reasons} hint={productHint} onChange={setResults} />
                         ) : (
                             <ProductFields products={products} entries={made} hint={productHint} onChange={setMade} />
                         )}
@@ -68,8 +85,8 @@ export function RunForm({ url, workshop, products, productsTitle, productHint, s
                     <div role="status" className="border-pd-warning bg-pd-warning-soft text-pd-warning rounded-md border px-4 py-3 text-sm">
                         <p className="font-semibold">Consommation au-delà du stock de l’atelier</p>
                         <p>
-                            Elle sera acceptée : le stock de l’atelier passera à 0, l’excédent sera noté « consommé sans sortie » sur le lot et la
-                            direction sera alertée.
+                            Elle sera acceptée : le stock de l’atelier passera à 0, l’excédent sera noté « consommé sans sortie » sur le lot et
+                            signalé à la direction et au responsable de production.
                         </p>
                         <ul className="mt-1 list-disc pl-5">
                             {over.map((o) => (
@@ -82,7 +99,11 @@ export function RunForm({ url, workshop, products, productsTitle, productHint, s
                 )}
                 <FormError>{errors.action ?? Object.values(errors)[0]}</FormError>
                 <OnlineOnly>
-                    <Button type="submit" disabled={processing} className="h-14 w-full text-base sm:w-auto sm:px-10">
+                    <Button
+                        type="submit"
+                        disabled={processing || (reasons !== undefined && !resultsComplete(results))}
+                        className="h-14 w-full text-base sm:w-auto sm:px-10"
+                    >
                         {submitLabel}
                     </Button>
                 </OnlineOnly>

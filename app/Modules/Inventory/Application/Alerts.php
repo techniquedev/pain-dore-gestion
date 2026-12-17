@@ -17,7 +17,7 @@ use stdClass;
 /**
  * Lecture des alertes. list() et openCount() sont réservées à la direction : l'appelant
  * vérifie inventory.alert.manage. Le gérant ne lit que les péremptions et les écarts de fond à
- * l'ouverture des caisses de ses sites.
+ * l'ouverture des caisses de ses sites ; le responsable de production, les alertes de production de tous les sites.
  */
 final class Alerts
 {
@@ -29,7 +29,11 @@ final class Alerts
         'cash_gap' => 'Écart de caisse', 'handover_gap' => 'Écart de remise des recettes',
         'unissued_consumption' => 'Consommé sans sortie de stock', 'remittance_gap' => 'Écart de versement à la direction',
         'opening_gap' => 'Écart de fond à l’ouverture',
+        'dough_gap' => 'Pâtons non retrouvés', 'dispatch_gap' => 'Écart sur la production reçue',
     ];
+
+    /** Lues par le responsable de production, pour tous les sites. */
+    private const PRODUCTION = ['low_yield', 'scrap_rate', 'recipe_gap', 'consumption_gap', 'unissued_consumption', 'dough_gap', 'dispatch_gap'];
 
     private const EXPIRY = ['expiry_j2', 'expiry_j1'];
 
@@ -53,12 +57,18 @@ final class Alerts
             ->when($siteId !== null, fn ($q) => $q->where('a.site_id', $siteId)), $limit);
     }
 
-    /** @return list<array<string, mixed>> péremptions (inventory.expiry.view) et écarts de fond (sales.session.close_other) de ses sites */
-    public function forManager(string $userId): array
+    /**
+     * Alertes en lecture seule : péremptions (inventory.expiry.view) et écarts de fond (sales.session.close_other) de ses
+     * sites, production de tous les sites (inventory.alert.view_production).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function forReader(string $userId): array
     {
         return $this->rows(DB::table('alerts as a')->where(fn (Builder $q) => $q
             ->where(fn (Builder $q) => $q->whereIn('a.type', self::EXPIRY)->whereIn('a.site_id', $this->siteIds($userId, Permissions::EXPIRY_VIEW)))
-            ->orWhere(fn (Builder $q) => $q->where('a.type', self::OPENING)->whereIn('a.site_id', $this->siteIds($userId, Permissions::SESSION_CLOSE)))), 200);
+            ->orWhere(fn (Builder $q) => $q->where('a.type', self::OPENING)->whereIn('a.site_id', $this->siteIds($userId, Permissions::SESSION_CLOSE)))
+            ->when($this->readsProduction($userId), fn (Builder $q) => $q->orWhereIn('a.type', self::PRODUCTION))), 200);
     }
 
     public function openExpiries(string $userId): int
@@ -70,6 +80,16 @@ final class Alerts
     {
         return DB::table('alerts')->where('type', self::OPENING)->where('status', '<>', AlertStatus::Closed->value)
             ->whereIn('site_id', $this->siteIds($userId, Permissions::SESSION_CLOSE))->count();
+    }
+
+    public function openProduction(string $userId): int
+    {
+        return $this->readsProduction($userId) ? DB::table('alerts')->whereIn('type', self::PRODUCTION)->where('status', '<>', AlertStatus::Closed->value)->count() : 0;
+    }
+
+    private function readsProduction(string $userId): bool
+    {
+        return $this->authorizer->holdsAnywhere($userId, Permissions::PRODUCTION_ALERT_VIEW);
     }
 
     private function expiryQuery(string $userId): Builder

@@ -6,10 +6,10 @@ namespace App\Modules\Production\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Identity\Domain\Permissions;
+use App\Modules\Production\Application\Actions\HandDough;
 use App\Modules\Production\Application\Actions\RecordBaking;
 use App\Modules\Production\Application\Actions\RecordKneading;
 use App\Modules\Production\Application\Actions\RecordWorkshopProduction;
-use App\Modules\Production\Application\Actions\SendToOven;
 use App\Modules\Production\Application\Batches;
 use App\Modules\Production\Application\Data\BakingEntry;
 use App\Modules\Production\Application\Data\MaterialInput;
@@ -17,15 +17,16 @@ use App\Modules\Production\Application\Data\ScrapEntry;
 use App\Modules\Production\Application\ProductionForms;
 use App\Modules\Production\Domain\ProductionLine;
 use App\Modules\Production\Domain\ScrapReason;
-use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Infrastructure\PhotoStore;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Écrans de saisie et de suivi des ateliers : boulanger, pâtissier. */
+/** Écrans de saisie et de suivi : boulanger, enfourneur, pâtissier. */
 final class WorkshopController extends Controller
 {
     private const RUN_RULES = [
@@ -36,9 +37,10 @@ final class WorkshopController extends Controller
         'materials.*.unit' => ['required', 'in:stock,purchase'],
         'products' => ['required', 'array', 'min:1', 'max:50'],
         'products.*.product_id' => ['required', 'uuid', 'distinct'],
-        'products.*.quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
         'comment' => ['nullable', 'string', 'max:2000'],
     ];
+
+    private const PASTRY = [Permissions::PASTRY_OPERATE, Permissions::DAIRY_OPERATE];
 
     private const RUN_NAMES = [
         'workshop_id' => 'atelier', 'materials' => 'matières', 'materials.*.quantity' => 'quantité', 'products' => 'quantités produites',
@@ -61,49 +63,45 @@ final class WorkshopController extends Controller
     public function storeKneading(Request $request, RecordKneading $action): RedirectResponse
     {
         $this->authorize(Permissions::BAKERY_OPERATE);
-        $data = $request->validate(self::RUN_RULES, [], self::RUN_NAMES);
-        $batch = $action->handle($this->currentUser($request)->id, (string) $data['workshop_id'], $this->materials($data), $this->products($data), $data['comment'] ?? null);
+        $data = $request->validate(self::RUN_RULES + ['products.*.quantity' => ['required', 'integer', 'min:1', 'max:1000000'], 'issue_id' => ['nullable', 'uuid']], [], self::RUN_NAMES);
+        $batch = $action->handle($this->currentUser($request)->id, (string) $data['workshop_id'], $this->materials($data), $this->products($data), $data['comment'] ?? null, $data['issue_id'] ?? null);
 
-        return to_route('production.oven')->with('success', "Lot {$batch['number']} créé.");
+        return to_route('production.mine')->with('success', "Lot {$batch['number']} créé. Le remettre à l’enfourneur quand les pâtons sont prêts.");
     }
 
-    public function startIssue(Request $request, RecordKneading $action, SendToOven $oven): RedirectResponse
+    public function hand(Request $request, string $batch, HandDough $action): RedirectResponse
     {
         $this->authorize(Permissions::BAKERY_OPERATE);
-        $data = $request->validate([
-            'issue_id' => ['required', 'uuid'],
-            'product_id' => ['required', 'uuid'],
-            'comment' => ['nullable', 'string', 'max:2000'],
-        ]);
-        $actorId = $this->currentUser($request)->id;
-        $batch = Transaction::run(function () use ($action, $oven, $actorId, $data) {
-            $batch = $action->fromIssue($actorId, $data['issue_id'], $data['product_id'], $data['comment'] ?? null);
-            $oven->handle($actorId, $batch['id']);
+        $action->hand($this->currentUser($request)->id, $batch);
 
-            return $batch;
-        });
-
-        return to_route('production.oven')->with('success', "Lot {$batch['number']} mis au four.");
+        return back()->with('success', 'Pâtons remis à l’enfourneur.');
     }
 
     public function oven(Request $request, Batches $batches): Response
     {
-        $this->authorize(Permissions::BAKERY_OPERATE);
+        $this->authorize(Permissions::OVEN_OPERATE);
 
         return Inertia::render('production/oven', ['batches' => $batches->forOven($this->currentUser($request)->id)]);
     }
 
-    public function sendToOven(Request $request, string $batch, SendToOven $action): RedirectResponse
+    public function receiveDough(Request $request, string $batch, HandDough $action): RedirectResponse
     {
-        $this->authorize(Permissions::BAKERY_OPERATE);
-        $action->handle($this->currentUser($request)->id, $batch);
+        $this->authorize(Permissions::OVEN_OPERATE);
+        $data = $request->validate([
+            'lines' => ['required', 'array', 'min:1', 'max:50'], 'lines.*.id' => ['required', 'uuid', 'distinct'], 'lines.*.quantity' => ['required', 'integer', 'min:0', 'max:1000000'],
+        ], [], ['lines.*.quantity' => 'pâtons reçus']);
+        $received = [];
+        foreach ((array) $data['lines'] as $line) {
+            $received[(string) $line['id']] = (int) $line['quantity'];
+        }
+        $action->receive($this->currentUser($request)->id, $batch, $received);
 
-        return back()->with('success', 'Lot mis au four.');
+        return back()->with('success', 'Pâtons reçus : le lot est au four.');
     }
 
     public function bake(Request $request, string $batch, Batches $batches): Response|RedirectResponse
     {
-        $this->authorize(Permissions::BAKERY_OPERATE);
+        $this->authorize(Permissions::OVEN_OPERATE);
         $detail = $batches->show($this->currentUser($request)->id, $batch) ?? abort(404);
         if (! $detail['can']['bake']) {
             return to_route('production.batches.show', $batch);
@@ -111,58 +109,36 @@ final class WorkshopController extends Controller
 
         return Inertia::render('production/bake', [
             'batch' => $detail,
-            'reasons' => array_map(fn (ScrapReason $r) => ['value' => $r->value, 'label' => $r->label()], ScrapReason::cases()),
+            'reasons' => $this->reasons(),
         ]);
     }
 
     public function storeBaking(Request $request, string $batch, RecordBaking $action, PhotoStore $photos): RedirectResponse
     {
-        $this->authorize(Permissions::BAKERY_OPERATE);
+        $this->authorize(Permissions::OVEN_OPERATE);
         $data = $request->validate([
             'lines' => ['required', 'array', 'max:50'],
             'lines.*.id' => ['required', 'uuid', 'distinct'],
             'lines.*.good' => ['required', 'integer', 'min:0', 'max:1000000'],
-            'lines.*.scraps' => ['nullable', 'array', 'max:10'],
-            'lines.*.scraps.*.quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
-            'lines.*.scraps.*.reason' => ['required', Rule::enum(ScrapReason::class)],
-            'lines.*.scraps.*.note' => ['nullable', 'string', 'max:200', 'required_if:lines.*.scraps.*.reason,other'],
-            'lines.*.scraps.*.photo' => ['required', ...array_slice(PhotoStore::RULES, 1)],
-        ], ['lines.*.scraps.*.note.required_if' => 'Préciser le motif « Autre ».'], [
-            'lines.*.good' => 'baguettes cuites conformes', 'lines.*.scraps.*.quantity' => 'quantité de rebut',
-            'lines.*.scraps.*.reason' => 'motif', 'lines.*.scraps.*.note' => 'précision', 'lines.*.scraps.*.photo' => 'photo',
-        ]);
-        $files = [];
-        foreach ((array) $data['lines'] as $i => $line) {
-            foreach ((array) ($line['scraps'] ?? []) as $j => $scrap) {
-                $files["{$i}.{$j}"] = $scrap['photo'];
-            }
-        }
-        $photos->with('production', $files, function (array $paths) use ($request, $batch, $action, $data) {
-            $entries = [];
-            foreach ((array) $data['lines'] as $i => $line) {
-                $scraps = [];
-                foreach ((array) ($line['scraps'] ?? []) as $j => $scrap) {
-                    $scraps[] = new ScrapEntry((int) $scrap['quantity'], ScrapReason::from((string) $scrap['reason']), $paths["{$i}.{$j}"] ?? null, $scrap['note'] ?? null);
-                }
-                $entries[(string) $line['id']] = new BakingEntry((int) $line['good'], $scraps);
-            }
-            $action->handle($this->currentUser($request)->id, $batch, $entries);
-        });
+        ] + $this->scrapRules('lines'), self::SCRAP_MESSAGES, [
+            'lines.*.good' => 'pains cuits conformes',
+        ] + $this->scrapNames('lines'));
+        $this->results($photos, (array) $data['lines'], 'id', fn (array $entries) => $action->handle($this->currentUser($request)->id, $batch, $entries));
 
-        // Même message quel que soit le taux de rebut : aucune alerte pour les opérateurs.
-        return to_route('production.oven')->with('success', 'Cuisson enregistrée : les baguettes conformes sont en stock.');
+        // Même message quel que soit l'écart ou le taux de rebut : aucune alerte pour les opérateurs.
+        return to_route('production.dispatch')->with('success', 'Cuisson enregistrée. Répartir maintenant les pains cuits par site.');
     }
 
     public function mine(Request $request, Batches $batches): Response
     {
-        $this->authorize(Permissions::BAKERY_OPERATE);
+        abort_unless(Gate::any([Permissions::BAKERY_OPERATE, Permissions::OVEN_OPERATE]), 403);
 
-        return Inertia::render('production/my-batches', ['kind' => 'bakery', 'batches' => $batches->mine($this->currentUser($request)->id, true)]);
+        return Inertia::render('production/my-batches', ['kind' => Gate::allows(Permissions::BAKERY_OPERATE) ? 'bakery' : 'oven', 'batches' => $batches->mine($this->currentUser($request)->id, true)]);
     }
 
     public function scraps(Request $request, Batches $batches): Response
     {
-        $this->authorize(Permissions::BAKERY_OPERATE);
+        abort_unless(Gate::any([Permissions::BAKERY_OPERATE, Permissions::OVEN_OPERATE, ...self::PASTRY]), 403);
 
         return Inertia::render('production/scraps', ['scraps' => $batches->myScraps($this->currentUser($request)->id)]);
     }
@@ -176,32 +152,101 @@ final class WorkshopController extends Controller
 
     public function run(Request $request, ProductionForms $forms): Response
     {
-        $this->authorize(Permissions::PASTRY_OPERATE);
+        abort_unless(Gate::any(self::PASTRY), 403);
 
-        return Inertia::render('production/run', ['form' => $forms->build($this->currentUser($request)->id, [ProductionLine::Pastry, ProductionLine::Dairy])]);
+        return Inertia::render('production/run', [
+            'form' => $forms->build($this->currentUser($request)->id, [ProductionLine::Pastry, ProductionLine::Dairy]), 'reasons' => $this->reasons(),
+        ]);
     }
 
-    public function storeRun(Request $request, RecordWorkshopProduction $action): RedirectResponse
+    public function storeRun(Request $request, RecordWorkshopProduction $action, PhotoStore $photos): RedirectResponse
     {
-        $this->authorize(Permissions::PASTRY_OPERATE);
-        $data = $request->validate(self::RUN_RULES, [], self::RUN_NAMES);
-        $numbers = $action->handle($this->currentUser($request)->id, (string) $data['workshop_id'], $this->materials($data), $this->products($data), $data['comment'] ?? null);
+        abort_unless(Gate::any(self::PASTRY), 403);
+        $data = $request->validate(self::RUN_RULES + ['products.*.good' => ['required', 'integer', 'min:0', 'max:1000000']] + $this->scrapRules('products'),
+            self::SCRAP_MESSAGES, self::RUN_NAMES + ['products.*.good' => 'pièces conformes'] + $this->scrapNames('products'));
+        $numbers = $this->results($photos, (array) $data['products'], 'product_id', fn (array $results) => $action->handle(
+            $this->currentUser($request)->id, (string) $data['workshop_id'], $this->materials($data), $results, $data['comment'] ?? null,
+        ));
 
-        return to_route('production.expiries')->with('success', (count($numbers) > 1 ? 'Lots créés : ' : 'Lot créé : ').implode(', ', $numbers).'.');
+        return to_route('production.dispatch')->with('success', (count($numbers) > 1 ? 'Lots créés : ' : 'Lot créé : ').implode(', ', $numbers).'. Les répartir par site.');
     }
 
     public function expiries(Request $request, Batches $batches): Response
     {
-        $this->authorize(Permissions::PASTRY_OPERATE);
+        abort_unless(Gate::any(self::PASTRY), 403);
 
         return Inertia::render('production/my-batches', ['kind' => 'pastry', 'batches' => $batches->mine($this->currentUser($request)->id, false)]);
     }
 
     public function stock(Request $request, ProductionForms $forms): Response
     {
-        $this->authorize(Permissions::PASTRY_OPERATE);
+        abort_unless(Gate::any([Permissions::BAKERY_OPERATE, ...self::PASTRY]), 403);
 
         return Inertia::render('production/stock', ['locations' => $forms->stock($this->currentUser($request)->id)]);
+    }
+
+    private const SCRAP_MESSAGES = [
+        'lines.*.scraps.*.note.required_if' => 'Préciser le motif « Autre ».', 'products.*.scraps.*.note.required_if' => 'Préciser le motif « Autre ».',
+    ];
+
+    /** @return array<string, mixed> */
+    private function scrapRules(string $list): array
+    {
+        return [
+            "{$list}.*.scraps" => ['nullable', 'array', 'max:10'],
+            "{$list}.*.scraps.*.quantity" => ['required', 'integer', 'min:1', 'max:1000000'],
+            "{$list}.*.scraps.*.reason" => ['required', Rule::enum(ScrapReason::class)],
+            "{$list}.*.scraps.*.note" => ['nullable', 'string', 'max:200', "required_if:{$list}.*.scraps.*.reason,other"],
+            "{$list}.*.scraps.*.photo" => ['required', ...array_slice(PhotoStore::RULES, 1)],
+        ];
+    }
+
+    /** @return array<string, string> */
+    private function scrapNames(string $list): array
+    {
+        return [
+            "{$list}.*.scraps.*.quantity" => 'quantité de rebut', "{$list}.*.scraps.*.reason" => 'motif',
+            "{$list}.*.scraps.*.note" => 'précision', "{$list}.*.scraps.*.photo" => 'photo',
+        ];
+    }
+
+    /** @return list<array{value: string, label: string}> */
+    private function reasons(): array
+    {
+        return array_map(fn (ScrapReason $r) => ['value' => $r->value, 'label' => $r->label()], ScrapReason::cases());
+    }
+
+    /**
+     * Enregistre les photos de rebut, puis lance l'Action avec les conformes et rebuts de chaque ligne.
+     *
+     * @template T
+     *
+     * @param  array<array-key, mixed>  $lines
+     * @param  string  $key  champ qui identifie la ligne
+     * @param  Closure(array<string, BakingEntry>): T  $action
+     * @return T
+     */
+    private function results(PhotoStore $photos, array $lines, string $key, Closure $action): mixed
+    {
+        $files = [];
+        foreach ($lines as $i => $line) {
+            foreach ((array) ($line['scraps'] ?? []) as $j => $scrap) {
+                $files["{$i}.{$j}"] = $scrap['photo'];
+            }
+        }
+
+        return $photos->with('production', $files, function (array $paths) use ($lines, $key, $action) {
+            $entries = [];
+            foreach ($lines as $i => $line) {
+                $scraps = [];
+                foreach ((array) ($line['scraps'] ?? []) as $j => $scrap) {
+                    $scraps[] = new ScrapEntry((int) $scrap['quantity'], ScrapReason::from((string) $scrap['reason']), $paths["{$i}.{$j}"] ?? null, $scrap['note'] ?? null);
+                }
+                $entries[(string) $line[$key]] = new BakingEntry((int) $line['good'], $scraps);
+            }
+
+            return $action($entries);
+        });
     }
 
     /**

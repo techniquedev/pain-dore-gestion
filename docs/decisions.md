@@ -266,3 +266,42 @@ Cette section remplace trois règles sur l'agent commercial, retirées des secti
 - **Même visibilité que les tickets** (`SalesAccess::visibleSales`, commun aux deux écrans) : le vendeur voit ses ventes, le gérant celles de son site, la direction toutes. Pas de nouvelle permission. Le filtre par vendeur est ignoré pour qui ne voit que les siennes.
 - **Montants** : celui de la ligne, comme sur le ticket. Les totaux par produit sont des quantités, jamais des montants : un cumul serait un chiffre d'affaires, réservé à la direction.
 - **Annulations** : affichées barrées avec leur motif, au jour de la vente, et exclues des totaux.
+
+## 17/12/2026 : production, du pâton au site destinataire
+
+**Demandé** (retours de la cliente du 15/12, bloc 3). Cette section l'emporte sur celles des 07/12, 08/12 et 10/12/2026 pour : le mot « baguettes », la cuisson faite par le boulanger, la cuisson lancée depuis un bon de sortie, l'égalité obligatoire à la cuisson, l'entrée en stock dès la cuisson, et le bon de sortie d'un seul jour.
+
+**Rôles**
+
+- **Responsable de production** (`production_manager`) : objectifs, demandes de matières, commandes et lecture de la production sur tous les sites de production, quel que soit le site de son compte. Il lit les alertes de production ; les traiter reste à la direction. Il ne fabrique pas.
+- **Enfourneur** (`oven_operator`) recréé, pour la boulangerie seulement. Le boulanger n'a plus accès au four.
+- Les sites de production sont ceux dont la production est cochée (bloc 1), pas seulement le site principal.
+
+**Matières**
+
+- Demande (`DM-`) du responsable pour l'atelier d'un site, puis bon (`BS-`) du magasinier général, puis réception par l'atelier. Le magasin général ne sert un atelier que sur demande. Les quantités du bon peuvent différer de celles de la demande.
+- Le gérant sert toujours l'atelier de son propre site depuis les emplacements de ce site, sans demande.
+- Une demande et son bon couvrent de 1 à 31 jours. Le reste demeure dans l'atelier ; l'écart sorti / consommé n'est contrôlé qu'à la fin du dernier jour couvert.
+
+**Boulangerie**
+
+- On dit « pâtons » avant la cuisson, « pains cuits » après. Le rendement par sac se mesure sur les pâtons déclarés.
+- Le boulanger peut partir d'un bon confirmé pour préremplir sa pétrissée. Un même bon sert à plusieurs pétrissées.
+- États d'un lot : Pâtons faits, Remis à l'enfourneur, Au four, À répartir, Envoyé aux sites, Clôturé.
+- Pâtons remis ≠ reçus, ou reçus ≠ cuits + rebuts : la saisie est acceptée et ouvre une alerte `dough_gap`, pour la direction et le responsable de production. Motif et photo restent obligatoires pour tout rebut.
+
+**Répartition par site**
+
+- L'enfourneur (pains) ou le pâtissier répartit les pièces conformes entre les sites, le sien compris, en une ou plusieurs fois, jamais plus que le lot (`RP-`).
+- **Le stock n'entre qu'à la réception**, pour la quantité comptée, dans l'emplacement principal du produit, avec le lot et sa date limite. Le gérant ou l'agent du site compte à l'aveugle. Un écart ouvre une alerte `dispatch_gap`, sans être montré à celui qui réceptionne. Qui a réparti ne réceptionne pas.
+- Le bon de livraison (`BL-`) reste le circuit des produits déjà en stock.
+
+**Pâtisserie** : même circuit, sans enfourneur ni pâtons. Le pâtissier ne fait plus les yaourts ni les glaces : leur droit (`production.dairy.operate`) existe, mais aucun rôle ne l'a avant le bloc 4.
+
+**Objectifs** : par site, jour et produit. Réel = pièces conformes du jour. Un jour passé ne se modifie plus.
+
+**Commandes** (`CM-`) : client, produits, quantités, date de livraison, site de production. Chaque ligne va au boulanger ou au pâtissier du site, qui la marque prête. Aucun montant. Une caissière en saisit si elle coche « Responsable de production absent », et ne voit que les siennes ; elle ne les modifie pas.
+
+**Données existantes** (migrations `production_circuit_roles`, `material_requests`, `production_circuit`) : les lots terminés restent en stock et sont clôturés ; ceux au four comptent tous leurs pâtons comme reçus ; les autres attendent la remise du boulanger. Le retour arrière rétablit le schéma, sans les objectifs, commandes, demandes et répartitions.
+
+**Démo** : deux sites de production (SITE-01, SITE-02). Nouveaux comptes `responsable.production`, `enfourneur` (SITE-01) et `enfourneur.site2`. Les yaourts de la démo viennent d'une entrée en stock.

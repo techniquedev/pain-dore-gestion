@@ -30,9 +30,9 @@ return [
         // RG-01 : rendement minimum d'une unité de production (sac de farine), en EPS de 146 g.
         'min_eps_per_batch' => 400,
         // Valeurs par défaut des autres seuils ; la direction les change dans Production (table production_thresholds).
-        'max_scrap_percent' => '2',             // rebuts ÷ baguettes façonnées
+        'max_scrap_percent' => '2',             // rebuts ÷ (pièces conformes + rebuts)
         'max_recipe_gap_percent' => '10',       // consommé contre recette
-        'max_consumption_gap_percent' => '0',   // sorti vers l'atelier contre consommé, par jour
+        'max_consumption_gap_percent' => '0',   // reçu par l'atelier et pas déclaré consommé, à la fin des jours couverts par le bon
         'max_cash_gap' => 0,                    // écart de caisse toléré à la clôture, en FCFA (US-28)
     ],
 

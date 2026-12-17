@@ -28,8 +28,6 @@ final class Navigation
             $groups[$screen['group']][] = [
                 'key' => $screen['key'],
                 'label' => match ($screen['key']) {
-                    'kneading' => 'Lancer une cuisson',
-                    'oven' => 'Fours et résultats',
                     'issues' => 'Envoyer à l’atelier',
                     'stock' => 'État des stocks',
                     'production' => 'Lots et rendements',

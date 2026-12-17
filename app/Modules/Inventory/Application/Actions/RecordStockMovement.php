@@ -48,8 +48,9 @@ final class RecordStockMovement
      * @param  list<MovementLine>  $lines
      * @param  array{type: string, id: string}|null  $reference  ex. ['type' => 'transfer', 'id' => '…']
      * @param  string|null  $permission  droit exigé à la place de celui du type (étapes d'un bon de livraison)
+     * @param  string|null  $permissionSiteId  site où ce droit est vérifié, à la place de celui du lieu de stock (bon de sortie vers l'atelier d'un autre site)
      */
-    public function handle(string $actorId, array $lines, ?array $reference = null, ?DateTimeInterface $occurredAt = null, ?string $permission = null): MovementResult
+    public function handle(string $actorId, array $lines, ?array $reference = null, ?DateTimeInterface $occurredAt = null, ?string $permission = null, ?string $permissionSiteId = null): MovementResult
     {
         if ($lines === []) {
             throw new BusinessRuleViolation('Aucune ligne de mouvement.');
@@ -63,7 +64,7 @@ final class RecordStockMovement
         foreach ($lines as $i => $line) {
             [$sites[$i], $types[$i]] = $this->warehouse($line->warehouseId);
             // Le droit est vérifié sur le site de l'emplacement (un magasinier n'agit que sur ses sites).
-            $this->authorizer->ensure($actorId, $permission ?? $line->type->permission(), $sites[$i]);
+            $this->authorizer->ensure($actorId, $permission ?? $line->type->permission(), $permissionSiteId ?? $sites[$i]);
 
             $info = $this->products->stockInfo($line->productId);
             if ($info === null || ! $info->isActive) {

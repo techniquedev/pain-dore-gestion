@@ -21,8 +21,8 @@ type Filter = 'open' | 'closed' | 'all';
 const statusVariant: Record<AlertRow['status'], BadgeVariant> = { new: 'danger', in_progress: 'warning', closed: 'success' };
 const keep = (filter: Filter, a: AlertRow) => filter === 'all' || (filter === 'closed') === (a.status === 'closed');
 
-/** Pilotage › Alertes : la direction les traite ; le gérant lit les péremptions et les écarts de fond de son site. */
-export default function AlertsIndex({ alerts, can }: { alerts: AlertRow[]; can: { manage: boolean } }) {
+/** Pilotage › Alertes : la direction les traite ; le gérant lit les péremptions et les écarts de fond de son site, le responsable de production celles de production. */
+export default function AlertsIndex({ alerts, can }: { alerts: AlertRow[]; can: { manage: boolean; production: boolean } }) {
     const { errors } = usePage<SharedData>().props;
     const [filter, setFilter] = useState<Filter>('open');
     const [closing, setClosing] = useState<AlertRow | null>(null);
@@ -124,7 +124,9 @@ export default function AlertsIndex({ alerts, can }: { alerts: AlertRow[]; can: 
                 subtitle={
                     can.manage
                         ? 'Livraisons, rendements, rebuts, consommations, péremptions et caisses'
-                        : 'Péremptions et écarts de fond de caisse de votre site, traités par la Direction'
+                        : can.production
+                          ? 'Alertes de production de tous les sites, traitées par la Direction'
+                          : 'Péremptions et écarts de fond de caisse de votre site, traités par la Direction'
                 }
             />
             {errors.action && !closing && (

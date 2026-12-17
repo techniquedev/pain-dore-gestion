@@ -22,8 +22,10 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Pétrissée (US-03, RG-01) : matières sorties du stock de l'atelier boulangerie,
- * baguettes façonnées par format, rendement en EPS par sac, lot « Créé ».
- * Sous le seuil, alerte direction ; le boulanger n'en sait rien.
+ * pâtons par format, rendement en EPS par sac, lot « Pâtons faits » à remettre à l'enfourneur.
+ * Un bon de sortie peut préremplir la saisie, et servir à plusieurs pétrissées s'il couvre plusieurs jours :
+ * le boulanger déclare toujours ce qu'il a vraiment utilisé et fait.
+ * Sous le seuil, alerte (direction, responsable de production) ; le boulanger n'en sait rien.
  */
 final class RecordKneading
 {
@@ -37,73 +39,61 @@ final class RecordKneading
     ) {}
 
     /**
+     * Bons confirmés dont il reste des matières : de quoi préremplir la pétrissée du jour. Pour un bon de
+     * plusieurs jours, la part d'un jour, sans dépasser ce qui reste du bon ni du stock de l'atelier.
+     *
      * @param  list<array<string, mixed>>  $workshops
      * @param  list<array<string, mixed>>  $products
      * @return list<array<string, mixed>>
      */
     public function availableIssues(array $workshops, array $products): array
     {
-        $used = DB::table('production_runs')->whereIn('workshop_id', array_column($workshops, 'id'))
-            ->whereNotNull('workshop_issue_id')->pluck('workshop_issue_id')->flip();
-        $issues = [];
         $recipes = [];
         foreach ($products as $product) {
             if ($product['grams'] !== null) {
-                $id = (string) $product['id'];
-                $recipes[$id] = $this->products->recipeNeeds([$id => 1000]);
+                $recipes[(string) $product['id']] = $this->products->recipeNeeds([(string) $product['id'] => 1000]);
             }
         }
-
-        foreach ($this->stock->confirmedIssues(array_column($workshops, 'id')) as $issue) {
-            if ($used->has($issue['id'])) {
-                continue;
+        $confirmed = $this->stock->confirmedIssues(array_column($workshops, 'id'));
+        $used = [];
+        foreach (DB::table('production_run_inputs as i')->join('production_runs as r', 'r.id', '=', 'i.run_id')->whereIn('r.workshop_issue_id', array_column($confirmed, 'id'))
+            ->groupBy('r.workshop_issue_id', 'i.product_id')->selectRaw('r.workshop_issue_id AS issue_id, i.product_id, SUM(i.quantity) AS quantity')->get() as $row) {
+            $used[(string) $row->issue_id][(string) $row->product_id] = (string) $row->quantity;
+        }
+        $levels = [];
+        $issues = [];
+        foreach ($confirmed as $issue) {
+            $levels[$issue['workshop_id']] ??= $this->stock->levels($issue['workshop_id']);
+            $day = [];
+            foreach ($this->stock->issueQuantities($issue['id']) as $id => $quantity) {
+                $share = Decimal::round(Decimal::div($quantity, $issue['days']), 3);
+                foreach ([Decimal::sub($quantity, $used[$issue['id']][$id] ?? '0'), $levels[$issue['workshop_id']][$id] ?? '0'] as $left) {
+                    $share = Decimal::compare($left, $share) < 0 ? $left : $share;
+                }
+                if (Decimal::compare($share, '0') > 0) {
+                    $day[$id] = Decimal::trim($share);
+                }
             }
-            $quantities = $this->stock->issueQuantities($issue['id']);
-            $infos = $this->products->stockInfos(array_keys($quantities));
+            $infos = $this->products->stockInfos(array_keys($day));
+            if (array_filter($infos, fn (ProductStockInfo $i) => $i->isFlour) === []) {
+                continue;       // plus de farine : le bon est fini
+            }
             $expected = [];
             foreach ($recipes as $productId => $recipe) {
-                $count = $this->expectedPieces($quantities, $recipe, $infos);
+                $count = $this->expectedPieces($day, $recipe, $infos);
                 if ($count > 0 && $count <= 1000000) {
                     $expected[$productId] = $count;
                 }
             }
             $issues[] = $issue + [
                 'materials' => array_values(array_map(fn (ProductStockInfo $info) => [
-                    'name' => $info->name, 'quantity' => $info->display($quantities[$info->id]),
+                    'id' => $info->id, 'name' => $info->name, 'quantity' => $day[$info->id], 'label' => $info->display($day[$info->id]),
                 ], $infos)),
                 'expected' => (object) $expected,
             ];
         }
 
         return $issues;
-    }
-
-    /** @return array{id: string, number: string} */
-    public function fromIssue(string $actorId, string $issueId, string $productId, ?string $comment): array
-    {
-        return Transaction::run(function () use ($actorId, $issueId, $productId, $comment) {
-            $workshopId = $this->stock->lockConfirmedIssue($issueId)
-                ?? throw new BusinessRuleViolation('Confirmer la réception du bon avant de lancer une cuisson.');
-            $this->book->workshop($actorId, $workshopId, [ProductionLine::Bakery]);
-            if (DB::table('production_runs')->where('workshop_issue_id', $issueId)->exists()) {
-                throw new BusinessRuleViolation('Ce bon a déjà servi à lancer une cuisson.');
-            }
-
-            $quantities = $this->stock->issueQuantities($issueId);
-            $count = $this->expectedPieces($quantities, $this->products->recipeNeeds([$productId => 1000]), $this->products->stockInfos(array_keys($quantities)));
-            if ($count === 0) {
-                throw new BusinessRuleViolation('Les matières de ce bon ne permettent pas de produire ce format selon sa recette.');
-            }
-            if ($count > 1000000) {
-                throw new BusinessRuleViolation('Ce bon dépasse la limite de 1 000 000 de pains par cuisson.');
-            }
-            $materials = [];
-            foreach ($quantities as $id => $quantity) {
-                $materials[] = new MaterialInput($id, $quantity, 'stock');
-            }
-
-            return $this->handle($actorId, $workshopId, $materials, [$productId => $count], $comment, $issueId);
-        });
     }
 
     /**
@@ -116,7 +106,7 @@ final class RecordKneading
         $pieces = [];
         foreach ($recipe ?? [] as $id => $need) {
             if (($infos[$id]->isFlour ?? false) && Decimal::compare($need, '0') > 0) {
-                $pieces[] = (int) Decimal::div(Decimal::mul($quantities[$id], 1000), $need);
+                $pieces[] = (int) Decimal::div(Decimal::mul($quantities[$id] ?? '0', 1000), $need);
             }
         }
 
@@ -125,7 +115,8 @@ final class RecordKneading
 
     /**
      * @param  list<MaterialInput>  $materials
-     * @param  array<string, int>  $shaped  produit => baguettes façonnées
+     * @param  array<string, int>  $shaped  produit => pâtons
+     * @param  string|null  $issueId  bon de sortie qui a prérempli la saisie
      * @return array{id: string, number: string}
      */
     public function handle(string $actorId, string $workshopId, array $materials, array $shaped, ?string $comment = null, ?string $issueId = null): array
@@ -143,46 +134,43 @@ final class RecordKneading
         $minimum = (int) $this->thresholds->for($workshop['site_id'])['min_eps_per_bag'];
 
         return Transaction::run(function () use ($actorId, $workshop, $inputs, $infos, $shaped, $comment, $yield, $minimum, $issueId) {
+            if ($issueId !== null && $this->stock->lockConfirmedIssue($issueId) !== $workshop['id']) {
+                throw new BusinessRuleViolation('Ce bon n’est pas confirmé par votre atelier.');
+            }
             $number = $this->codes->batch();
             $run = $this->book->run($actorId, Permissions::BAKERY_OPERATE, $workshop, $inputs, null, "Pétrissée {$number}", [
-                'dough_grams' => $issueId === null ? Decimal::round($yield->doughGrams, 3) : null,
-                'eps' => $issueId === null ? $yield->eps() : null,
+                'dough_grams' => Decimal::round($yield->doughGrams, 3),
+                'eps' => $yield->eps(),
                 'flour_bags' => Decimal::round($yield->bags, 3),
-                'yield_per_bag' => $issueId === null ? $yield->perBag() : null,
+                'yield_per_bag' => $yield->perBag(),
                 'min_yield' => $minimum, 'comment' => ProductionBook::comment($comment),
-                'workshop_issue_id' => $issueId, 'expected_pieces' => $issueId === null ? null : array_sum($shaped),
+                'workshop_issue_id' => $issueId, 'expected_pieces' => $this->expected($inputs, $shaped),
             ]);
             $id = $this->book->batch($actorId, $run, $number, $workshop, $shaped, $infos, null);
             $this->book->unissuedAlert($actorId, $run, $workshop, ['type' => ProductionBook::BATCH, 'id' => $id, 'number' => $number], [$number]);
 
-            if ($issueId === null) {
-                $this->checkYield($actorId, $workshop['site_id'], $id, $number, $yield, $minimum);
-            }
+            $this->checkYield($actorId, $workshop['site_id'], $id, $number, $yield, $minimum);
 
             return ['id' => $id, 'number' => $number];
         });
     }
 
-    /** @param array<string, int> $shaped */
-    public function recordActualYield(string $actorId, string $runId, string $siteId, string $batchId, string $number, array $shaped): void
+    /**
+     * Pâtons attendus d'après la recette et la farine déclarée, pour information. Un seul format, sinon null.
+     *
+     * @param  array<string, array{info: ProductStockInfo, quantity: string}>  $inputs
+     * @param  array<string, int>  $shaped
+     */
+    private function expected(array $inputs, array $shaped): ?int
     {
-        $quantities = DB::table('production_run_inputs')->where('run_id', $runId)->pluck('quantity', 'product_id')->all();
-        $inputs = [];
-        foreach ($this->products->stockInfos(array_keys($quantities)) as $id => $info) {
-            $inputs[$id] = ['info' => $info, 'quantity' => (string) $quantities[$id]];
+        if (count($shaped) !== 1) {
+            return null;
         }
-        $pieces = [];
-        foreach ($this->products->stockInfos(array_keys($shaped)) as $id => $info) {
-            $grams = $info->unitWeightGrams ?? throw new BusinessRuleViolation("{$info->title()} n’a pas de grammage.");
-            $pieces[] = ['pieces' => $shaped[$id], 'grams' => $grams];
-        }
-        $yield = BakeryYield::of($pieces, $this->flourKg($inputs));
-        $minimum = (int) DB::table('production_runs')->where('id', $runId)->value('min_yield');
-        $this->book->recordYield($actorId, $runId, $siteId, [
-            'dough_grams' => Decimal::round($yield->doughGrams, 3),
-            'eps' => $yield->eps(), 'yield_per_bag' => $yield->perBag(),
-        ]);
-        $this->checkYield($actorId, $siteId, $batchId, $number, $yield, $minimum);
+        $count = $this->expectedPieces(
+            array_map(fn (array $i) => $i['quantity'], $inputs), $this->products->recipeNeeds([(string) array_key_first($shaped) => 1000]), array_map(fn (array $i) => $i['info'], $inputs),
+        );
+
+        return $count > 0 && $count <= 1000000 ? $count : null;
     }
 
     private function checkYield(string $actorId, string $siteId, string $batchId, string $number, BakeryYield $yield, int $minimum): void

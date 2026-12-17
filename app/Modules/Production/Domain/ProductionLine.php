@@ -22,9 +22,29 @@ enum ProductionLine: string
         };
     }
 
-    /** Droit de saisie. */
+    /** Droit de saisie : matières utilisées et production. */
     public function permission(): string
     {
-        return $this === self::Bakery ? Permissions::BAKERY_OPERATE : Permissions::PASTRY_OPERATE;
+        return match ($this) {
+            self::Bakery => Permissions::BAKERY_OPERATE,
+            self::Pastry => Permissions::PASTRY_OPERATE,
+            self::Dairy => Permissions::DAIRY_OPERATE,
+        };
+    }
+
+    /** Droit de répartir la production par site : l'enfourneur pour les pains, l'atelier pour le reste. */
+    public function dispatchPermission(): string
+    {
+        return $this === self::Bakery ? Permissions::OVEN_OPERATE : $this->permission();
+    }
+
+    /**
+     * Lignes suivies par les objectifs et les commandes ; yaourts et glaces ont leur propre circuit.
+     *
+     * @return list<self>
+     */
+    public static function planned(): array
+    {
+        return [self::Bakery, self::Pastry];
     }
 }

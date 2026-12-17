@@ -64,7 +64,7 @@ final class WorkshopIssues
     {
         $warehouses = DB::table('warehouses')->whereIn('site_id', $this->storeSites($userId))->where('is_active', true)->whereNull('deleted_at')
             ->orderBy('code')->get(['id', 'site_id', 'code', 'name', 'type']);
-        $map = fn (stdClass $w) => ['id' => (string) $w->id, 'code' => (string) $w->code, 'name' => (string) $w->name, 'site_id' => (string) $w->site_id];
+        $map = fn (stdClass $w) => ['id' => (string) $w->id, 'code' => (string) $w->code, 'name' => (string) $w->name, 'site_id' => (string) $w->site_id, 'type' => (string) $w->type];
         $stores = array_values($warehouses->whereIn('type', WarehouseType::stores())->map($map)->all());
         $levels = [];
         foreach (DB::table('stock_levels')->whereIn('warehouse_id', array_column($stores, 'id'))->where('quantity', '>', 0)->get() as $l) {
@@ -117,7 +117,8 @@ final class WorkshopIssues
         $rows = DB::table('workshop_issues as i')->join('warehouses as f', 'f.id', '=', 'i.from_warehouse_id')->join('warehouses as w', 'w.id', '=', 'i.workshop_id')
             ->whereIn("i.{$column}", $ids)
             ->orderByRaw("CASE WHEN i.status = 'issued' THEN 0 ELSE 1 END")->orderByDesc('i.created_at')->orderByDesc('i.number')->limit(200)
-            ->get(['i.*', 'f.name as from_name', 'w.name as workshop_name', 'w.code as workshop_code', 'w.type as workshop_type']);
+            ->leftJoin('material_requests as r', 'r.id', '=', 'i.request_id')
+            ->get(['i.*', 'f.name as from_name', 'w.name as workshop_name', 'w.code as workshop_code', 'w.type as workshop_type', 'r.number as request_number']);
         $lines = DB::table('workshop_issue_lines as l')->leftJoin('stock_lots as s', 's.id', '=', 'l.lot_id')
             ->whereIn('l.issue_id', $rows->pluck('id')->all())->orderBy('l.position')->get(['l.*', 's.lot_number', 's.expires_on']);
         $infos = $this->products->stockInfos(array_values($lines->map(fn (stdClass $l) => (string) $l->product_id)->unique()->all()));
@@ -137,6 +138,8 @@ final class WorkshopIssues
             'decided_at' => $i->decided_at === null ? null : $iso((string) $i->decided_at),
             'decided_by' => $names[(string) $i->decided_by] ?? null,
             'refusal_reason' => $i->refusal_reason,
+            'days' => (int) $i->days,
+            'request_number' => $i->request_number,
             'bakery' => $i->workshop_type === WarehouseType::WorkshopBakery->value,
             'can_decide' => $decides && $i->status === IssueStatus::Issued->value && (string) $i->created_by !== $userId,
             'lines' => array_values($lines->where('issue_id', $i->id)->map(function (stdClass $l) use ($infos) {

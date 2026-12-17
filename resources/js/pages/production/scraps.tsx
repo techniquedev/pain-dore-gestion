@@ -59,11 +59,11 @@ const columns: Column<Row>[] = [
     },
 ];
 
-/** Rebuts des lots que le boulanger a pétris ou cuits. */
+/** Rebuts des lots que l'opérateur a faits, reçus au four ou cuits. */
 export default function Scraps({ scraps }: { scraps: Row[] }) {
     return (
         <AppLayout title="Suivi des rebuts">
-            <PageHeader icon={SCREEN_ICONS.scraps} title="Suivi des rebuts" subtitle="Les rebuts des lots que vous avez pétris ou cuits" />
+            <PageHeader icon={SCREEN_ICONS.scraps} title="Suivi des rebuts" subtitle="Les rebuts des lots sur lesquels vous avez travaillé" />
             <div className="mb-6 grid grid-cols-2 gap-4 xl:grid-cols-4">
                 {REASONS.map(([reason, label]) => (
                     <KpiCard

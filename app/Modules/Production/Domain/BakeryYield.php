@@ -9,7 +9,7 @@ use App\Modules\Shared\Domain\Decimal;
 /**
  * Rendement d'une pétrissée (RG-01).
  *
- *   poids de pâte = Σ (baguettes façonnées × grammage)
+ *   poids de pâte = Σ (pâtons × grammage)
  *   EPS           = poids de pâte ÷ 146 g
  *   rendement     = EPS ÷ nombre de sacs de farine
  *

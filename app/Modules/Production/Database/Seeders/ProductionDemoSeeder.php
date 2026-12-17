@@ -9,13 +9,18 @@ use App\Modules\Identity\Application\Sites;
 use App\Modules\Inventory\Application\Actions\DecideIssue;
 use App\Modules\Inventory\Application\Actions\IssueMaterials;
 use App\Modules\Inventory\Application\Actions\RecordStockMovement;
+use App\Modules\Inventory\Application\Actions\RequestMaterials;
 use App\Modules\Inventory\Application\Data\DeliveryLine;
 use App\Modules\Inventory\Application\Data\MovementLine;
 use App\Modules\Inventory\Domain\MovementType;
+use App\Modules\Production\Application\Actions\DispatchBatch;
+use App\Modules\Production\Application\Actions\HandDough;
+use App\Modules\Production\Application\Actions\ReceiveDispatch;
 use App\Modules\Production\Application\Actions\RecordBaking;
 use App\Modules\Production\Application\Actions\RecordKneading;
 use App\Modules\Production\Application\Actions\RecordWorkshopProduction;
-use App\Modules\Production\Application\Actions\SendToOven;
+use App\Modules\Production\Application\Actions\SaveOrder;
+use App\Modules\Production\Application\Actions\SaveTargets;
 use App\Modules\Production\Application\Data\BakingEntry;
 use App\Modules\Production\Application\Data\MaterialInput;
 use App\Modules\Production\Application\Data\ScrapEntry;
@@ -29,15 +34,18 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * Production sur les deux sites de production de la démonstration. SITE-01, trois jours, joués par les Actions avec les comptes de
- * démonstration, à leur date :
- * - J-3 : pétrissée normale, cuisson sans dépassement ;
- * - J-2 : pétrissée sous 400 EPS par sac (alerte) ;
- * - J-1 : cuisson au-dessus de 2 % de rebuts (alerte), yaourts avec lot et DLC ;
- * - aujourd'hui : un lot au four, un bon de sortie à confirmer.
- * SITE-02, aujourd'hui : un lot au four et une fournée de croissants.
- * Les emplacements reçoivent d'abord ce qui sera sorti : leurs stocks de départ
- * restent ceux de la maquette. Idempotent : rien n'est créé s'il existe un lot.
+ * Circuit de production des deux sites de production de la démonstration (décision du 17/12/2026), joué par les
+ * Actions avec les comptes de démonstration, à leur date : demande du responsable de production, bon du magasinier
+ * général, pâtons du boulanger, four et répartition de l'enfourneur, réception par les sites.
+ * SITE-01, un bon de 3 jours pour la boulangerie :
+ * - J-3 : pétrissée normale, pains répartis entre SITE-01 et SITE-02 ;
+ * - J-2 : pétrissée sous 400 EPS par sac (alerte) ; SITE-03 compte 5 pains de moins (alerte) ;
+ * - J-1 : 5 pâtons non retrouvés et plus de 2 % de rebuts (deux alertes) ; croissants, répartis en partie ;
+ * - aujourd'hui : un lot au four, un bon à confirmer.
+ * SITE-02, aujourd'hui : pâtons remis à l'enfourneur, croissants (un envoi reste à confirmer par SITE-01), une demande à préparer.
+ * Objectifs d'hier et d'aujourd'hui, deux commandes. Les yaourts ne passent plus par la pâtissière : ils entrent en stock par un mouvement.
+ * Le magasin général reçoit d'abord ce qui sera sorti : ses stocks de départ restent ceux de la maquette.
+ * Idempotent : rien n'est créé s'il existe un lot.
  */
 final class ProductionDemoSeeder extends Seeder
 {
@@ -47,19 +55,12 @@ final class ProductionDemoSeeder extends Seeder
     /** Matières d'une pétrissée de 2 sacs : farine, levure, sel, glace. */
     private const DOUGH = ['MP-0001' => '100', 'MP-0002' => '1', 'MP-0003' => '2', 'MP-0008' => '20'];
 
-    private const YOGURT = ['MP-0004' => '2', 'MP-0005' => '3', 'MP-0009' => '0.1', 'MP-0010' => '200'];
-
     /** Une fournée de croissants (REC-0002). */
     private const CROISSANTS = ['MP-0001' => '10', 'MP-0002' => '0.3', 'MP-0003' => '0.2', 'MP-0004' => '1', 'MP-0005' => '0.5', 'MP-0006' => '30', 'MP-0007' => '5'];
 
-    /** Réserves des emplacements pour les matières que la maquette n'y place pas. */
-    private const ICE_RESERVE = ['MP-0008' => '100'];
+    private const STORE = 'SITE-01/central_store';
 
-    private const YOGURT_RESERVE = ['MP-0009' => '2', 'MP-0010' => '1000'];
-
-    private const STORE = 'SITE-01/bakery_pastry';
-
-    private const OVEN = 'SITE-01/workshop_bakery';
+    private const BAKERY = 'SITE-01/workshop_bakery';
 
     /** @var array<string, string> */
     private array $skus = [];
@@ -67,36 +68,45 @@ final class ProductionDemoSeeder extends Seeder
     /** @var array<string, string> « SITE-01/bakery_pastry » => lieu de stock */
     private array $warehouses = [];
 
+    /** @var array<string, string> compte court => utilisateur */
+    private array $users = [];
+
     public function __construct(
         private readonly Accounts $accounts,
         private readonly Sites $sites,
         private readonly ProductLookup $products,
         private readonly RecordStockMovement $movements,
+        private readonly RequestMaterials $request,
         private readonly IssueMaterials $issue,
         private readonly DecideIssue $decide,
         private readonly RecordKneading $knead,
-        private readonly SendToOven $oven,
+        private readonly HandDough $dough,
         private readonly RecordBaking $bake,
         private readonly RecordWorkshopProduction $produce,
+        private readonly DispatchBatch $dispatch,
+        private readonly ReceiveDispatch $receive,
+        private readonly SaveTargets $targets,
+        private readonly SaveOrder $orders,
     ) {}
 
     public function run(): void
     {
-        $director = $this->accounts->idByEmail('directeur@paindore.demo');
-        $storekeeper = $this->accounts->idByEmail('magasinier.central@paindore.demo');
-        $baker = $this->accounts->idByEmail('boulanger@paindore.demo');
-        $pastry = $this->accounts->idByEmail('patissiere@paindore.demo');
-        $manager2 = $this->accounts->idByEmail('gerant@paindore.demo');
-        $baker2 = $this->accounts->idByEmail('boulanger.site2@paindore.demo');
-        $pastry2 = $this->accounts->idByEmail('patissiere.site2@paindore.demo');
-        if ($director === null || $storekeeper === null || $baker === null || $pastry === null || $manager2 === null || $baker2 === null || $pastry2 === null || DB::table('production_batches')->exists()) {
+        foreach (['directeur', 'responsable.production', 'magasinier.central', 'boulanger', 'enfourneur', 'patissiere', 'boulanger.site2', 'enfourneur.site2',
+            'patissiere.site2', 'gerant', 'gerant.site1', 'agent.site3', 'caissiere'] as $account) {
+            $id = $this->accounts->idByEmail("{$account}@paindore.demo");
+            if ($id === null) {
+                return;
+            }
+            $this->users[$account] = $id;
+        }
+        if (DB::table('production_batches')->exists()) {
             return;
         }
         foreach ([...$this->products->rawMaterials(), ...$this->products->finishedProducts()] as $p) {
             $this->skus[$p->sku] = $p->id;
         }
         foreach (['SITE-01', 'SITE-02'] as $code) {
-            foreach (DB::table('warehouses')->where('site_id', $this->sites->findByCode($code)['id'] ?? null)->where('is_active', true)->get(['id', 'type']) as $w) {
+            foreach (DB::table('warehouses')->where('site_id', $this->site($code))->where('is_active', true)->get(['id', 'type']) as $w) {
                 $this->warehouses["{$code}/{$w->type}"] = (string) $w->id;
             }
         }
@@ -106,54 +116,75 @@ final class ProductionDemoSeeder extends Seeder
         $at = fn (int $daysAgo, int $hour) => Date::setTestNow($now->subDays($daysAgo)->setTime($hour, 0));
         $frozen = Date::hasTestNow() ? Date::getTestNow() : null;
         try {
-            DB::transaction(function () use ($director, $storekeeper, $baker, $pastry, $manager2, $baker2, $pastry2, $at, $now) {
+            DB::transaction(function () use ($at, $now) {
                 $at(3, 5);
-                $this->supply($director, self::STORE, [self::ICE_RESERVE, self::DOUGH, self::DOUGH, self::DOUGH, self::DOUGH]);
-                $this->supply($director, 'SITE-01/dairy', [self::YOGURT_RESERVE, self::YOGURT]);
+                // Les bons confirmés seulement : le bon en attente et la demande à préparer ne sortent encore rien.
+                $this->supply([...array_fill(0, 5, self::DOUGH), ...array_fill(0, 2, self::CROISSANTS)]);
 
+                // Un seul bon pour trois jours : le reste attend dans l'atelier.
+                $this->issued('boulanger', self::BAKERY, self::DOUGH, 3);
                 // 165 kg de pâte, soit 565 EPS par sac ; 12 rebuts sur 1 250 = 0,96 %.
                 $at(3, 6);
-                $this->issued($storekeeper, $baker, self::STORE, self::OVEN, self::DOUGH);
-                $batch = $this->kneading($baker, ['PF-0001' => 800, 'PF-0002' => 450]);
+                $batch = $this->kneading('boulanger', ['PF-0001' => 800, 'PF-0002' => 450]);
                 $at(3, 8);
-                $this->baking($baker, $batch, [[791, [[9, ScrapReason::Burnt]]], [447, [[3, ScrapReason::Dropped]]]]);
+                $this->baking('enfourneur', $batch, [[791, [[9, ScrapReason::Burnt]]], [447, [[3, ScrapReason::Dropped]]]]);
+                $this->dispatched('enfourneur', $batch, ['SITE-01' => [500, 300], 'SITE-02' => [291, 147]], ['SITE-01' => 'gerant.site1', 'SITE-02' => 'gerant']);
 
-                // 700 × 150 g = 105 kg, soit 360 EPS par sac : sous le seuil de 400.
+                // 700 × 150 g = 105 kg, soit 360 EPS par sac : sous le seuil de 400. SITE-03 compte 5 pains de moins.
                 $at(2, 6);
-                $this->issued($storekeeper, $baker, self::STORE, self::OVEN, self::DOUGH);
-                $batch = $this->kneading($baker, ['PF-0001' => 700], 'Pâte trop ferme, une partie mise de côté.');
+                $batch = $this->kneading('boulanger', ['PF-0001' => 700], 'Pâte trop ferme, une partie mise de côté.');
                 $at(2, 8);
-                $this->baking($baker, $batch, [[695, [[5, ScrapReason::Deformed]]]]);
+                $this->baking('enfourneur', $batch, [[695, [[5, ScrapReason::Deformed]]]]);
+                $this->dispatched('enfourneur', $batch, ['SITE-01' => [400], 'SITE-03' => [295]], ['SITE-01' => 'gerant.site1', 'SITE-03' => 'agent.site3'], ['SITE-03' => 5]);
 
-                // 40 rebuts sur 1 000 = 4 % : au-dessus du seuil de 2 %.
+                // 955 cuits + 40 rebuts pour 1 000 pâtons : 5 manquent, et 4 % de rebuts pour un seuil de 2 %.
                 $at(1, 6);
-                $this->issued($storekeeper, $baker, self::STORE, self::OVEN, self::DOUGH);
-                $batch = $this->kneading($baker, ['PF-0001' => 1000]);
+                $this->goals('SITE-01', ['PF-0001' => 1000, 'PF-0005' => 150]);
+                $batch = $this->kneading('boulanger', ['PF-0001' => 1000]);
                 $at(1, 8);
-                $this->baking($baker, $batch, [[960, [[32, ScrapReason::Burnt], [8, ScrapReason::Deformed]]]]);
-                $this->issued($storekeeper, $pastry, 'SITE-01/dairy', 'SITE-01/workshop_dairy', self::YOGURT);
+                $this->baking('enfourneur', $batch, [[955, [[32, ScrapReason::Burnt], [8, ScrapReason::Deformed]]]]);
+                $this->dispatched('enfourneur', $batch, ['SITE-01' => [700], 'SITE-02' => [255]], ['SITE-01' => 'gerant.site1', 'SITE-02' => 'gerant']);
+                $this->yogurts(200);
                 $at(1, 10);
-                $this->produce->handle($pastry, $this->warehouses['SITE-01/workshop_dairy'], $this->materials(self::YOGURT), [$this->skus['PF-0011'] => 200]);
+                $this->issued('patissiere', 'SITE-01/workshop_pastry', self::CROISSANTS);
+                $batch = $this->croissants('patissiere', 'SITE-01/workshop_pastry', 148, 2);
+                // 48 croissants restent à répartir.
+                $this->dispatched('patissiere', $batch, ['SITE-01' => [100]], ['SITE-01' => 'gerant.site1']);
 
                 Date::setTestNow($now);
-                $this->issued($storekeeper, $baker, self::STORE, self::OVEN, self::DOUGH);
-                $this->oven->handle($baker, $this->kneading($baker, ['PF-0001' => 600, 'PF-0004' => 500]));
-                $this->issue->handle($storekeeper, $this->warehouses[self::STORE], $this->warehouses[self::OVEN], $this->lines(self::DOUGH));
+                $this->goals('SITE-01', ['PF-0001' => 600, 'PF-0004' => 500, 'PF-0005' => 150]);
+                $this->goals('SITE-02', ['PF-0001' => 800, 'PF-0002' => 450, 'PF-0005' => 160]);
+                $this->issued('boulanger', self::BAKERY, self::DOUGH);
+                $batch = $this->kneading('boulanger', ['PF-0001' => 600, 'PF-0004' => 500]);
+                $this->toOven('enfourneur', $batch);
+                $this->prepared(self::BAKERY, self::DOUGH);
 
-                // SITE-02 : le gérant sert les ateliers, il n'y a pas de magasinier.
-                $this->supply($director, 'SITE-02/bakery_pastry', [self::DOUGH, self::CROISSANTS]);
-                $this->issued($manager2, $baker2, 'SITE-02/bakery_pastry', 'SITE-02/workshop_bakery', self::DOUGH);
-                $this->oven->handle($baker2, $this->kneading($baker2, ['PF-0001' => 800, 'PF-0002' => 450], workshop: 'SITE-02/workshop_bakery'));
-                $this->issued($manager2, $pastry2, 'SITE-02/bakery_pastry', 'SITE-02/workshop_pastry', self::CROISSANTS);
-                $this->produce->handle($pastry2, $this->warehouses['SITE-02/workshop_pastry'], $this->materials(self::CROISSANTS), [$this->skus['PF-0005'] => 150]);
+                // SITE-02 : mêmes étapes, sous le même responsable de production et le même magasinier général.
+                $this->issued('boulanger.site2', 'SITE-02/workshop_bakery', self::DOUGH);
+                $batch = $this->kneading('boulanger.site2', ['PF-0001' => 800, 'PF-0002' => 450], workshop: 'SITE-02/workshop_bakery');
+                $this->dough->hand($this->users['boulanger.site2'], $batch);
+                $this->issued('patissiere.site2', 'SITE-02/workshop_pastry', self::CROISSANTS);
+                $batch = $this->croissants('patissiere.site2', 'SITE-02/workshop_pastry', 150);
+                $this->dispatched('patissiere.site2', $batch, ['SITE-02' => [100], 'SITE-01' => [50]], ['SITE-02' => 'gerant']);
+                $this->requested('SITE-02/workshop_pastry', self::CROISSANTS, 2);
+
+                $tomorrow = $now->setTimezone((string) config('pain_dore.timezone_display', 'Africa/Porto-Novo'))->addDay()->format('Y-m-d');
+                $this->orders->create($this->users['responsable.production'], $this->site('SITE-01'), 'Hôtel du Lac (démonstration)', $tomorrow,
+                    [$this->skus['PF-0001'] => 120, $this->skus['PF-0005'] => 60], 'Livrer avant 7 h.');
+                $this->orders->create($this->users['caissiere'], $this->site('SITE-02'), 'Mme Adjovi (démonstration)', $tomorrow, [$this->skus['PF-0005'] => 40], null, true);
             });
         } finally {
             Date::setTestNow($frozen);
         }
     }
 
-    /** @param list<array<string, string>> $needs matières à faire entrer, additionnées */
-    private function supply(string $director, string $store, array $needs): void
+    private function site(string $code): string
+    {
+        return (string) ($this->sites->findByCode($code)['id'] ?? '');
+    }
+
+    /** @param list<array<string, string>> $needs matières à faire entrer au magasin général, additionnées */
+    private function supply(array $needs): void
     {
         $supply = [];
         foreach ($needs as $quantities) {
@@ -161,47 +192,141 @@ final class ProductionDemoSeeder extends Seeder
                 $supply[$sku] = Decimal::round(Decimal::add($supply[$sku] ?? '0', $quantity), 3);
             }
         }
-        $this->movements->handle($director, array_map(fn (string $sku, string $quantity) => new MovementLine(
-            $this->warehouses[$store], $this->skus[$sku], MovementType::In, $quantity, 'Approvisionnement (démonstration)',
+        $this->movements->handle($this->users['directeur'], array_map(fn (string $sku, string $quantity) => new MovementLine(
+            $this->warehouses[self::STORE], $this->skus[$sku], MovementType::In, $quantity, 'Approvisionnement (démonstration)',
         ), array_keys($supply), array_values($supply)));
     }
 
-    /** @param array<string, string> $quantities */
-    private function issued(string $storekeeper, string $operator, string $store, string $workshop, array $quantities): void
+    /** Yaourts déjà faits : leur production aura son propre circuit. */
+    private function yogurts(int $count): void
     {
-        $issue = $this->issue->handle($storekeeper, $this->warehouses[$store], $this->warehouses[$workshop], $this->lines($quantities));
-        $this->decide->confirm($operator, $issue['id']);
+        $info = $this->products->stockInfo($this->skus['PF-0011']);
+        $this->movements->handle($this->users['directeur'], [new MovementLine(
+            $this->warehouses['SITE-01/dairy'], $this->skus['PF-0011'], MovementType::In, (string) $count, 'Yaourts du jour (démonstration)',
+            lots: [['lot_number' => 'YA-DEMO-01', 'expires_on' => CarbonImmutable::now('UTC')->addDays($info->shelfLifeDays ?? 14)->format('Y-m-d'), 'quantity' => (string) $count]],
+        )]);
     }
 
-    /** @param array<string, int> $shaped */
-    private function kneading(string $baker, array $shaped, ?string $comment = null, string $workshop = self::OVEN): string
+    /**
+     * Demande du responsable de production, en quantités d'un jour.
+     *
+     * @param  array<string, string>  $daily
+     */
+    private function requested(string $workshop, array $daily, int $days = 1): string
+    {
+        $today = CarbonImmutable::now((string) config('pain_dore.timezone_display', 'Africa/Porto-Novo'))->format('Y-m-d');
+
+        return $this->request->handle($this->users['responsable.production'], $this->warehouses[$workshop], $today, $days, $this->lines($daily, $days))['id'];
+    }
+
+    /**
+     * Demande, puis bon du magasinier général.
+     *
+     * @param  array<string, string>  $daily
+     */
+    private function prepared(string $workshop, array $daily, int $days = 1): string
+    {
+        return $this->issue->handle($this->users['magasinier.central'], $this->warehouses[self::STORE], $this->warehouses[$workshop],
+            $this->lines($daily, $days), $days, $this->requested($workshop, $daily, $days))['id'];
+    }
+
+    /** @param array<string, string> $daily */
+    private function issued(string $operator, string $workshop, array $daily, int $days = 1): void
+    {
+        $this->decide->confirm($this->users[$operator], $this->prepared($workshop, $daily, $days));
+    }
+
+    /** @param array<string, int> $quantities */
+    private function goals(string $site, array $quantities): void
+    {
+        $today = CarbonImmutable::now((string) config('pain_dore.timezone_display', 'Africa/Porto-Novo'))->format('Y-m-d');
+        $this->targets->handle($this->users['responsable.production'], $this->site($site), $today, $this->pieces($quantities));
+    }
+
+    /**
+     * @param  array<string, int>  $quantities
+     * @return array<string, int>
+     */
+    private function pieces(array $quantities): array
     {
         $pieces = [];
-        foreach ($shaped as $sku => $count) {
+        foreach ($quantities as $sku => $count) {
             $pieces[$this->skus[$sku]] = $count;
         }
 
-        return $this->knead->handle($baker, $this->warehouses[$workshop], $this->materials(self::DOUGH), $pieces, $comment)['id'];
+        return $pieces;
+    }
+
+    /** @return list<string> */
+    private function batchLines(string $batchId): array
+    {
+        return array_map(fn (mixed $id) => (string) $id, array_values(DB::table('production_batch_lines')->where('batch_id', $batchId)->orderBy('position')->pluck('id')->all()));
+    }
+
+    /** @param array<string, int> $shaped */
+    private function kneading(string $baker, array $shaped, ?string $comment = null, string $workshop = self::BAKERY): string
+    {
+        return $this->knead->handle($this->users[$baker], $this->warehouses[$workshop], $this->materials(self::DOUGH), $this->pieces($shaped), $comment)['id'];
+    }
+
+    /** Remise par le boulanger du site, puis pâtons comptés justes par l'enfourneur. */
+    private function toOven(string $oven, string $batchId): void
+    {
+        $this->dough->hand((string) DB::table('production_batches')->where('id', $batchId)->value('kneaded_by'), $batchId);
+        $this->dough->receive($this->users[$oven], $batchId, array_map(fn (mixed $q) => (int) $q,
+            DB::table('production_batch_lines')->where('batch_id', $batchId)->pluck('shaped_quantity', 'id')->all()));
     }
 
     /** @param list<array{0: int, 1: list<array{0: int, 1: ScrapReason}>}> $results conformes et rebuts, dans l'ordre des formats */
-    private function baking(string $baker, string $batchId, array $results): void
+    private function baking(string $oven, string $batchId, array $results): void
     {
-        $this->oven->handle($baker, $batchId);
+        $this->toOven($oven, $batchId);
         $entries = [];
-        foreach (DB::table('production_batch_lines')->where('batch_id', $batchId)->orderBy('position')->pluck('id') as $i => $lineId) {
-            $entries[(string) $lineId] = new BakingEntry($results[$i][0], array_map(fn (array $s) => new ScrapEntry($s[0], $s[1], self::PHOTO), $results[$i][1]));
+        foreach ($this->batchLines($batchId) as $i => $lineId) {
+            $entries[$lineId] = new BakingEntry($results[$i][0], array_map(fn (array $s) => new ScrapEntry($s[0], $s[1], self::PHOTO), $results[$i][1]));
         }
-        $this->bake->handle($baker, $batchId, $entries);
+        $this->bake->handle($this->users[$oven], $batchId, $entries);
+    }
+
+    private function croissants(string $pastry, string $workshop, int $good, int $burnt = 0): string
+    {
+        $number = $this->produce->handle($this->users[$pastry], $this->warehouses[$workshop], $this->materials(self::CROISSANTS), [
+            $this->skus['PF-0005'] => new BakingEntry($good, $burnt === 0 ? [] : [new ScrapEntry($burnt, ScrapReason::Burnt, self::PHOTO)]),
+        ])[0];
+
+        return (string) DB::table('production_batches')->where('number', $number)->value('id');
+    }
+
+    /**
+     * Répartit un lot, puis fait confirmer chaque site qui a un réceptionnaire.
+     *
+     * @param  array<string, list<int>>  $quantities  site => pièces, dans l'ordre des formats
+     * @param  array<string, string>  $receivers  site => compte
+     * @param  array<string, int>  $missing  site => pièces en moins sur la première ligne
+     */
+    private function dispatched(string $sender, string $batchId, array $quantities, array $receivers, array $missing = []): void
+    {
+        $lines = $this->batchLines($batchId);
+        $sites = [];
+        foreach ($quantities as $code => $pieces) {
+            $sites[$this->site($code)] = array_combine(array_slice($lines, 0, count($pieces)), $pieces);
+        }
+        $numbers = array_combine(array_keys($quantities), $this->dispatch->handle($this->users[$sender], $batchId, $sites));
+        foreach ($receivers as $code => $account) {
+            $id = (string) DB::table('production_dispatches')->where('number', $numbers[$code])->value('id');
+            $received = array_map(fn (mixed $q) => (int) $q, DB::table('production_dispatch_lines')->where('dispatch_id', $id)->orderBy('position')->pluck('sent_quantity', 'id')->all());
+            $received[array_key_first($received)] -= $missing[$code] ?? 0;
+            $this->receive->handle($this->users[$account], $id, $received);
+        }
     }
 
     /**
      * @param  array<string, string>  $quantities
      * @return list<DeliveryLine>
      */
-    private function lines(array $quantities): array
+    private function lines(array $quantities, int $days): array
     {
-        return array_map(fn (string $sku, string $q) => new DeliveryLine($this->skus[$sku], $q), array_keys($quantities), array_values($quantities));
+        return array_map(fn (string $sku, string $q) => new DeliveryLine($this->skus[$sku], Decimal::trim(Decimal::mul($q, $days))), array_keys($quantities), array_values($quantities));
     }
 
     /**

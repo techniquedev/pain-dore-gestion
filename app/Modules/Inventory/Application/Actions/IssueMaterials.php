@@ -8,10 +8,12 @@ use App\Modules\Identity\Application\AuditTrail;
 use App\Modules\Identity\Application\Authorizer;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Inventory\Application\Data\DeliveryLine;
+use App\Modules\Inventory\Application\MaterialRequests;
 use App\Modules\Inventory\Application\StockLots;
 use App\Modules\Inventory\Application\StockUnits;
 use App\Modules\Inventory\Application\WorkshopIssues;
 use App\Modules\Inventory\Domain\IssueStatus;
+use App\Modules\Inventory\Domain\RequestStatus;
 use App\Modules\Inventory\Domain\WarehouseType;
 use App\Modules\Shared\Application\CodeGenerator;
 use App\Modules\Shared\Application\Contracts\Outbox;
@@ -23,8 +25,11 @@ use App\Modules\Shared\Domain\Quantity;
 use Illuminate\Support\Facades\DB;
 
 /**
- * US-20, première validation : le magasinier général (site principal) ou le gérant émet un
- * bon de sortie vers un atelier de son site, depuis le magasin général ou un des trois emplacements. Le stock ne bouge qu'à la confirmation de l'atelier.
+ * US-20, première validation. Le stock ne bouge qu'à la confirmation de l'atelier. Deux circuits :
+ * - sur demande du responsable de production : le magasinier général prépare le bon au magasin général, pour
+ *   l'atelier de n'importe quel site de production (décision du 17/12/2026) ;
+ * - dans un site : le gérant ou le magasinier général sert un atelier depuis un des trois emplacements.
+ * Un bon peut couvrir plusieurs jours : le stock reste dans l'atelier.
  * Sans choix, le lot proposé est celui dont la date limite est la plus proche (US-23).
  */
 final class IssueMaterials
@@ -37,13 +42,14 @@ final class IssueMaterials
         private readonly CodeGenerator $codes,
         private readonly WorkshopIssues $issues,
         private readonly StockLots $lots,
+        private readonly MaterialRequests $requests,
     ) {}
 
     /**
      * @param  list<DeliveryLine>  $lines
      * @return array{id: string, number: string}
      */
-    public function handle(string $actorId, string $fromWarehouseId, string $workshopId, array $lines): array
+    public function handle(string $actorId, string $fromWarehouseId, string $workshopId, array $lines, int $days = 1, ?string $requestId = null): array
     {
         $this->codes->ensureAvailable();
         $from = $this->issues->warehouse($fromWarehouseId);
@@ -53,8 +59,18 @@ final class IssueMaterials
         if (! in_array((string) $from->type, WarehouseType::stores(), true)) {
             throw new BusinessRuleViolation('Les matières partent du magasin général ou d’un emplacement du site.');
         }
-        if (WarehouseType::from((string) $workshop->type)->line() === null || (string) $workshop->site_id !== $siteId) {
+        $central = (string) $from->type === WarehouseType::CentralStore->value;
+        if ($requestId === null && $central) {
+            throw new BusinessRuleViolation('Le magasin général sert un atelier sur demande du responsable de production. Sans demande, partir d’un emplacement du site.');
+        }
+        if ($requestId !== null && (! $central || ! $this->requests->prepares($actorId))) {
+            throw new BusinessRuleViolation('Une demande de matières est préparée au magasin général, par le magasinier général.');
+        }
+        if (WarehouseType::from((string) $workshop->type)->line() === null || ($requestId === null && (string) $workshop->site_id !== $siteId)) {
             throw new BusinessRuleViolation('Choisir un atelier du même site.');
+        }
+        if ($days < 1 || $days > 31) {
+            throw new BusinessRuleViolation('Un bon couvre de 1 à 31 jours.');
         }
         if ($lines === []) {
             throw new BusinessRuleViolation('Ajouter au moins une matière.');
@@ -87,12 +103,20 @@ final class IssueMaterials
             $lots[$info->id] = $line->lotId ?? $fresh[0]['id'] ?? null;
         }
 
-        return Transaction::run(function () use ($actorId, $siteId, $fromWarehouseId, $workshopId, $quantities, $lots) {
+        return Transaction::run(function () use ($actorId, $siteId, $fromWarehouseId, $workshopId, $quantities, $lots, $days, $requestId) {
+            if ($requestId !== null) {
+                $request = $this->requests->lock($requestId, RequestStatus::Requested);
+                $asked = DB::table('material_request_lines')->where('request_id', $requestId)->pluck('product_id')->all();
+                if ((string) $request->workshop_id !== $workshopId || array_diff(array_keys($quantities), $asked) !== []) {
+                    throw new BusinessRuleViolation("Le bon doit reprendre l’atelier et les matières de la demande {$request->number}.");
+                }
+            }
             $id = Id::generate();
             $number = $this->codes->issue();
             $common = ['version' => 1, 'created_at' => now('UTC'), 'updated_at' => now('UTC'), 'created_by' => $actorId];
             $values = [
                 'number' => $number, 'from_warehouse_id' => $fromWarehouseId, 'workshop_id' => $workshopId, 'status' => IssueStatus::Issued->value,
+                'days' => $days, 'request_id' => $requestId,
             ];
             DB::table('workshop_issues')->insert(['id' => $id, 'site_id' => $siteId] + $values + $common);
             $position = 0;
@@ -104,6 +128,9 @@ final class IssueMaterials
             $after = $values + ['lines' => $quantities, 'lots' => array_filter($lots)];
             $this->audit->record($actorId, 'inventory.issue.created', 'workshop_issues', $id, $siteId, null, $after);
             $this->outbox->record('inventory.issue.created', 'workshop_issues', $id, 1, $after, $siteId);
+            if ($requestId !== null) {
+                $this->requests->advance($actorId, $requestId, RequestStatus::Prepared);
+            }
 
             return ['id' => $id, 'number' => $number];
         });

@@ -5,16 +5,22 @@ import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { ActionCards } from '@/shared/action-cards';
 import {
+    arrivalsCard,
     belowMinimumCard,
     compact,
+    dispatchCard,
+    doughCard,
     expiriesCard,
     lastMovementCard,
     lockedAccountsCard,
     openingGapsCard,
+    ordersCard,
     ovenCard,
     pendingDeliveriesCard,
     pendingHandoversCard,
     pendingIssuesCard,
+    productionAlertsCard,
+    requestsCard,
 } from '@/shared/attention-cards';
 import { Card } from '@/shared/card';
 import { EmptyState } from '@/shared/empty-state';
@@ -34,6 +40,12 @@ interface Props {
     pendingIssues: number;
     pendingHandovers: number;
     ovenBatches: number;
+    doughToHand: number;
+    batchesToDispatch: number;
+    ordersToPrepare: number;
+    pendingArrivals: number;
+    pendingRequests: number;
+    openProductionAlerts: number;
     openExpiries: number;
     openOpeningGaps: number;
 }
@@ -46,6 +58,12 @@ export default function Home({
     pendingIssues,
     pendingHandovers,
     ovenBatches,
+    doughToHand,
+    batchesToDispatch,
+    ordersToPrepare,
+    pendingArrivals,
+    pendingRequests,
+    openProductionAlerts,
     openExpiries,
     openOpeningGaps,
 }: Props) {
@@ -57,7 +75,13 @@ export default function Home({
     const cards = compact([
         pendingDeliveriesCard(pendingDeliveries),
         pendingIssuesCard(pendingIssues),
+        productionAlertsCard(openProductionAlerts),
+        requestsCard(pendingRequests),
+        doughCard(doughToHand),
         ovenCard(ovenBatches),
+        dispatchCard(batchesToDispatch),
+        ordersCard(ordersToPrepare),
+        arrivalsCard(pendingArrivals),
         pendingHandoversCard(pendingHandovers),
         expiriesCard(openExpiries),
         openingGapsCard(openOpeningGaps),

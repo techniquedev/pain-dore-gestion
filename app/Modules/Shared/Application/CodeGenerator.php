@@ -12,7 +12,7 @@ use LogicException;
 /**
  * Codes attribués par le système, jamais saisis : PF-0001, MP-0001, SITE-01,
  * SITE-01-E01, CAT-0001, REC-0001, BL-2026-0001, BS-2026-0001, LOT-2026-0001, AL-2026-0001,
- * CS-2026-0001, TK-2026-000001, RR-2026-0001, VR-2026-0001.
+ * CS-2026-0001, TK-2026-000001, RR-2026-0001, VR-2026-0001, DM-2026-0001, RP-2026-0001, CM-2026-0001.
  *
  * Une séquence par préfixe (table code_sequences). La ligne de la séquence reste
  * verrouillée jusqu'à la fin de la transaction de l'Action : deux créations
@@ -74,6 +74,24 @@ final class CodeGenerator
     public function issue(): string
     {
         return $this->next("BS-{$this->year()}-", 4);
+    }
+
+    /** Demande de matières pour un atelier. */
+    public function materialRequest(): string
+    {
+        return $this->next("DM-{$this->year()}-", 4);
+    }
+
+    /** Répartition d'un lot vers un site destinataire. */
+    public function dispatch(): string
+    {
+        return $this->next("RP-{$this->year()}-", 4);
+    }
+
+    /** Commande d'un client. */
+    public function order(): string
+    {
+        return $this->next("CM-{$this->year()}-", 4);
     }
 
     /** Lot de production. */

@@ -72,7 +72,7 @@ export default function Materials({ issues }: { issues: Issue[] }) {
                             issue.bakery &&
                             issue.status === 'confirmed' && (
                                 <Button asChild variant="outline" className="mt-4">
-                                    <Link href={route('production.kneading', { issue: issue.id })}>Utiliser ce bon pour une cuisson</Link>
+                                    <Link href={route('production.kneading', { issue: issue.id })}>Utiliser ce bon pour une pétrissée</Link>
                                 </Button>
                             )
                         }

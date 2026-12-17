@@ -6,6 +6,7 @@ namespace App\Modules\Inventory\Application\Actions;
 
 use App\Modules\Identity\Application\AuditTrail;
 use App\Modules\Inventory\Domain\IssueStatus;
+use App\Modules\Inventory\Domain\RequestStatus;
 use App\Modules\Inventory\Domain\WarehouseType;
 use App\Modules\Shared\Application\CodeGenerator;
 use App\Modules\Shared\Application\Contracts\Outbox;
@@ -91,6 +92,9 @@ final class ArrangeSite
         }
         if (DB::table('workshop_issues')->where('workshop_id', $row->id)->where('status', IssueStatus::Issued->value)->exists()) {
             throw new BusinessRuleViolation("{$type->label()} : un bon de sortie attend sa confirmation. Le traiter avant de décocher cette production.");
+        }
+        if (DB::table('material_requests')->where('workshop_id', $row->id)->where('status', RequestStatus::Requested->value)->exists()) {
+            throw new BusinessRuleViolation("{$type->label()} : une demande de matières attend son bon. L’annuler avant de décocher cette production.");
         }
     }
 }

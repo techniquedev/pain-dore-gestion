@@ -8,9 +8,13 @@ use App\Modules\Identity\Application\Accounts;
 use App\Modules\Identity\Application\AuditTrail;
 use App\Modules\Identity\Application\Authorizer;
 use App\Modules\Identity\Application\Sites;
+use App\Modules\Identity\Domain\Permissions;
+use App\Modules\Production\Application\Data\BakingEntry;
 use App\Modules\Production\Application\Data\MaterialInput;
 use App\Modules\Production\Domain\BatchStatus;
+use App\Modules\Production\Domain\Gap;
 use App\Modules\Production\Domain\ProductionLine;
+use App\Modules\Production\Domain\ScrapReason;
 use App\Modules\Shared\Application\CodeGenerator;
 use App\Modules\Shared\Application\Contracts\AlertBook;
 use App\Modules\Shared\Application\Contracts\Outbox;
@@ -48,9 +52,60 @@ final class ProductionBook
     /** @return list<string> sites actifs où l'utilisateur a ce droit */
     public function sitesWith(string $userId, string $permission): array
     {
-        return array_values(array_column(array_filter(
-            $this->sites->all(), fn (array $s) => $s['is_active'] && $this->authorizer->allows($userId, $permission, $s['id']),
-        ), 'id'));
+        return array_values(array_column(array_filter($this->sites->all(), fn (array $s) => $s['is_active'] && $this->allows($userId, $permission, $s['id'])), 'id'));
+    }
+
+    /** Le responsable de production consulte tous les sites, quel que soit celui de son compte. */
+    public function allows(string $userId, string $permission, string $siteId): bool
+    {
+        return $this->authorizer->allows($userId, $permission, $siteId)
+            || ($permission === Permissions::PRODUCTION_VIEW && $this->authorizer->holdsAnywhere($userId, Permissions::PRODUCTION_VIEW_ALL_SITES));
+    }
+
+    /** Droit tenu une fois pour tous les sites (objectifs, commandes). */
+    public function ensureAnywhere(string $userId, string $permission): void
+    {
+        if (! $this->authorizer->holdsAnywhere($userId, $permission)) {
+            throw new AuthorizationException("Permission refusée : {$permission}");
+        }
+    }
+
+    /**
+     * Sites de production : ceux qui ont un atelier de boulangerie ou de pâtisserie (fiche du site).
+     *
+     * @return array<string, array{id: string, label: string, lines: list<string>}>
+     */
+    public function productionSites(): array
+    {
+        $sites = array_column(array_filter($this->sites->all(), fn (array $s) => $s['is_active']), null, 'id');
+        $result = [];
+        foreach ($this->stock->workshops(array_keys($sites), array_column(ProductionLine::planned(), 'value')) as $w) {
+            $result[$w['site_id']] ??= ['id' => $w['site_id'], 'label' => "{$sites[$w['site_id']]['code']} · {$sites[$w['site_id']]['name']}", 'lines' => []];
+            $result[$w['site_id']]['lines'][] = $w['line'];
+        }
+        uasort($result, fn (array $a, array $b) => $a['label'] <=> $b['label']);
+
+        return $result;
+    }
+
+    /**
+     * Produits qu'un site peut fabriquer, pour un objectif ou une commande.
+     *
+     * @param  array<string, int>  $pieces  produit => pièces
+     * @return array<string, ProductStockInfo>
+     */
+    public function producible(string $siteId, array $pieces): array
+    {
+        $site = $this->productionSites()[$siteId] ?? throw new BusinessRuleViolation('Choisir un site de production.');
+        $infos = $this->products->stockInfos(array_keys($pieces));
+        foreach (array_keys($pieces) as $id) {
+            $info = $infos[$id] ?? null;
+            if ($info === null || ! $info->isActive || ! in_array($info->productionLine, $site['lines'], true)) {
+                throw new BusinessRuleViolation(($info === null ? 'Ce produit' : $info->title())." ne se fabrique pas sur le site {$site['label']}.");
+            }
+        }
+
+        return $infos;
     }
 
     /**
@@ -146,7 +201,7 @@ final class ProductionBook
 
     /**
      * Enregistre la fabrication et sort les matières du stock de l'atelier.
-     * Le boulanger déclare ce qu'il a utilisé, pas ce qu'il a reçu : au-delà du stock de l'atelier,
+     * L'atelier déclare ce qu'il a utilisé, pas ce qu'il a reçu : au-delà du stock de l'atelier,
      * le stock descend à 0 et l'excédent est noté « consommé sans sortie » (voir unissuedAlert()).
      *
      * @param  array{id: string, site_id: string, line: string}  $workshop
@@ -172,8 +227,7 @@ final class ProductionBook
         $levels = $this->stock->levels($workshop['id']);
         foreach ($inputs as $productId => $input) {
             $available = $levels[$productId] ?? '0';
-            $taken = ! isset($values['workshop_issue_id']) && Decimal::compare($input['quantity'], $available) > 0
-                ? $available : $input['quantity'];
+            $taken = Decimal::compare($input['quantity'], $available) > 0 ? $available : $input['quantity'];
             $excess = Decimal::sub($input['quantity'], $taken);
             DB::table('production_run_inputs')->insert([
                 'id' => Id::generate(), 'run_id' => $id, 'product_id' => $productId, 'quantity' => $input['quantity'], 'unissued_quantity' => $excess,
@@ -199,7 +253,7 @@ final class ProductionBook
     }
 
     /**
-     * Alerte direction pour les matières consommées sans sortie de stock : matière, quantité, lot, boulanger.
+     * Alerte pour les matières consommées sans sortie de stock : matière, quantité, lot, boulanger.
      *
      * @param  array{id: string, site_id: string, name?: string}  $workshop
      * @param  array{type: string, id: string, number: string}  $batch  premier lot de la fabrication
@@ -225,28 +279,33 @@ final class ProductionBook
     }
 
     /**
-     * Crée un lot au statut « Créé ». $finished : pas de cuisson suivie, tout est conforme.
+     * Crée un lot : pâtons du boulanger, ou production déjà cuite et triée de la pâtisserie ($results).
      *
      * @param  array{id: string, site_id: string, line: string}  $workshop
      * @param  array<string, int>  $pieces  produit => pièces
      * @param  array<string, ProductStockInfo>  $infos
+     * @param  array<string, BakingEntry>|null  $results  par produit ; null : reste à cuire
      */
-    public function batch(string $actorId, string $runId, string $number, array $workshop, array $pieces, array $infos, ?string $expiresOn, bool $finished = false): string
+    public function batch(string $actorId, string $runId, string $number, array $workshop, array $pieces, array $infos, ?string $expiresOn, ?array $results = null, ?string $maxScrap = null): string
     {
+        $good = $results === null ? null : array_sum(array_map(fn (BakingEntry $r) => $r->good, $results));
         $id = Id::generate();
         $common = $this->common($actorId);
         $values = [
             'number' => $number, 'run_id' => $runId, 'line' => $workshop['line'],
             'category' => $infos[(string) array_key_first($pieces)]->category ?? ProductionLine::from($workshop['line'])->label(),
-            'status' => BatchStatus::Created->value, 'manufactured_on' => $this->today(), 'expires_on' => $expiresOn,
+            'status' => ($good === null ? BatchStatus::Created : ($good === 0 ? BatchStatus::Closed : BatchStatus::Baked))->value, 'manufactured_on' => $this->today(), 'expires_on' => $expiresOn,
             'shaped_total' => array_sum($pieces), 'kneaded_by' => $actorId,
-        ] + ($finished ? ['good_total' => array_sum($pieces), 'scrap_total' => 0] : []);
+        ] + ($good === null ? [] : [
+            'good_total' => $good, 'scrap_total' => array_sum($pieces) - $good, 'max_scrap_percent' => $maxScrap,
+            'baked_by' => $actorId, 'baked_at' => now('UTC'),
+        ]);
         DB::table('production_batches')->insert(['id' => $id, 'site_id' => $workshop['site_id']] + $values + $common);
         $position = 0;
         foreach ($pieces as $productId => $count) {
             DB::table('production_batch_lines')->insert([
                 'id' => Id::generate(), 'batch_id' => $id, 'product_id' => $productId, 'position' => $position++,
-                'unit_weight_grams' => $infos[$productId]->unitWeightGrams, 'shaped_quantity' => $count, 'good_quantity' => $finished ? $count : null,
+                'unit_weight_grams' => $infos[$productId]->unitWeightGrams, 'shaped_quantity' => $count, 'good_quantity' => $results === null ? null : $results[$productId]->good,
             ] + $common);
         }
         $after = $values + ['lines' => $pieces];
@@ -256,26 +315,17 @@ final class ProductionBook
         return $id;
     }
 
-    /** Verrouille un lot de boulangerie, après contrôle du droit et du statut. */
-    public function lockBakery(string $actorId, string $batchId, BatchStatus $expected): stdClass
+    /** Verrouille un lot, après contrôle du droit (null : celui de la répartition de sa ligne) et du statut. */
+    public function lock(string $actorId, string $batchId, BatchStatus $expected, ?string $permission = null): stdClass
     {
         $batch = DB::table('production_batches')->where('id', $batchId)->lockForUpdate()->first() ?? throw new BusinessRuleViolation('Lot inconnu.');
-        $this->authorizer->ensure($actorId, ProductionLine::Bakery->permission(), (string) $batch->site_id);
+        $this->authorizer->ensure($actorId, $permission ?? ProductionLine::from((string) $batch->line)->dispatchPermission(), (string) $batch->site_id);
         $status = BatchStatus::from((string) $batch->status);
-        if ($batch->line !== ProductionLine::Bakery->value || $status !== $expected) {
+        if ($status !== $expected) {
             throw new BusinessRuleViolation("Le lot {$batch->number} est au statut « {$status->label()} ».");
         }
 
         return $batch;
-    }
-
-    /** @param array{dough_grams: string, eps: string, yield_per_bag: string} $values */
-    public function recordYield(string $actorId, string $runId, string $siteId, array $values): void
-    {
-        $version = (int) DB::table('production_runs')->where('id', $runId)->value('version') + 1;
-        DB::table('production_runs')->where('id', $runId)->update($values + ['version' => $version, 'updated_at' => now('UTC')]);
-        $this->audit->record($actorId, 'production.run.yield_recorded', 'production_runs', $runId, $siteId, null, $values);
-        $this->outbox->record('production.run.yield_recorded', 'production_runs', $runId, $version, $values, $siteId);
     }
 
     /**
@@ -294,27 +344,67 @@ final class ProductionBook
     }
 
     /**
-     * « Mis en stock » puis « Clôturé » : les pièces conformes entrent dans l'emplacement
-     * principal de chaque produit, sur le site de production.
+     * Enregistre les rebuts d'un format : motif et photo obligatoires.
      *
-     * @param  array<string, int>  $good  produit => pièces conformes
+     * @param  array<string, int>  $reasons  cumul par motif
+     * @return int rebuts du format
      */
-    public function stockAndClose(string $actorId, string $permission, string $batchId, string $siteId, array $good, string $label): void
+    public function scraps(string $actorId, string $lineId, BakingEntry $entry, string $title, array &$reasons): int
     {
-        $infos = $this->products->stockInfos(array_keys($good));
-        $batch = DB::table('production_batches')->where('id', $batchId)->first(['number', 'expires_on']) ?? throw new BusinessRuleViolation('Lot inconnu.');
-        $expiresOn = $batch->expires_on === null ? null : (string) $batch->expires_on;
-        $moves = [];
-        foreach ($good as $productId => $count) {
-            if ($count > 0) {
-                $moves[] = new StockMove($this->stock->arrival($siteId, $infos[$productId]), $productId, true, (string) $count, $label, (string) $batch->number, $expiresOn);
+        foreach ($entry->scraps as $scrap) {
+            $note = trim((string) $scrap->note);
+            DB::table('production_scraps')->insert([
+                'id' => Id::generate(), 'batch_line_id' => $lineId, 'quantity' => $scrap->quantity, 'reason' => $scrap->reason->value,
+                'note' => $note === '' ? null : mb_substr($note, 0, 200), 'photo_path' => (string) $scrap->photoPath,
+            ] + $this->common($actorId));
+            $reasons[$scrap->reason->value] = ($reasons[$scrap->reason->value] ?? 0) + $scrap->quantity;
+        }
+
+        return self::scrapped($entry, $title);
+    }
+
+    /** Contrôle les rebuts d'un format et en donne le total. */
+    public static function scrapped(BakingEntry $entry, string $title): int
+    {
+        $total = 0;
+        if ($entry->good < 0) {
+            throw new BusinessRuleViolation("{$title} : quantité conforme invalide.");
+        }
+        foreach ($entry->scraps as $scrap) {
+            if ($scrap->quantity <= 0) {
+                throw new BusinessRuleViolation("{$title} : quantité de rebut invalide.");
             }
+            if ($scrap->photoPath === null || $scrap->photoPath === '') {
+                throw new BusinessRuleViolation("{$title} : une photo est obligatoire pour chaque rebut.");
+            }
+            if ($scrap->reason === ScrapReason::Other && trim((string) $scrap->note) === '') {
+                throw new BusinessRuleViolation("{$title} : préciser le motif « Autre ».");
+            }
+            $total += $scrap->quantity;
         }
-        if ($moves !== []) {
-            $this->stock->move($actorId, $permission, $moves, ['type' => self::BATCH, 'id' => $batchId]);
+
+        return $total;
+    }
+
+    /**
+     * Taux de rebut au-dessus du seuil : alerte, sans rien en dire à l'opérateur.
+     *
+     * @param  array<string, int>  $reasons
+     * @param  array{type: string, id: string, number: string}  $batch
+     */
+    public function scrapAlert(string $actorId, string $siteId, int $scrapped, int $total, string $maximum, array $reasons, array $batch): void
+    {
+        if (Decimal::compare($scrapped * 100, Decimal::mul($total, $maximum)) <= 0) {
+            return;
         }
-        $this->advance($actorId, $batchId, BatchStatus::Stocked);
-        $this->advance($actorId, $batchId, BatchStatus::Closed);
+        $detail = [];
+        foreach ($reasons as $reason => $count) {
+            $detail[] = mb_strtolower(ScrapReason::from($reason)->label())." : {$count}";
+        }
+        $this->alerts->open($actorId, 'scrap_rate', 'high', $siteId, sprintf(
+            "Taux de rebut de %s %%, seuil %s %% (%d rebuts sur %d pièces).\n%s",
+            str_replace('.', ',', Decimal::trim(Gap::percent($scrapped, $total))), str_replace('.', ',', $maximum), $scrapped, $total, ucfirst(implode(', ', $detail)),
+        ), $batch);
     }
 
     /** Jour de Porto-Novo, AAAA-MM-JJ. */

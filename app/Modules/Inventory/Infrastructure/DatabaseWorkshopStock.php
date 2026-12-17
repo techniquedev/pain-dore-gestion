@@ -72,9 +72,9 @@ final class DatabaseWorkshopStock implements WorkshopStock
     public function confirmedIssues(array $workshopIds): array
     {
         return array_values(DB::table('workshop_issues')->whereIn('workshop_id', $workshopIds)
-            ->where('status', IssueStatus::Confirmed->value)->orderByDesc('decided_at')->orderByDesc('number')
-            ->get(['id', 'number', 'workshop_id'])->map(fn (object $issue) => [
-                'id' => (string) $issue->id, 'number' => (string) $issue->number, 'workshop_id' => (string) $issue->workshop_id,
+            ->where('status', IssueStatus::Confirmed->value)->where('decided_at', '>=', now('UTC')->subDays(60))->orderByDesc('decided_at')->orderByDesc('number')
+            ->get(['id', 'number', 'workshop_id', 'days'])->map(fn (object $issue) => [
+                'id' => (string) $issue->id, 'number' => (string) $issue->number, 'workshop_id' => (string) $issue->workshop_id, 'days' => (int) $issue->days,
             ])->all());
     }
 
@@ -89,6 +89,20 @@ final class DatabaseWorkshopStock implements WorkshopStock
     {
         return DB::table('workshop_issues')->where('id', $issueId)->where('status', IssueStatus::Confirmed->value)
             ->lockForUpdate()->value('workshop_id');
+    }
+
+    public function issuePeriods(string $workshopId, DateTimeInterface $until): array
+    {
+        $until = CarbonImmutable::instance($until)->utc();
+        $tz = (string) config('pain_dore.timezone_display', 'Africa/Porto-Novo');
+
+        return array_values(DB::table('workshop_issues')->where('workshop_id', $workshopId)->where('status', IssueStatus::Confirmed->value)
+            ->where('decided_at', '<', $until->format('Y-m-d H:i:s.u'))->where('decided_at', '>=', $until->subDays(62)->format('Y-m-d H:i:s.u'))
+            ->orderBy('decided_at')->get(['decided_at', 'days'])->map(function (object $i) use ($tz) {
+                $from = CarbonImmutable::parse((string) $i->decided_at, 'UTC')->setTimezone($tz);
+
+                return ['from' => $from->format('Y-m-d'), 'to' => $from->addDays((int) $i->days - 1)->format('Y-m-d')];
+            })->all());
     }
 
     public function issued(string $workshopId, DateTimeInterface $from, DateTimeInterface $to): array

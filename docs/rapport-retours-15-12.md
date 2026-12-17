@@ -99,3 +99,70 @@ Les règles de clôture, d'attendu et de remise n'ont pas changé.
 - Comme pour les tickets, les ventes d'un site désactivé ne sont plus visibles que par le vendeur qui les a faites.
 - Les listes de produits et de vendeurs ne proposent que ceux qui ont des ventes sur la période choisie.
 - L'affichage à l'écran n'a pas été contrôlé ; seuls les tests automatiques l'ont été.
+
+## Bloc 3 : production (17/12/2026)
+
+La production se fait sur chaque site où elle est cochée. La démo en a deux : SITE-01 et SITE-02.
+
+### Fait
+
+1. **Responsable de production** (nouveau rôle) : il fixe chaque jour les objectifs par site et par produit, voit l'écart entre le réel et l'objectif, gère les commandes et reçoit les alertes de production de tous les sites.
+2. **Demande de matières** : le responsable de production la fait pour l'atelier d'un site, le magasinier général prépare et envoie le bon de sortie, l'atelier confirme la réception. Un bon peut couvrir plusieurs jours : le reste attend dans l'atelier, qui déclare chaque jour ce qu'il utilise.
+3. **Boulanger** : on dit de nouveau « pâtons ». Il déclare les matières utilisées et les pâtons par format, puis les remet à l'enfourneur de son site. Le rendement par sac est conservé. Le raccourci depuis un bon de sortie reste : il remplit la saisie, qui mène maintenant aux pâtons et non plus directement à la cuisson.
+4. **Enfourneur** (rôle recréé, boulangerie seulement) : il confirme les pâtons reçus, puis déclare les pains cuits et les rebuts, avec motif et photo. S'il manque des pâtons, ou s'il y en a trop, une alerte part à la direction et au responsable de production.
+5. **Répartition par site** : l'enfourneur répartit les pains cuits entre les sites, le sien compris. Le gérant ou l'agent du site compte et confirme ce qu'il reçoit, sans voir la quantité envoyée. Un écart crée une alerte.
+6. **Pâtisserie** : même circuit, sans enfourneur. Le pâtissier déclare sa production et ses rebuts (motif et photo), puis répartit. Les yaourts et les glaces ne sont plus chez lui.
+7. **Commandes simples** : client, produits, quantités, date de livraison et site de production. Elles sont saisies par le responsable de production, ou par une caissière s'il est absent. Le boulanger ou le pâtissier du site choisi les voit dans « À produire » et les marque prêtes.
+
+**Ce qui change pour le stock** : les pains et les pâtisseries n'entrent en stock, et ne se vendent, qu'une fois leur réception confirmée par le site, y compris sur le site qui les a faits.
+
+### Écrans
+
+Chemins à ajouter à `https://paindore.onrender.com`, après la mise en ligne, qui n'est pas encore faite.
+
+| Écran | Chemin | Pour qui |
+|---|---|---|
+| Objectifs du jour | `/production/targets` | responsable de production, direction |
+| Commandes | `/production/orders` | responsable de production, direction, caissière |
+| Demandes de matières | `/production/requests` | responsable de production, direction |
+| Sorties vers les ateliers | `/stocks/issues` | magasinier général, gérant, direction |
+| À produire | `/production/todo` | boulanger, pâtissier |
+| Réception des matières | `/production/materials` | boulanger, pâtissier |
+| Nouvelle pétrissée | `/production/kneading` | boulanger |
+| Four | `/production/oven` | enfourneur |
+| Nouvelle production | `/production/run` | pâtissier |
+| Répartition par site | `/production/dispatch` | enfourneur, pâtissier |
+| Réception de la production | `/production/arrivals` | gérant, agent commercial |
+| Alertes | `/alerts` | direction ; responsable de production (production, lecture) ; gérant (son site, lecture) |
+
+### Comptes de démo
+
+Le mot de passe de démo n'a pas changé.
+
+| Compte | À essayer |
+|---|---|
+| `responsable.production@paindore.demo` (nouveau) | fixer les objectifs, faire une demande de matières, saisir une commande, lire les alertes |
+| `magasinier.central@paindore.demo` | préparer le bon de la demande en attente pour la pâtisserie de SITE-02 |
+| `boulanger@paindore.demo` | confirmer le bon reçu, déclarer des pâtons, les remettre à l'enfourneur |
+| `enfourneur@paindore.demo` (nouveau) | déclarer la cuisson du lot au four sur SITE-01, puis répartir les pains |
+| `enfourneur.site2@paindore.demo` (nouveau) | confirmer les pâtons remis sur SITE-02 |
+| `patissiere@paindore.demo` | répartir les croissants restants |
+| `gerant.site1@paindore.demo` | confirmer les croissants envoyés par SITE-02 |
+| `caissiere@paindore.demo` | saisir une commande en l'absence du responsable de production |
+| `directeur@paindore.demo` | lire et traiter les alertes de production |
+
+### Limites
+
+- Entre la répartition et la confirmation du site, les pièces n'apparaissent dans aucun stock.
+- Le gérant d'un site de production voit le total de ses lots : pour lui, la réception n'est pas tout à fait à l'aveugle.
+- Un lot peut rester en partie « À répartir » : rien n'oblige à tout envoyer le jour même.
+- Le magasin général ne sert un atelier que sur demande du responsable de production. Le gérant sert encore l'atelier de son site depuis le stock de ce site.
+- Le responsable de production lit les alertes ; seule la direction les traite.
+- La caissière ne peut ni modifier ni annuler une commande. Une commande n'a ni montant, ni acompte, ni état « livrée » : la vente passe par la caisse.
+- Jusqu'au bloc 4, personne ne déclare la production de yaourts et de glaces. Ceux de la démo viennent d'une entrée en stock.
+- L'affichage à l'écran n'a pas été contrôlé ; seuls les tests automatiques l'ont été.
+
+### À confirmer
+
+- Le contrôle des matières, entre ce qui est sorti et ce qui est utilisé, se fait à la fin du dernier jour couvert par le bon.
+- Le responsable de production voit les alertes sans pouvoir les clôturer.

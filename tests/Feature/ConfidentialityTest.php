@@ -60,13 +60,15 @@ it('réserve les montants en FCFA à la direction, sur tous les écrans', functi
     $screens = [
         'magasinier.central@paindore.demo' => [...$stocks, ...$products, '/stocks/deliveries', '/stocks/issues', '/stocks/shelf'],
         'achats@paindore.demo' => $stocks,
-        'gerant@paindore.demo' => [...$stocks, ...$products, '/admin/recipes/REC-0001', '/stocks/deliveries', '/stocks/issues', '/stocks/shelf'],
+        'gerant@paindore.demo' => [...$stocks, ...$products, '/admin/recipes/REC-0001', '/stocks/deliveries', '/stocks/issues', '/stocks/shelf', '/production/arrivals'],
         'agent.site2@paindore.demo' => [...$stocks, '/stocks/deliveries', '/stocks/deliveries/'.DB::table('stock_transfers')->where('status', 'sent')->value('id')],
         'gerant.site1@paindore.demo' => ['/production', $batch, '/stocks/shelf', '/shop/sales', '/shop/my-sales', $ticket, '/shop/sessions', '/shop/handovers'],
-        'boulanger@paindore.demo' => ['/home', '/production/materials', '/production/kneading', '/production/oven', '/production/my-batches', '/production/scraps', '/production/yields', $batch],
+        'boulanger@paindore.demo' => ['/home', '/production/materials', '/production/todo', '/production/kneading', '/production/my-batches', '/production/stock', '/production/scraps', '/production/yields', $batch],
+        'enfourneur@paindore.demo' => ['/home', '/production/oven', '/production/dispatch', '/production/my-batches', '/production/scraps', $batch],
+        'responsable.production@paindore.demo' => ['/home', '/production', '/production/targets', '/production/orders', '/production/requests', '/alerts', $batch],
         // La caisse montre prix et totaux des tickets, jamais le chiffre d'affaires ; l'attendu, voir l'exception plus bas.
-        'caissiere.site1@paindore.demo' => ['/home', '/shop/register', '/shop/sales', '/shop/my-sales', $ticket, '/shop/sessions', '/shop/handovers'],
-        'patissiere@paindore.demo' => ['/home', '/production/materials', '/production/run', '/production/expiries', '/production/stock'],
+        'caissiere.site1@paindore.demo' => ['/home', '/production/orders', '/shop/register', '/shop/sales', '/shop/my-sales', $ticket, '/shop/sessions', '/shop/handovers'],
+        'patissiere@paindore.demo' => ['/home', '/production/materials', '/production/todo', '/production/run', '/production/dispatch', '/production/expiries', '/production/scraps', '/production/stock'],
     ];
 
     foreach ($screens as $email => $urls) {
@@ -241,7 +243,7 @@ it('réserve les quantités reçues aux agents du site et à la direction', func
         ->and($visible('directeur@paindore.demo'))->toBe(4);
 });
 
-it('réserve les écarts et les alertes à la direction, sauf les péremptions et les écarts de fond pour le gérant', function () {
+it('réserve les écarts et les alertes à la direction, sauf les péremptions et les écarts de fond pour le gérant, et la production pour son responsable', function () {
     $this->seed(DemoSeeder::class);
     $received = DB::table('stock_transfers')->where('status', 'received')->value('id');
 
@@ -256,10 +258,14 @@ it('réserve les écarts et les alertes à la direction, sauf les péremptions e
     foreach (['gerant', 'gerant.site1'] as $name) {
         expect(propsFor("{$name}@paindore.demo", '/alerts')['alerts'])->toBe([]);
     }
-    foreach (['achats', 'magasinier.central', 'boulanger', 'patissiere', 'caissiere'] as $name) {
+    foreach (['achats', 'magasinier.central', 'boulanger', 'enfourneur', 'patissiere', 'caissiere'] as $name) {
         $this->actingAs(User::query()->where('email', "{$name}@paindore.demo")->firstOrFail())->get('/alerts')->assertForbidden();
     }
-    expect(propsFor('directeur@paindore.demo', '/alerts')['alerts'])->toHaveCount(4);
+    expect(propsFor('directeur@paindore.demo', '/alerts')['alerts'])->toHaveCount(6);
+    // Le responsable de production : la production de tous les sites, en lecture, ni livraisons ni caisse.
+    $production = propsFor('responsable.production@paindore.demo', '/alerts')['alerts'];
+    expect(array_column($production, 'subject_type'))->toBe(array_fill(0, 4, 'production_batch'));
+    $this->post("/alerts/{$production[0]['id']}/take")->assertForbidden();
 });
 
 it('réserve à la direction les seuils et les dépassements de production', function () {

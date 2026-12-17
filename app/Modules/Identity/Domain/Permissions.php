@@ -86,7 +86,13 @@ final class Permissions
     /** Lecture des alertes de péremption de ses sites (gérant) ; les traiter reste à la direction. */
     public const EXPIRY_VIEW = 'inventory.expiry.view';
 
-    /** Sorties de matières vers les ateliers du site (US-20). */
+    /** Lecture des alertes de production de tous les sites (responsable de production) ; les traiter reste à la direction. */
+    public const PRODUCTION_ALERT_VIEW = 'inventory.alert.view_production';
+
+    /** Demandes de matières pour l'atelier de tout site de production ; le magasinier général prépare le bon. */
+    public const MATERIAL_REQUEST = 'inventory.request.create';
+
+    /** Sorties de matières vers les ateliers (US-20) : ceux du site, et de tout site sur demande. */
     public const ISSUE_CREATE = 'inventory.issue.create';
 
     /** Mise en rayon : du magasin général, ou d'un emplacement, vers un emplacement du même site. */
@@ -95,9 +101,27 @@ final class Permissions
     // Production : qui opère un atelier confirme aussi ses bons de sortie
     public const BAKERY_OPERATE = 'production.bakery.operate';
 
+    /** Four : pâtons reçus, pains cuits, rebuts, répartition. Boulangerie seulement. */
+    public const OVEN_OPERATE = 'production.oven.operate';
+
     public const PASTRY_OPERATE = 'production.pastry.operate';
 
+    /** Yaourts et glaces : aucun rôle ne la porte encore (décision du 17/12/2026, bloc 4 à venir). */
+    public const DAIRY_OPERATE = 'production.dairy.operate';
+
     public const PRODUCTION_VIEW = 'production.batch.view';
+
+    /** Étend production.batch.view à tous les sites, sans la vue Direction. */
+    public const PRODUCTION_VIEW_ALL_SITES = 'production.batch.view_all_sites';
+
+    /** Objectifs du jour, par site et par produit, sur tous les sites de production. */
+    public const TARGET_MANAGE = 'production.target.manage';
+
+    /** Commandes de tous les sites : saisir, modifier, annuler. */
+    public const ORDER_MANAGE = 'production.order.manage';
+
+    /** Saisir une commande en l'absence du responsable de production, et suivre celles qu'on a saisies. */
+    public const ORDER_CREATE = 'production.order.create';
 
     public const THRESHOLD_MANAGE = 'production.threshold.manage';
 
@@ -158,11 +182,19 @@ final class Permissions
             self::DELIVERY_VIEW_RECEIVED => 'Voir les quantités reçues de tous les sites',
             self::ALERT_MANAGE => 'Voir les écarts et traiter les alertes',
             self::EXPIRY_VIEW => 'Voir les alertes de péremption de ses sites',
+            self::PRODUCTION_ALERT_VIEW => 'Voir les alertes de production de tous les sites',
+            self::MATERIAL_REQUEST => 'Demander des matières pour les ateliers',
             self::ISSUE_CREATE => 'Sortir des matières vers les ateliers',
             self::SHELF_STOCK => 'Mettre en rayon : ranger les produits dans les emplacements du site',
-            self::BAKERY_OPERATE => 'Boulangerie : réception des matières, pétrissées et cuissons',
-            self::PASTRY_OPERATE => 'Pâtisserie, yaourts et glaces : réception des matières et production',
+            self::BAKERY_OPERATE => 'Boulangerie : réception des matières, pétrissées et pâtons',
+            self::OVEN_OPERATE => 'Four : pâtons reçus, cuisson, rebuts et répartition par site',
+            self::PASTRY_OPERATE => 'Pâtisserie : réception des matières, production, rebuts et répartition par site',
+            self::DAIRY_OPERATE => 'Yaourts et glaces : réception des matières et production',
             self::PRODUCTION_VIEW => 'Consulter la production de ses sites',
+            self::PRODUCTION_VIEW_ALL_SITES => 'Consulter la production de tous les sites',
+            self::TARGET_MANAGE => 'Fixer les objectifs de production et voir les écarts',
+            self::ORDER_MANAGE => 'Gérer les commandes de tous les sites',
+            self::ORDER_CREATE => 'Saisir une commande en l’absence du responsable de production',
             self::THRESHOLD_MANAGE => 'Modifier les seuils de contrôle (production, caisse)',
             self::SALE_CREATE => 'Tenir sa caisse et vendre sur son site',
             self::SALE_VIEW => 'Consulter tous les tickets de ses sites',
@@ -183,12 +215,17 @@ final class Permissions
         return [
             // Tout, sauf la saisie de production, la vente et la réception des bons (B.3 : lecture et validation).
             'director' => ['label' => 'Directeur Général', 'permissions' => array_values(array_diff(
-                array_keys(self::all()), [self::BAKERY_OPERATE, self::PASTRY_OPERATE, self::SALE_CREATE, self::DELIVERY_RECEIVE],
+                array_keys(self::all()), [self::BAKERY_OPERATE, self::OVEN_OPERATE, self::PASTRY_OPERATE, self::DAIRY_OPERATE, self::SALE_CREATE, self::DELIVERY_RECEIVE],
             ))],
             // Les sites n'ont plus de magasinier : le gérant réceptionne, sert les ateliers et sort les rebuts.
             'manager' => ['label' => 'Gérant', 'permissions' => [
                 self::USER_VIEW, self::SITE_VIEW, self::PRODUCT_VIEW, self::RECIPE_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::PRODUCTION_VIEW,
                 self::EXPIRY_VIEW, self::DELIVERY_RECEIVE, self::ISSUE_CREATE, self::SHELF_STOCK, self::MOVEMENT_OUT, self::SALE_VIEW, self::SALE_CANCEL, self::SESSION_CLOSE, self::HANDOVER_CONFIRM,
+            ]],
+            // Tous les sites de production : objectifs, demandes de matières, commandes, alertes de production (lecture). Il ne fabrique pas.
+            'production_manager' => ['label' => 'Responsable de production', 'permissions' => [
+                self::PRODUCT_VIEW, self::PRODUCTION_VIEW, self::PRODUCTION_VIEW_ALL_SITES, self::TARGET_MANAGE, self::MATERIAL_REQUEST,
+                self::ORDER_MANAGE, self::PRODUCTION_ALERT_VIEW,
             ]],
             // Lecture seule des matières premières de tous les sites : ni produits finis, ni bons de livraison.
             'purchasing' => ['label' => 'Responsable Service Achats', 'permissions' => [
@@ -202,11 +239,12 @@ final class Permissions
             'sales_agent' => ['label' => 'Agent commercial', 'permissions' => [
                 self::PRODUCT_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::DELIVERY_RECEIVE,
             ]],
-            // Pétrissée et cuisson : le rôle enfourneur n'existe plus.
+            // Le boulanger fait les pâtons, l'enfourneur les cuit et répartit les pains (décision du 17/12/2026).
             'baker' => ['label' => 'Boulanger', 'permissions' => [self::PRODUCT_VIEW, self::BAKERY_OPERATE]],
-            'pastry_operator' => ['label' => 'Pâtissier / Opératrice yaourts-glaces', 'permissions' => [self::PRODUCT_VIEW, self::PASTRY_OPERATE]],
+            'oven_operator' => ['label' => 'Enfourneur', 'permissions' => [self::PRODUCT_VIEW, self::OVEN_OPERATE]],
+            'pastry_operator' => ['label' => 'Pâtissier', 'permissions' => [self::PRODUCT_VIEW, self::PASTRY_OPERATE]],
             'shopkeeper' => ['label' => 'Boutiquier', 'permissions' => $seller],
-            'cashier' => ['label' => 'Caissière', 'permissions' => $seller],
+            'cashier' => ['label' => 'Caissière', 'permissions' => [...$seller, self::ORDER_CREATE]],
             'driver' => ['label' => 'Livreur', 'permissions' => [self::PRODUCT_VIEW]],
         ];
     }

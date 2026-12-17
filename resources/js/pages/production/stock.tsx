@@ -10,7 +10,7 @@ interface Location {
     rows: { id: string; sku: string; name: string; quantity: string }[];
 }
 
-/** Pâtissier : matières de ses ateliers et produits finis qu'il fabrique. Quantités seulement. */
+/** Boulanger, pâtissier : matières de leur atelier et produits finis de leur ligne. Quantités seulement. */
 export default function WorkshopStock({ locations }: { locations: Location[] }) {
     return (
         <AppLayout title="Stocks d’atelier">

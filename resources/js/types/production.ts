@@ -26,6 +26,9 @@ export interface Issue {
     decided_at: string | null;
     decided_by: string | null;
     refusal_reason: string | null;
+    /** Jours couverts par le bon. */
+    days: number;
+    request_number: string | null;
     can_decide: boolean;
     lines: IssueLine[];
 }
@@ -69,7 +72,17 @@ export interface ProductionForm {
     products: WorkshopProduct[];
 }
 
-export type BatchStatus = 'created' | 'in_oven' | 'baked' | 'stocked' | 'closed';
+export type BatchStatus = 'created' | 'handed' | 'in_oven' | 'baked' | 'dispatched' | 'closed';
+
+export interface BatchLine {
+    id: string;
+    product: string;
+    shaped: number;
+    received: number | null;
+    good: number | null;
+    /** Écran « Répartition par site » : conformes pas encore répartis. */
+    remaining?: number;
+}
 
 export interface Batch {
     expected_pieces: number | null;
@@ -81,21 +94,25 @@ export interface Batch {
     status_label: string;
     site: string;
     produced_at: string;
+    handed_at: string | null;
     oven_at: string | null;
+    oven_by: string | null;
     baked_at: string | null;
     manufactured_on: string;
     expires_on: string | null;
     kneaded_by: string | null;
     baked_by: string | null;
+    /** Pâtons faits (ou pièces fabriquées), puis pâtons reçus par l'enfourneur. */
     shaped: number;
+    received: number | null;
     good: number | null;
     scrap: number | null;
     scrap_percent: string | null;
     eps: string | null;
     bags: string | null;
     yield: string | null;
-    lines: { id: string; product: string; shaped: number; good: number | null }[];
-    /** Dépassements de seuil : direction seulement. */
+    lines: BatchLine[];
+    /** Dépassements de seuil : direction et responsable de production seulement. */
     low_yield?: boolean;
     high_scrap?: boolean;
 }
@@ -113,7 +130,84 @@ export interface BatchDetail extends Batch {
     other_batches: { id: string; number: string }[];
     materials: { name: string; quantity: string; expected?: string; unissued?: string }[];
     scraps: (Scrap & { line_id: string })[];
-    can: { oven: boolean; bake: boolean };
+    dispatches: Dispatch[];
+    can: { hand: boolean; receive: boolean; bake: boolean; dispatch: boolean };
+}
+
+/** Envoi d'un lot vers un site. « sent » n'est jamais joint pour le site qui réceptionne. */
+export interface Dispatch {
+    id: string;
+    number: string;
+    status: 'sent' | 'received';
+    status_label: string;
+    batch_number: string;
+    category: string;
+    expires_on: string | null;
+    from_site: string;
+    to_site: string;
+    comment: string | null;
+    sent_at: string;
+    sent_by: string | null;
+    received_at: string | null;
+    received_by: string | null;
+    lines: { id: string; product: string; received: number | null; sent?: number }[];
+}
+
+/** Site et ses produits, comparés à l'objectif du jour. */
+export interface PlanSite {
+    id: string;
+    label: string;
+    rows: PlanRow[];
+}
+
+export interface PlanRow {
+    product_id: string;
+    product: string;
+    line: Workshop['line'];
+    line_label: string;
+    target: number;
+    actual: number;
+    /** Réel moins objectif ; null sans objectif. */
+    gap: number | null;
+    in_progress: number;
+    ordered: number;
+}
+
+export interface Order {
+    id: string;
+    number: string;
+    customer: string;
+    site_id: string;
+    site: string;
+    deliver_on: string;
+    status: 'open' | 'ready' | 'cancelled';
+    status_label: string;
+    comment: string | null;
+    cancel_reason: string | null;
+    manager_absent: boolean;
+    created_by: string | null;
+    created_at: string;
+    lines: { id: string; product_id: string; product: string; line: Workshop['line']; quantity: number; ready: boolean; ready_by: string | null }[];
+}
+
+/** Demande de matières du responsable de production. */
+export interface MaterialRequest {
+    id: string;
+    number: string;
+    status: 'requested' | 'prepared' | 'received' | 'cancelled';
+    status_label: string;
+    workshop: string;
+    workshop_id: string;
+    site: string;
+    needed_on: string;
+    days: number;
+    comment: string | null;
+    cancel_reason: string | null;
+    created_at: string;
+    created_by: string | null;
+    issue_number: string | null;
+    refusal_reason: string | null;
+    lines: { product_id: string; name: string; quantity: string; requested_label: string; sent_label: string | null }[];
 }
 
 export interface ProductionTotal {

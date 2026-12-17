@@ -17,7 +17,6 @@ import { type ReactNode } from 'react';
 export default function BatchShow({ batch }: { batch: BatchDetail }) {
     const { errors } = usePage<SharedData>().props;
     const bakery = batch.line === 'bakery';
-    const pendingQuantity = batch.expected_pieces !== null && batch.good === null;
     const hasExpected = batch.materials.some((m) => m.expected !== undefined);
     const hasUnissued = batch.materials.some((m) => m.unissued !== undefined);
     const facts: [string, ReactNode][] = [
@@ -25,7 +24,8 @@ export default function BatchShow({ batch }: { batch: BatchDetail }) {
         [bakery ? 'Pétrissée' : 'Fabrication', `${batch.kneaded_by ?? '—'}, ${formatDateTime(batch.produced_at)}`],
         ...(bakery
             ? ([
-                  ['Mise au four', formatDateTime(batch.oven_at)],
+                  ['Remise des pâtons', batch.handed_at ? formatDateTime(batch.handed_at) : '—'],
+                  ['Reçus au four', batch.oven_at ? `${batch.oven_by ?? '—'}, ${formatDateTime(batch.oven_at)}` : '—'],
                   ['Cuisson', batch.baked_at ? `${batch.baked_by ?? '—'}, ${formatDateTime(batch.baked_at)}` : '—'],
                   [
                       'Rendement',
@@ -52,7 +52,7 @@ export default function BatchShow({ batch }: { batch: BatchDetail }) {
                   ['Fabriqué le', formatDay(batch.manufactured_on)],
                   ['Date limite', formatDay(batch.expires_on)],
               ] as [string, ReactNode][])),
-        ...(batch.expected_pieces === null ? [] : ([['Pains attendus', pieces(batch.expected_pieces)]] as [string, ReactNode][])),
+        ...(batch.expected_pieces === null ? [] : ([['Pâtons attendus (recette)', pieces(batch.expected_pieces)]] as [string, ReactNode][])),
         ...(batch.comment ? ([['Commentaire', batch.comment]] as [string, ReactNode][]) : []),
     ];
 
@@ -68,15 +68,25 @@ export default function BatchShow({ batch }: { batch: BatchDetail }) {
                 }
                 actions={
                     <>
-                        {batch.can.oven && (
+                        {batch.can.hand && (
                             <OnlineOnly>
                                 <Button
                                     size="lg"
-                                    onClick={() => router.post(route('production.batches.oven', batch.id), {}, { preserveScroll: true })}
+                                    onClick={() => router.post(route('production.batches.hand', batch.id), {}, { preserveScroll: true })}
                                 >
-                                    Mettre au four
+                                    Remettre à l’enfourneur
                                 </Button>
                             </OnlineOnly>
+                        )}
+                        {batch.can.receive && (
+                            <Button size="lg" asChild>
+                                <Link href={route('production.oven')}>Confirmer les pâtons reçus</Link>
+                            </Button>
+                        )}
+                        {batch.can.dispatch && (
+                            <Button size="lg" asChild>
+                                <Link href={route('production.dispatch')}>Répartir par site</Link>
+                            </Button>
                         )}
                         {batch.can.bake && (
                             <Button size="lg" asChild>
@@ -116,15 +126,21 @@ export default function BatchShow({ batch }: { batch: BatchDetail }) {
                                 ? [
                                       {
                                           key: 'shaped',
-                                          header: pendingQuantity ? 'Attendues' : 'Façonnées',
+                                          header: 'Pâtons',
                                           align: 'right' as const,
                                           cell: (l: BatchDetail['lines'][number]) => pieces(l.shaped),
+                                      },
+                                      {
+                                          key: 'received',
+                                          header: 'Reçus au four',
+                                          align: 'right' as const,
+                                          cell: (l: BatchDetail['lines'][number]) => (l.received === null ? '—' : pieces(l.received)),
                                       },
                                   ]
                                 : []),
                             {
                                 key: 'good',
-                                header: bakery ? 'Cuites conformes' : 'Produites',
+                                header: bakery ? 'Cuits conformes' : 'Conformes',
                                 align: 'right',
                                 cell: (l) => (l.good === null ? '—' : pieces(l.good)),
                             },
@@ -162,6 +178,48 @@ export default function BatchShow({ batch }: { batch: BatchDetail }) {
                     />
                 </div>
             </div>
+            {batch.dispatches.length > 0 && (
+                <section className="mt-8">
+                    <h2 className="text-pd-ink mb-3 text-base font-semibold">Répartition par site</h2>
+                    <DataTable
+                        columns={[
+                            { key: 'number', header: 'Envoi', cell: (d) => <span className="font-medium whitespace-nowrap">{d.number}</span> },
+                            { key: 'site', header: 'Site destinataire', cell: (d) => d.to_site },
+                            {
+                                key: 'lines',
+                                header: 'Quantités',
+                                className: 'min-w-56',
+                                cell: (d) => (
+                                    <ul className="grid gap-0.5">
+                                        {d.lines.map((l) => (
+                                            <li key={l.id} className="tabular-nums">
+                                                {l.product}
+                                                {l.sent !== undefined && ` · envoyé ${pieces(l.sent)}`}
+                                                {l.received !== null && (
+                                                    <span
+                                                        className={
+                                                            l.sent !== undefined && l.sent !== l.received ? 'text-pd-danger font-semibold' : undefined
+                                                        }
+                                                    >
+                                                        {` · reçu ${pieces(l.received)}`}
+                                                    </span>
+                                                )}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                ),
+                            },
+                            {
+                                key: 'status',
+                                header: 'Réception',
+                                cell: (d) => (d.received_at ? `${d.received_by ?? '—'}, ${formatDateTime(d.received_at)}` : d.status_label),
+                            },
+                        ]}
+                        rows={batch.dispatches}
+                        rowKey={(d) => d.id}
+                    />
+                </section>
+            )}
             {batch.scraps.length > 0 && (
                 <section className="mt-8">
                     <h2 className="text-pd-ink mb-3 text-base font-semibold">Rebuts</h2>

@@ -1,5 +1,18 @@
 import { type Attention } from '@/types';
-import { ArrowLeftRight, CalendarClock, Flame, HandCoins, LockKeyhole, PackageCheck, TriangleAlert, Truck } from 'lucide-react';
+import {
+    ArrowLeftRight,
+    CalendarClock,
+    ClipboardPen,
+    Flame,
+    HandCoins,
+    LockKeyhole,
+    NotebookPen,
+    PackageCheck,
+    Split,
+    TriangleAlert,
+    Truck,
+    Wheat,
+} from 'lucide-react';
 import { type ActionCardData } from './action-cards';
 import { timeAgo } from './format';
 
@@ -46,7 +59,85 @@ export function pendingIssuesCard(count: number): ActionCardData | null {
     };
 }
 
-/** Lots à mettre au four ou à déclarer cuits. */
+/** Boulanger : pâtons faits, pas encore remis à l'enfourneur. */
+export function doughCard(count: number): ActionCardData | null {
+    if (count <= 0) return null;
+
+    return {
+        key: 'dough',
+        icon: Wheat,
+        tone: 'accent',
+        text: count === 1 ? '1 lot de pâtons est à remettre à l’enfourneur.' : `${count} lots de pâtons sont à remettre à l’enfourneur.`,
+        action: { label: 'Voir mes lots', href: route('production.mine') },
+    };
+}
+
+/** Enfourneur, pâtissier : lots cuits à répartir entre les sites. */
+export function dispatchCard(count: number): ActionCardData | null {
+    if (count <= 0) return null;
+
+    return {
+        key: 'dispatch',
+        icon: Split,
+        tone: 'accent',
+        text: count === 1 ? '1 lot est à répartir par site.' : `${count} lots sont à répartir par site.`,
+        action: { label: 'Répartir', href: route('production.dispatch') },
+    };
+}
+
+/** Boulanger, pâtissier : commandes de leur atelier pas encore prêtes. */
+export function ordersCard(count: number): ActionCardData | null {
+    if (count <= 0) return null;
+
+    return {
+        key: 'orders',
+        icon: NotebookPen,
+        tone: 'accent',
+        text: count === 1 ? '1 commande est à préparer.' : `${count} commandes sont à préparer.`,
+        action: { label: 'Voir à produire', href: route('production.todo') },
+    };
+}
+
+/** Gérant, agent commercial : production envoyée à leur site, à compter. */
+export function arrivalsCard(count: number): ActionCardData | null {
+    if (count <= 0) return null;
+
+    return {
+        key: 'arrivals',
+        icon: PackageCheck,
+        tone: 'accent',
+        text: count === 1 ? '1 envoi de la production est à réceptionner.' : `${count} envois de la production sont à réceptionner.`,
+        action: { label: 'Réceptionner', href: route('production.arrivals') },
+    };
+}
+
+/** Magasinier général : demandes de matières qui attendent un bon de sortie. */
+export function requestsCard(count: number): ActionCardData | null {
+    if (count <= 0) return null;
+
+    return {
+        key: 'requests',
+        icon: ClipboardPen,
+        tone: 'accent',
+        text: count === 1 ? '1 demande de matières est à préparer.' : `${count} demandes de matières sont à préparer.`,
+        action: { label: 'Préparer', href: route('stocks.issues.index') },
+    };
+}
+
+/** Responsable de production : alertes de production ouvertes, tous sites. */
+export function productionAlertsCard(count: number): ActionCardData | null {
+    if (count <= 0) return null;
+
+    return {
+        key: 'production-alerts',
+        icon: TriangleAlert,
+        tone: 'warning',
+        text: count === 1 ? '1 alerte de production est ouverte.' : `${count} alertes de production sont ouvertes.`,
+        action: { label: 'Voir les alertes', href: route('alerts.index') },
+    };
+}
+
+/** Enfourneur : pâtons à confirmer ou lots à déclarer cuits. */
 export function ovenCard(count: number): ActionCardData | null {
     if (count <= 0) return null;
 
@@ -54,8 +145,8 @@ export function ovenCard(count: number): ActionCardData | null {
         key: 'oven',
         icon: Flame,
         tone: 'accent',
-        text: count === 1 ? '1 lot attend sa cuisson.' : `${count} lots attendent leur cuisson.`,
-        action: { label: 'Voir la cuisson', href: route('production.oven') },
+        text: count === 1 ? '1 lot vous attend au four.' : `${count} lots vous attendent au four.`,
+        action: { label: 'Voir le four', href: route('production.oven') },
     };
 }
 

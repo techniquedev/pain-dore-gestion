@@ -182,13 +182,18 @@ const EVOLUTION: HelpSection = {
 
 const ALERTS: HelpSection = {
     title: 'Alertes',
-    intro: 'Une alerte s’ouvre seule quand un contrôle trouve un écart. La Direction les voit toutes ; le gérant voit les péremptions et les écarts de fond de son site.',
+    intro: 'Une alerte s’ouvre seule quand un contrôle trouve un écart. La Direction les voit toutes ; le gérant voit les péremptions et les écarts de fond de son site ; le responsable de production, les alertes de production de tous les sites.',
     items: [
         { term: 'Écart', text: 'Quantité envoyée moins quantité reçue (articles abîmés compris dans le reçu).' },
         { term: 'Rendement trop bas', text: 'Une pétrissée donne moins d’équivalents pain standard par sac que le seuil.' },
-        { term: 'Taux de rebut élevé', text: 'Trop de baguettes rebutées à la cuisson d’un lot. Les photos sont sur la fiche du lot.' },
+        { term: 'Taux de rebut élevé', text: 'Trop de rebuts dans un lot. Les photos sont sur la fiche du lot.' },
         { term: 'Écart avec la recette', text: 'La pâtisserie a consommé nettement plus ou moins que la recette.' },
-        { term: 'Écart de consommation', text: 'En fin de journée, un atelier n’a pas déclaré ce qu’il a reçu.' },
+        { term: 'Écart de consommation', text: 'À la fin des jours couverts par un bon, l’atelier n’a pas déclaré tout ce qu’il a reçu.' },
+        {
+            term: 'Pâtons non retrouvés',
+            text: 'Le compte des pâtons change entre le boulanger et le four, ou entre les pâtons reçus et les pains cuits plus les rebuts.',
+        },
+        { term: 'Écart sur la production reçue', text: 'Un site a compté autre chose que ce que l’atelier lui a envoyé.' },
         { term: 'Péremption', text: 'Le soir, chaque lot encore en stock est signalé 2 jours avant sa date limite, puis la veille.' },
         {
             term: 'Écart de caisse',
@@ -206,35 +211,95 @@ const ALERTS: HelpSection = {
 
 const ISSUES: HelpSection = {
     title: 'Sorties vers les ateliers',
-    intro: 'Les matières passent du magasin général, ou d’un emplacement du site, à un atelier en deux validations.',
+    intro: 'Les matières passent à un atelier en deux validations : le bon, puis la confirmation de l’atelier.',
     items: [
         {
             text: 'Le lot dont la date limite est la plus proche est proposé. Vous pouvez en choisir un autre. Un lot périmé ne part pas : il se met au rebut.',
         },
+        {
+            text: 'Le magasin général prépare les demandes du responsable de production, pour tous les sites. Un site peut aussi servir ses ateliers depuis ses emplacements.',
+        },
+        { text: 'Un bon peut couvrir plusieurs jours : ce qui n’est pas utilisé reste dans l’atelier.' },
         { term: 'Émis', text: 'Le magasinier général ou le gérant a préparé le bon. Le stock n’a pas encore bougé.' },
         { term: 'Confirmé', text: 'L’atelier a vérifié et reçu les matières : elles passent dans son stock.' },
         { term: 'Refusé', text: 'L’atelier a refusé, avec un motif. Le stock n’a pas changé : il faut refaire un bon.' },
     ],
 };
 
-const KNEADING: HelpSection = {
-    title: 'Lancer une cuisson',
+const REQUESTS: HelpSection = {
+    title: 'Demandes de matières',
     items: [
-        { text: 'Choisissez un bon confirmé et le format de pain. Les quantités du bon sont reprises automatiquement.' },
-        { text: 'Le nombre de pains attendus est calculé à partir de la farine reçue et de la recette du format choisi.' },
-        { text: 'Le lancement crée un lot et le place au four. Déclarez le résultat dans l’écran Cuisson.' },
-        { term: 'EPS', text: 'Un équivalent pain standard correspond à 146 g de pâte.' },
+        { text: 'Demandez les matières d’un atelier, sur n’importe quel site de production, pour un ou plusieurs jours.' },
+        { term: 'À préparer', text: 'Le magasinier général doit faire le bon de sortie. Vous pouvez encore annuler la demande.' },
+        { term: 'Bon envoyé', text: 'L’atelier doit confirmer ce qu’il reçoit. S’il refuse, la demande revient « À préparer ».' },
+        { text: 'Ce qui n’est pas utilisé reste dans le stock de l’atelier.' },
+    ],
+};
+
+const TARGETS: HelpSection = {
+    title: 'Objectifs du jour',
+    items: [
+        { term: 'Objectif', text: 'Le nombre de pièces à produire ce jour-là. Laissez vide pour ne pas en fixer. Un jour passé ne se modifie plus.' },
+        { term: 'Réel', text: 'Les pièces conformes déclarées. « En cours » : les pâtons pas encore cuits.' },
+        { term: 'Écart', text: 'Réel moins objectif. En rouge, il manque des pièces.' },
+        { term: 'Commandé', text: 'Ce que les clients attendent pour ce jour.' },
+    ],
+};
+
+const ORDERS: HelpSection = {
+    title: 'Commandes',
+    items: [
+        { text: 'Une commande va au boulanger ou au pâtissier du site choisi. Il la trouve dans « À produire ».' },
+        { term: 'Prête', text: 'L’atelier a marqué tous ses produits.' },
+        { text: 'La caissière en saisit une seulement quand le responsable de production est absent. Elle ne peut pas la modifier ensuite.' },
+        { text: 'Une commande n’encaisse rien : la vente se fait à la caisse.' },
+    ],
+};
+
+const TODO: HelpSection = {
+    title: 'À produire',
+    items: [
+        { text: 'Les objectifs d’aujourd’hui pour votre site, et ce qui est déjà fait.' },
+        { term: 'C’est prêt', text: 'Touchez ce bouton quand la quantité commandée est faite et mise de côté.' },
+    ],
+};
+
+const KNEADING: HelpSection = {
+    title: 'Nouvelle pétrissée',
+    items: [
+        { text: 'Déclarez les matières vraiment utilisées, puis les pâtons faits pour chaque format.' },
+        {
+            term: 'Partir d’un bon',
+            text: 'Les matières du bon sont proposées ; pour un bon de plusieurs jours, la part d’un jour. Corrigez ce qui est différent.',
+        },
+        { text: 'Dans « Mes lots », remettez ensuite les pâtons à l’enfourneur.' },
+        { term: 'EPS', text: 'Un équivalent pain standard correspond à 146 g de pâte. Le rendement est le nombre d’EPS par sac de 50 kg.' },
     ],
 };
 
 const OVEN: HelpSection = {
-    title: 'Cuisson',
+    title: 'Four',
     items: [
-        { text: 'Tout boulanger du site peut mettre un lot au four et déclarer sa cuisson.' },
-        { text: 'Pour un lot lancé depuis un bon, saisissez les pains conformes et les rebuts effectivement obtenus.' },
-        { text: 'Pour un lot avec un façonnage déjà saisi, les pains conformes et les rebuts doivent correspondre au total façonné.' },
-        { text: 'Chaque rebut a un motif et une photo. Pour deux motifs, ajoutez deux rebuts.' },
-        { text: 'Après validation, les baguettes conformes entrent dans leur emplacement principal, sur ce site.' },
+        { text: 'Comptez les pâtons que le boulanger vous remet, puis confirmez.' },
+        { text: 'Après cuisson, déclarez les pains cuits et les rebuts. Chaque rebut a un motif et une photo.' },
+        { text: 'Si le compte n’est pas juste, vous pouvez valider : l’écart est signalé au responsable de production et à la Direction.' },
+        { text: 'Répartissez ensuite les pains cuits entre les sites, le vôtre compris.' },
+    ],
+};
+
+const DISPATCH: HelpSection = {
+    title: 'Répartition par site',
+    items: [
+        { text: 'Indiquez combien de pièces partent vers chaque site. Vous pouvez répartir un lot en plusieurs fois.' },
+        { text: 'Le stock d’un site n’augmente que lorsque son gérant ou son agent a confirmé.' },
+    ],
+};
+
+const ARRIVALS: HelpSection = {
+    title: 'Réception de la production',
+    items: [
+        { text: 'Comptez chaque produit et saisissez ce que vous avez vraiment reçu. La quantité envoyée n’est pas affichée.' },
+        { text: 'Votre compte entre dans le stock du site. Une différence est signalée automatiquement.' },
     ],
 };
 
@@ -242,8 +307,9 @@ const RUN: HelpSection = {
     title: 'Nouvelle production',
     items: [
         { text: 'Choisissez la catégorie : les matières de l’atelier et les produits à déclarer s’affichent.' },
+        { text: 'Déclarez les pièces conformes, puis les rebuts avec leur motif et une photo.' },
         { text: 'Un lot est créé par produit. Sa date limite vient de la durée de conservation du produit.' },
-        { text: 'Après validation, les produits entrent dans leur emplacement principal, sur ce site.' },
+        { text: 'Après validation, répartissez les produits entre les sites.' },
     ],
 };
 
@@ -251,8 +317,11 @@ const PRODUCTION: HelpSection = {
     title: 'Production',
     items: [
         { term: 'Rendement', text: 'Équivalents pain standard (146 g de pâte) obtenus par sac de farine de 50 kg.' },
-        { term: 'Baguettes façonnées', text: 'Avant cuisson. Après cuisson, elles sont conformes ou au rebut.' },
-        { text: 'Le filtre Boulanger garde les lots que la personne a pétris ou cuits.' },
+        {
+            term: 'Pâtons',
+            text: 'Les pièces de pâte faites par le boulanger, avant cuisson. L’enfourneur les compte, puis déclare les pains cuits et les rebuts.',
+        },
+        { text: 'Le filtre Boulanger garde les lots que la personne a pétris, reçus au four ou cuits.' },
     ],
 };
 
@@ -346,6 +415,12 @@ export const HELP_BY_PAGE: Record<string, HelpSection[]> = {
     'production/materials': [ISSUES],
     'production/kneading': [KNEADING],
     'production/oven': [OVEN],
+    'production/requests': [REQUESTS],
+    'production/targets': [TARGETS],
+    'production/orders': [ORDERS],
+    'production/todo': [TODO],
+    'production/dispatch': [DISPATCH],
+    'production/arrivals': [ARRIVALS],
     'production/bake': [OVEN],
     'production/run': [RUN],
     'production/index': [PRODUCTION],

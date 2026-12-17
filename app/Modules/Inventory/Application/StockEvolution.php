@@ -123,8 +123,12 @@ final class StockEvolution
             ->where('m.product_id', $productId)
             ->when($siteIds !== null, fn (Builder $q) => $q->whereIn('m.site_id', $siteIds ?? []))
             ->when($warehouseId !== null, fn (Builder $q) => $q->where('m.warehouse_id', $warehouseId))
-            // Sortie vers un atelier ou mise en rayon, dans un même site : ni entrée ni sortie, sauf pour un emplacement choisi.
-            ->when($warehouseId === null, fn (Builder $q) => $q->whereRaw("COALESCE(m.reference_type, '') NOT IN (?, ?)", [WorkshopIssues::REFERENCE, Shelving::REFERENCE]))
+            // Sortie vers un atelier ou mise en rayon, à l'intérieur du périmètre : ni entrée ni sortie, sauf pour un emplacement choisi.
+            ->when($warehouseId === null, fn (Builder $q) => $q->whereRaw("COALESCE(m.reference_type, '') <> ?", [Shelving::REFERENCE])
+                ->whereNotExists(fn (Builder $e) => $e->from('workshop_issues as i')->join('warehouses as iw', 'iw.id', '=', 'i.workshop_id')
+                    ->whereColumn('i.id', 'm.reference_id')->where('m.reference_type', WorkshopIssues::REFERENCE)
+                    // Magasin général vers l'atelier d'un autre site : une vraie sortie pour l'un, une entrée pour l'autre.
+                    ->when($siteIds !== null, fn (Builder $s) => $s->whereIn('i.site_id', $siteIds ?? [])->whereIn('iw.site_id', $siteIds ?? []))))
             ->whereRaw("(NOT COALESCE({$internal}, FALSE) OR t.status = ?)", [...$bindings, DeliveryStatus::Received->value])
             ->select('m.quantity')
             ->selectRaw("CASE WHEN {$internal} THEN t.received_at ELSE m.occurred_at END AS at", $bindings)

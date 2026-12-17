@@ -4,7 +4,14 @@ import { formatDateTime, formatQuantity, formatUnits } from '@/shared/format';
 import { type Batch, type BatchStatus, type ProductionTotal } from '@/types/production';
 import { Link } from '@inertiajs/react';
 
-const variants: Record<BatchStatus, BadgeVariant> = { created: 'neutral', in_oven: 'warning', baked: 'info', stocked: 'info', closed: 'success' };
+const variants: Record<BatchStatus, BadgeVariant> = {
+    created: 'neutral',
+    handed: 'warning',
+    in_oven: 'warning',
+    baked: 'info',
+    dispatched: 'info',
+    closed: 'success',
+};
 
 export function BatchStatusBadge({ batch }: { batch: Pick<Batch, 'status' | 'status_label'> }) {
     return <Badge variant={variants[batch.status]}>{batch.status_label}</Badge>;
@@ -56,7 +63,7 @@ export const resultColumn: Column<Batch> = {
         ) : (
             <span className="whitespace-nowrap tabular-nums">
                 {pieces(b.good)} / {pieces(b.scrap ?? 0)}
-                {b.line === 'bakery' && b.scrap_percent !== null && (
+                {b.scrap_percent !== null && (
                     <span className={b.high_scrap ? 'text-pd-danger block text-xs font-semibold' : 'text-pd-muted block text-xs'}>
                         {formatQuantity(b.scrap_percent)} % de rebuts
                     </span>
@@ -82,11 +89,11 @@ export const yieldColumn: Column<Batch> = {
 
 export const peopleColumn: Column<Batch> = {
     key: 'people',
-    header: 'Pétrissée / cuisson',
+    header: 'Boulanger / enfourneur',
     cell: (b) => (
         <span>
             {b.kneaded_by ?? '—'}
-            {b.line === 'bakery' && <span className="text-pd-muted block text-xs">Cuisson : {b.baked_by ?? 'à faire'}</span>}
+            {b.line === 'bakery' && <span className="text-pd-muted block text-xs">Four : {b.baked_by ?? b.oven_by ?? 'à faire'}</span>}
         </span>
     ),
 };
@@ -101,7 +108,7 @@ export function totalColumns(header: string, options: { day?: boolean; others?: 
             cell: (t) => <span className="font-medium">{options.day ? formatDay(t.label) : t.label}</span>,
         },
         { key: 'kneadings', header: 'Pétrissées', align: 'right', cell: (t) => <span className="tabular-nums">{t.kneadings}</span> },
-        { key: 'shaped', header: 'Baguettes façonnées', align: 'right', cell: (t) => <span className="tabular-nums">{pieces(t.shaped)}</span> },
+        { key: 'shaped', header: 'Pâtons', align: 'right', cell: (t) => <span className="tabular-nums">{pieces(t.shaped)}</span> },
         {
             key: 'yield',
             header: 'Rendement',
@@ -110,7 +117,7 @@ export function totalColumns(header: string, options: { day?: boolean; others?: 
         },
         {
             key: 'result',
-            header: 'Baguettes cuites / rebuts',
+            header: 'Pains cuits / rebuts',
             align: 'right',
             cell: (t) => (
                 <span className="whitespace-nowrap tabular-nums">

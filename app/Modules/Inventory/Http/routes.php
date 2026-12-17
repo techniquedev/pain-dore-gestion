@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Modules\Inventory\Http\Controllers\AlertController;
 use App\Modules\Inventory\Http\Controllers\DeliveryController;
+use App\Modules\Inventory\Http\Controllers\MaterialRequestController;
 use App\Modules\Inventory\Http\Controllers\ShelfController;
 use App\Modules\Inventory\Http\Controllers\StockController;
 use App\Modules\Inventory\Http\Controllers\WorkshopIssueController;
@@ -30,6 +31,11 @@ Route::middleware(['web', 'auth'])->group(function () {
     Route::post('stocks/deliveries/{delivery}/cancel', [DeliveryController::class, 'cancel'])->whereUuid('delivery')->name('stocks.deliveries.cancel');
     Route::post('stocks/deliveries/{delivery}/receive', [DeliveryController::class, 'receive'])->whereUuid('delivery')->name('stocks.deliveries.receive');
     Route::get('stocks/deliveries/{delivery}/lines/{line}/photo', [DeliveryController::class, 'photo'])->whereUuid(['delivery', 'line'])->name('stocks.deliveries.photo');
+
+    // Production › Demandes de matières : le responsable demande, le magasinier général prépare le bon.
+    Route::get('production/requests', [MaterialRequestController::class, 'index'])->name('production.requests');
+    Route::post('production/requests', [MaterialRequestController::class, 'store'])->name('production.requests.store');
+    Route::post('production/requests/{materialRequest}/cancel', [MaterialRequestController::class, 'cancel'])->whereUuid('materialRequest')->name('production.requests.cancel');
 
     // Sorties vers les ateliers : émission (magasin), confirmation ou refus (atelier).
     Route::get('stocks/issues', [WorkshopIssueController::class, 'index'])->name('stocks.issues.index');

@@ -13,7 +13,8 @@ export function IssueList({ issues, actions }: { issues: Issue[]; actions?: (iss
             {issues.map((i) => (
                 <Card key={i.id} title={i.number} actions={<Badge variant={variants[i.status]}>{i.status_label}</Badge>}>
                     <p className="text-pd-muted -mt-2 mb-3 text-[13px]">
-                        {i.from} → {i.workshop} ({i.workshop_code})
+                        {i.from} → {i.workshop} ({i.workshop_code}){i.days > 1 && ` · pour ${i.days} jours`}
+                        {i.request_number && ` · demande ${i.request_number}`}
                     </p>
                     <ul className="divide-pd-line grid divide-y">
                         {i.lines.map((l) => (

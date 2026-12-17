@@ -20,7 +20,9 @@ final class DemoAccountController extends Controller
     private const PROFILES = [
         'magasinier.central@paindore.demo' => 'Magasinier général',
         'agent.site2@paindore.demo' => 'Agent commercial · Boutique A',
+        'responsable.production@paindore.demo' => 'Responsable de production',
         'boulanger@paindore.demo' => 'Boulanger',
+        'enfourneur@paindore.demo' => 'Enfourneur',
         'patissiere@paindore.demo' => 'Pâtissière',
         'caissiere.site1@paindore.demo' => 'Caissière',
         'boutiquier@paindore.demo' => 'Boutiquier · Boutique A',

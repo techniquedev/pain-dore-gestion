@@ -80,7 +80,7 @@ function prodKnead(array $shaped, string $bags = '1'): string
             ['product_id' => prodSku('MP-0002'), 'quantity' => '0,5', 'unit' => 'stock'],
         ],
         'products' => array_map(fn (string $sku, int $n) => ['product_id' => prodSku($sku), 'quantity' => $n], array_keys($shaped), $shaped),
-    ])->assertSessionHasNoErrors()->assertRedirect('/production/oven');
+    ])->assertSessionHasNoErrors()->assertRedirect('/production/my-batches');
 
     return (string) DB::table('production_batches')->orderByDesc('number')->value('id');
 }
@@ -88,6 +88,37 @@ function prodKnead(array $shaped, string $bags = '1'): string
 function prodLine(string $batch, int $position = 0): string
 {
     return (string) DB::table('production_batch_lines')->where('batch_id', $batch)->where('position', $position)->value('id');
+}
+
+/** Remise par le boulanger, puis pâtons comptés justes par l'enfourneur, qui reste connecté. */
+function prodOven(string $batch): void
+{
+    prodAs('boulanger');
+    test()->post("/production/batches/{$batch}/hand")->assertSessionHasNoErrors();
+    prodAs('enfourneur');
+    $lines = DB::table('production_batch_lines')->where('batch_id', $batch)->orderBy('position')->get(['id', 'shaped_quantity']);
+    test()->post("/production/batches/{$batch}/receive", ['lines' => $lines->map(fn ($l) => ['id' => $l->id, 'quantity' => $l->shaped_quantity])->all()])->assertSessionHasNoErrors();
+}
+
+/** Tout le lot part vers SITE-01, reçu juste par son gérant. */
+function prodStore(string $batch, string $sender): void
+{
+    prodAs($sender);
+    $lines = DB::table('production_batch_lines')->where('batch_id', $batch)->where('good_quantity', '>', 0)->get(['id', 'good_quantity']);
+    test()->post("/production/batches/{$batch}/dispatch", ['sites' => [[
+        'site_id' => (string) DB::table('sites')->where('code', 'SITE-01')->value('id'), 'lines' => $lines->map(fn ($l) => ['id' => $l->id, 'quantity' => $l->good_quantity])->all(),
+    ]]])->assertSessionHasNoErrors();
+    $dispatch = DB::table('production_dispatches')->where('batch_id', $batch)->value('id');
+    prodAs('gerant.site1');
+    test()->post("/production/dispatches/{$dispatch}/receive", ['lines' => DB::table('production_dispatch_lines')->where('dispatch_id', $dispatch)->get()
+        ->map(fn ($l) => ['id' => $l->id, 'quantity' => $l->sent_quantity])->all()])->assertSessionHasNoErrors();
+}
+
+/** Yaourts et glaces : aucun rôle ne porte encore ce droit (bloc 4) ; on le donne à la pâtissière pour éprouver l'atelier. */
+function prodGrantDairy(): void
+{
+    DB::table('role_permission')->insert(['role_id' => DB::table('roles')->where('code', 'pastry_operator')->value('id'),
+        'permission_id' => DB::table('permissions')->where('name', 'production.dairy.operate')->value('id')]);
 }
 
 /** @param list<array<string, mixed>> $lines */
@@ -101,10 +132,10 @@ function prodScrap(int $quantity, string $reason = 'burnt'): array
     return ['quantity' => $quantity, 'reason' => $reason, 'photo' => UploadedFile::fake()->createWithContent('r.png', (string) file_get_contents(app_path('Modules/Production/Database/Seeders/demo-rebut.png')))];
 }
 
-function prodIssue(string $workshop = 'E05', array $lines = ['MP-0001' => '100']): TestResponse
+function prodIssue(string $workshop = 'E05', array $lines = ['MP-0001' => '100'], int $days = 1): TestResponse
 {
     return test()->post('/stocks/issues', [
-        'from_warehouse_id' => prodWarehouse('E02'), 'workshop_id' => prodWarehouse($workshop),
+        'from_warehouse_id' => prodWarehouse('E02'), 'workshop_id' => prodWarehouse($workshop), 'days' => $days,
         'lines' => array_map(fn (string $sku, string $q) => ['product_id' => prodSku($sku), 'quantity' => $q, 'unit' => 'stock'], array_keys($lines), $lines),
     ]);
 }
@@ -150,30 +181,34 @@ it('refuse un bon de sortie avec un motif, sans mouvement', function () {
         ->and(prodLevel('E02', 'MP-0001'))->toBe('150.000');
 });
 
-it('lance une seule cuisson depuis un bon confirmé et enregistre la production réelle', function () {
-    prodStock('E02', ['MP-0001' => '50']);
+it('part d’un bon confirmé pour préremplir la pétrissée, sur plusieurs jours si le bon les couvre', function () {
+    prodStock('E02', ['MP-0001' => '100']);
     prodAs('magasinier.central');
-    prodIssue(lines: ['MP-0001' => '50'])->assertSessionHasNoErrors();
+    prodIssue(lines: ['MP-0001' => '100'], days: 2)->assertSessionHasNoErrors();
     $issue = DB::table('workshop_issues')->sole();
-    $productId = prodSku('PF-0001');
-    $payload = ['issue_id' => $issue->id, 'product_id' => $productId];
+    expect($issue->days)->toBe(2);
+    $flour = prodSku('MP-0001');
+    $knead = fn (string $quantity, int $count) => $this->post('/production/kneading', [
+        'workshop_id' => prodWarehouse('E05'), 'issue_id' => $issue->id,
+        'materials' => [['product_id' => $flour, 'quantity' => $quantity, 'unit' => 'stock']], 'products' => [['product_id' => prodSku('PF-0001'), 'quantity' => $count]],
+    ]);
 
     prodAs('boulanger');
-    $this->post('/production/kneading/from-issue', $payload)->assertSessionHasErrors('action');
+    $knead('50', 520)->assertSessionHasErrors('action');                             // pas encore confirmé
     $this->post("/production/materials/{$issue->id}/confirm")->assertSessionHasNoErrors();
-    $this->get('/production/kneading')->assertInertia(fn (Assert $p) => $p->where('issues.0.expected.'.$productId, 533));
+    $this->get('/production/kneading')->assertInertia(fn (Assert $p) => $p->where('issues.0.days', 2)
+        ->where('issues.0.materials.0.quantity', '50')->where('issues.0.expected.'.prodSku('PF-0001'), 533));
 
-    $this->post('/production/kneading/from-issue', $payload)->assertSessionHasNoErrors()->assertRedirect('/production/oven');
-    $this->post('/production/kneading/from-issue', $payload)->assertSessionHasErrors('action');
-    $batch = DB::table('production_batches')->sole();
-    expect($batch)->status->toBe('in_oven')->shaped_total->toBe(533)
-        ->and(DB::table('production_run_inputs')->sole()->quantity)->toBe('50.000')
-        ->and(prodLevel('E05', 'MP-0001'))->toBe('0.000');
+    // Le boulanger déclare ce qu'il a vraiment utilisé et fait ; le rendement se calcule tout de suite.
+    $knead('60', 620)->assertSessionHasNoErrors();
+    expect(DB::table('production_batches')->sole())->status->toBe('created')->shaped_total->toBe(620)
+        ->and(DB::table('production_runs')->sole())->workshop_issue_id->toBe($issue->id)->expected_pieces->toBe(640)->yield_per_bag->toBe('530.82')
+        ->and(prodLevel('E05', 'MP-0001'))->toBe('40.000');
 
-    prodBake($batch->id, [['id' => prodLine($batch->id), 'good' => 500, 'scraps' => [prodScrap(5)]]])->assertSessionHasNoErrors();
-    expect(DB::table('production_batches')->sole())->status->toBe('closed')->shaped_total->toBe(505)
-        ->good_total->toBe(500)->scrap_total->toBe(5)
-        ->and(DB::table('production_runs')->sole())->expected_pieces->toBe(533)->yield_per_bag->toBe('518.84');
+    // Le lendemain, le reste ; ensuite le bon est fini.
+    $this->get('/production/kneading')->assertInertia(fn (Assert $p) => $p->where('issues.0.materials.0.quantity', '40'));
+    $knead('40', 420)->assertSessionHasNoErrors();
+    $this->get('/production/kneading')->assertInertia(fn (Assert $p) => $p->has('issues', 0));
 });
 
 it('enregistre une pétrissée : stock d’atelier, rendement, lot créé (RG-01)', function () {
@@ -187,9 +222,9 @@ it('enregistre une pétrissée : stock d’atelier, rendement, lot créé (RG-01
         ->and(prodLevel('E05', 'MP-0001'))->toBe('450.000')->and(prodLevel('E05', 'MP-0002'))->toBe('9.500')
         ->and(DB::table('alerts')->count())->toBe(0);
 
-    $this->post("/production/batches/{$batch}/oven")->assertSessionHasNoErrors();
-    expect(DB::table('production_batches')->value('status'))->toBe('in_oven');
-    $this->post("/production/batches/{$batch}/oven")->assertSessionHasErrors('action');
+    $this->post("/production/batches/{$batch}/hand")->assertSessionHasNoErrors();
+    expect(DB::table('production_batches')->value('status'))->toBe('handed');
+    $this->post("/production/batches/{$batch}/hand")->assertSessionHasErrors('action');
 });
 
 it('propose les matières de la recette d’office et toute autre matière du catalogue', function () {
@@ -239,35 +274,32 @@ it('refuse une pétrissée sans farine ou hors catégorie', function () {
         ->and(prodLevel('E05', 'MP-0001'))->toBe('50.000');
 });
 
-it('exige l’égalité façonnées = conformes + rebuts (RG-02)', function () {
+it('suit le lot des pâtons à la réception par le site (RG-02)', function () {
     $batch = prodKnead(['PF-0001' => 400, 'PF-0002' => 200]);
-    $this->post("/production/batches/{$batch}/oven");
+    $this->post("/production/batches/{$batch}/bake", ['lines' => []])->assertForbidden();  // le boulanger n'enfourne plus
+    prodOven($batch);
     $second = ['id' => prodLine($batch, 1), 'good' => 200];
 
-    prodBake($batch, [['id' => prodLine($batch), 'good' => 399], $second])->assertSessionHasErrors('action');
-    prodBake($batch, [['id' => prodLine($batch), 'good' => 399, 'scraps' => [prodScrap(2)]], $second])->assertSessionHasErrors('action');
     prodBake($batch, [['id' => prodLine($batch), 'good' => 400]])->assertSessionHasErrors('action');    // format oublié
-    expect(DB::table('production_batches')->value('status'))->toBe('in_oven')
-        ->and(DB::table('production_scraps')->count())->toBe(0)
-        ->and(Storage::allFiles('production'))->toBe([])
-        ->and(prodLevel('E02', 'PF-0001'))->toBeNull();
+    expect(DB::table('production_batches')->value('status'))->toBe('in_oven')->and(Storage::allFiles('production'))->toBe([]);
 
-    // Un autre boulanger du site déclare la cuisson.
-    $colleague = Fixtures::user('baker', (string) DB::table('sites')->where('code', 'SITE-01')->value('id'));
-    $this->actingAs(User::query()->findOrFail($colleague));
-    prodBake($batch, [['id' => prodLine($batch), 'good' => 395, 'scraps' => [prodScrap(3), prodScrap(2, 'dropped')]], $second])->assertSessionHasNoErrors();
-    expect(DB::table('production_batches')->first())->status->toBe('closed')->good_total->toBe(595)->scrap_total->toBe(5)
-        ->kneaded_by->toBe(prodUser('boulanger'))->baked_by->toBe($colleague)
-        ->and(prodLevel('E02', 'PF-0001'))->toBe('395.000')->and(prodLevel('E02', 'PF-0002'))->toBe('200.000')
+    prodBake($batch, [['id' => prodLine($batch), 'good' => 395, 'scraps' => [prodScrap(3), prodScrap(2, 'dropped')]], $second])
+        ->assertSessionHasNoErrors()->assertRedirect('/production/dispatch');
+    expect(DB::table('production_batches')->first())->status->toBe('baked')->good_total->toBe(595)->scrap_total->toBe(5)
+        ->kneaded_by->toBe(prodUser('boulanger'))->oven_by->toBe(prodUser('enfourneur'))->baked_by->toBe(prodUser('enfourneur'))
+        ->and(prodLevel('E02', 'PF-0001'))->toBeNull();                                  // le stock attend la réception
+
+    prodStore($batch, 'enfourneur');
+    expect(prodLevel('E02', 'PF-0001'))->toBe('395.000')->and(prodLevel('E02', 'PF-0002'))->toBe('200.000')
         ->and(Storage::allFiles('production'))->toHaveCount(2)
         ->and(DB::table('audit_logs')->where('entity', 'production_batches')->orderBy('created_at')->orderBy('id')->pluck('action')->all())
-        ->toBe(['production.batch.created', 'production.batch.in_oven', 'production.batch.baked', 'production.batch.stocked', 'production.batch.closed'])
+        ->toBe(['production.batch.created', 'production.batch.handed', 'production.batch.in_oven', 'production.batch.baked', 'production.batch.dispatched', 'production.batch.closed'])
         ->and(DB::table('alerts')->count())->toBe(0);                                  // 0,8 %
 });
 
 it('exige un motif et une photo pour chaque rebut', function () {
     $batch = prodKnead(['PF-0001' => 400]);
-    $this->post("/production/batches/{$batch}/oven");
+    prodOven($batch);
     $line = prodLine($batch);
     $with = fn (array $scrap) => prodBake($batch, [['id' => $line, 'good' => 399, 'scraps' => [$scrap]]]);
 
@@ -275,41 +307,45 @@ it('exige un motif et une photo pour chaque rebut', function () {
     $with(array_diff_key(prodScrap(1), ['reason' => 1]))->assertSessionHasErrors('lines.0.scraps.0.reason');
     $with(prodScrap(1, 'other'))->assertSessionHasErrors('lines.0.scraps.0.note');
     // L'Action le vérifie aussi, sans passer par l'écran.
-    expect(fn () => app(RecordBaking::class)->handle(prodUser('boulanger'), $batch, [$line => new BakingEntry(399, [new ScrapEntry(1, ScrapReason::Burnt, null)])]))
+    expect(fn () => app(RecordBaking::class)->handle(prodUser('enfourneur'), $batch, [$line => new BakingEntry(399, [new ScrapEntry(1, ScrapReason::Burnt, null)])]))
         ->toThrow(BusinessRuleViolation::class, 'photo')
         ->and(DB::table('production_batches')->value('status'))->toBe('in_oven');
 });
 
 it('ouvre une alerte au-dessus du seuil de rebut, pas au seuil', function () {
     $atLimit = prodKnead(['PF-0001' => 400]);
-    $this->post("/production/batches/{$atLimit}/oven");
+    prodOven($atLimit);
     prodBake($atLimit, [['id' => prodLine($atLimit), 'good' => 392, 'scraps' => [prodScrap(8)]]])->assertSessionHasNoErrors();   // 2 % pile
     expect(DB::table('alerts')->count())->toBe(0);
 
     $above = prodKnead(['PF-0001' => 400]);
-    $this->post("/production/batches/{$above}/oven");
+    prodOven($above);
     prodBake($above, [['id' => prodLine($above), 'good' => 391, 'scraps' => [prodScrap(9)]]])->assertSessionHasNoErrors();
     expect(DB::table('alerts')->sole())->type->toBe('scrap_rate')->subject_id->toBe($above)->detail->toContain('2,25 %', 'Brûlé : 9');
 });
 
-it('fabrique des yaourts : un lot par produit, DLC, stock, écart avec la recette', function () {
+it('fabrique en atelier sans enfourneur : un lot par produit, DLC, écart avec la recette', function () {
+    prodGrantDairy();
     prodStock('E07', ['MP-0004' => '10', 'MP-0005' => '10', 'MP-0009' => '1', 'MP-0010' => '500']);
     $produce = function (string $milk, array $products) {
         return $this->post('/production/run', [
             'workshop_id' => prodWarehouse('E07'),
             'materials' => array_map(fn (string $sku, string $q) => ['product_id' => prodSku($sku), 'quantity' => $q, 'unit' => 'stock'],
                 ['MP-0004', 'MP-0005', 'MP-0009', 'MP-0010'], ['1', $milk, '0.05', '100']),
-            'products' => array_map(fn (string $sku, int $n) => ['product_id' => prodSku($sku), 'quantity' => $n], array_keys($products), $products),
+            'products' => array_map(fn (string $sku, int $n) => ['product_id' => prodSku($sku), 'good' => $n], array_keys($products), $products),
         ]);
     };
     prodAs('patissiere');
     $produce('1.65', ['PF-0011' => 100])->assertSessionHasNoErrors();                  // recette 1,5 kg : +10 % pile
     $today = now('Africa/Porto-Novo');
+    expect(DB::table('production_batches')->sole()->status)->toBe('baked');
+    prodStore((string) DB::table('production_batches')->value('id'), 'patissiere');
     expect(DB::table('production_batches')->sole())->status->toBe('closed')->category->toBe('Yaourt')
         ->manufactured_on->toBe($today->format('Y-m-d'))->expires_on->toBe($today->addDays(21)->format('Y-m-d'))
         ->and(prodLevel('E04', 'PF-0011'))->toBe('100.000')->and(prodLevel('E07', 'MP-0005'))->toBe('8.350')
         ->and(DB::table('alerts')->count())->toBe(0);
 
+    prodAs('patissiere');
     $produce('2', ['PF-0011' => 100])->assertSessionHasNoErrors();
     expect(DB::table('alerts')->sole())->type->toBe('recipe_gap')->detail->toContain('Lait en poudre : recette 1,5 kg, consommé 2 kg');
 
@@ -374,18 +410,21 @@ it('contrôle en fin de journée les matières sorties et consommées, sans doub
 
 it('ouvre chaque écran au bon rôle, sans montant ni alerte pour les opérateurs', function () {
     $batch = prodKnead(['PF-0001' => 300]);                                          // sous le seuil : une alerte existe
-    $baker = ['/production/materials', '/production/kneading', '/production/oven', '/production/my-batches', '/production/scraps', '/production/yields', "/production/batches/{$batch}"];
-    $pastry = ['/production/run', '/production/expiries', '/production/stock'];
+    $baker = ['/production/materials', '/production/kneading', '/production/todo', '/production/stock', '/production/my-batches', '/production/scraps', '/production/yields', "/production/batches/{$batch}"];
+    $oven = ['/production/oven', '/production/dispatch', '/production/my-batches', '/production/scraps', "/production/batches/{$batch}"];
+    $pastry = ['/production/run', '/production/expiries', '/production/stock', '/production/todo', '/production/dispatch', '/production/scraps'];
+    $manager = ['/production', "/production/batches/{$batch}", '/production/targets', '/production/orders', '/production/requests'];
     $view = ['/production', "/production/batches/{$batch}"];
     $allowed = [
         'boulanger' => $baker, 'patissiere' => ['/production/materials', ...$pastry], 'magasinier.central' => ['/stocks/issues'],
-        'directeur' => [...$view, '/stocks/issues'], 'gerant.site1' => [...$view, '/stocks/issues'], 'caissiere' => [], 'achats' => [],
-        'gerant' => ['/production', '/stocks/issues'],                                                 // autre site
+        'directeur' => [...$manager, '/stocks/issues'], 'gerant.site1' => [...$view, '/stocks/issues', '/production/arrivals'],
+        'caissiere' => ['/production/orders'], 'achats' => [], 'enfourneur' => $oven, 'responsable.production' => $manager, 'agent.site3' => ['/production/arrivals'],
+        'gerant' => ['/production', '/stocks/issues', '/production/arrivals'],                                                 // autre site
     ];
     $forbidden = [...MoneyGuard::FIELDS, 'amount', 'low_yield', 'high_scrap', 'minimum', 'expected', 'alerts', 'thresholds'];
     foreach ($allowed as $name => $urls) {
         prodAs($name);
-        foreach (array_unique([...$baker, ...$pastry, ...$view, '/stocks/issues']) as $url) {
+        foreach (array_unique([...$baker, ...$oven, ...$pastry, ...$manager, '/production/arrivals', '/stocks/issues']) as $url) {
             $response = $this->get($url);
             if (! in_array($url, $urls, true)) {
                 expect($response->status())->toBeIn([403, 404], "{$name} {$url}");
@@ -393,9 +432,11 @@ it('ouvre chaque écran au bon rôle, sans montant ni alerte pour les opérateur
                 continue;
             }
             $response->assertOk();
-            if ($name !== 'directeur') {
+            // Le responsable de production lit les dépassements de seuil.
+            if (! in_array($name, ['directeur', 'responsable.production'], true)) {
                 $response->assertInertia(function (Assert $page) use ($forbidden, $name, $url) {
                     $props = array_filter($page->toArray()['props'], fn ($v) => $v !== null);
+                    unset($props['reasons']);                                         // motifs de rebut : value / label
                     $keys = [];
                     array_walk_recursive($props, function ($v, $k) use (&$keys) {
                         $keys[$k] = true;
@@ -413,11 +454,11 @@ it('ouvre chaque écran au bon rôle, sans montant ni alerte pour les opérateur
 
 it('réserve les photos de rebut à qui voit le lot', function () {
     $batch = prodKnead(['PF-0001' => 400]);
-    $this->post("/production/batches/{$batch}/oven");
+    prodOven($batch);
     prodBake($batch, [['id' => prodLine($batch), 'good' => 399, 'scraps' => [prodScrap(1)]]]);
     $url = "/production/batches/{$batch}/scraps/".DB::table('production_scraps')->value('id').'/photo';
 
-    foreach (['boulanger' => 200, 'directeur' => 200, 'gerant.site1' => 200, 'gerant' => 404, 'patissiere' => 404, 'caissiere' => 404] as $name => $status) {
+    foreach (['boulanger' => 200, 'directeur' => 200, 'gerant.site1' => 200, 'enfourneur' => 200, 'responsable.production' => 200, 'gerant' => 404, 'patissiere' => 404, 'caissiere' => 404] as $name => $status) {
         prodAs($name);
         $this->get($url)->assertStatus($status);
     }
@@ -467,18 +508,21 @@ it('propose le lot de la date limite la plus proche pour une sortie, et le suit 
 });
 
 it('signale le soir les lots en stock à J-2 et J-1, à la direction et au gérant du site', function () {
+    prodGrantDairy();
     prodStock('E07', ['MP-0004' => '10']);
     prodAs('patissiere');
     $this->post('/production/run', [
         'workshop_id' => prodWarehouse('E07'), 'materials' => [['product_id' => prodSku('MP-0004'), 'quantity' => '1', 'unit' => 'stock']],
-        'products' => [['product_id' => prodSku('PF-0011'), 'quantity' => 60]],
+        'products' => [['product_id' => prodSku('PF-0011'), 'good' => 60]],
     ])->assertSessionHasNoErrors();
+    prodStore((string) DB::table('production_batches')->value('id'), 'patissiere');
     $lot = DB::table('stock_lots')->sole();
     $batch = DB::table('production_batches')->sole();
     expect($lot->lot_number)->toBe($batch->number)->and($lot->expires_on)->toBe($batch->expires_on)->and($lot->quantity)->toBe('60.000');
     DB::table('alerts')->delete();
 
-    // Reprise des lots existants par la migration.
+    // Reprise des lots existants par la migration : à l'époque, le stock entrait au nom du lot.
+    DB::table('stock_movements')->where('reference_type', 'production_dispatch')->update(['reference_type' => 'production_batch', 'reference_id' => $batch->id]);
     DB::table('stock_lots')->delete();
     DB::statement('ALTER TABLE stock_transfers ADD COLUMN to_warehouse_id uuid');      // schéma de l'époque
     $migration = require base_path('app/Modules/Inventory/Database/migrations/2026_12_08_500000_stock_lots_and_expiry_alerts.php');

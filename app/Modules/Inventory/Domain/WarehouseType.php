@@ -51,7 +51,8 @@ enum WarehouseType: string
     {
         return match ($this) {
             self::WorkshopBakery => Permissions::BAKERY_OPERATE,
-            self::WorkshopPastry, self::WorkshopDairy => Permissions::PASTRY_OPERATE,
+            self::WorkshopPastry => Permissions::PASTRY_OPERATE,
+            self::WorkshopDairy => Permissions::DAIRY_OPERATE,
             default => null,
         };
     }

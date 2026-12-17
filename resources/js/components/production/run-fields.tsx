@@ -71,7 +71,7 @@ function ExcessNote({ material: m, entry }: { material: Material; entry: Materia
     return excess > 0 ? (
         <p role="status" className="bg-pd-warning-soft text-pd-warning col-span-full rounded-md px-3 py-2 text-sm">
             Dépasse le stock de l’atelier ({m.stock_label}). Le stock passera à 0 et {number(excess)} {m.stock_unit_plural} seront notés « consommé
-            sans sortie », signalés à la direction.
+            sans sortie » et signalés.
         </p>
     ) : null;
 }
@@ -111,7 +111,7 @@ function MaterialRow({
 
 /**
  * Matières consommées : celles des recettes d'office, puis « Ajouter une matière » pour toute autre
- * matière active du catalogue, avec le stock de l'atelier (0 si aucun). Le boulanger déclare ce qu'il a
+ * matière active du catalogue, avec le stock de l'atelier (0 si aucun). L'atelier déclare ce qu'il a
  * utilisé : au-delà du stock, l'excédent est accepté et signalé (voir ExcessNote).
  */
 export function MaterialFields({
@@ -126,7 +126,9 @@ export function MaterialFields({
     onChange: (entries: MaterialEntries) => void;
 }) {
     /** Lignes ajoutées par l'opérateur : id de la matière, '' tant qu'elle n'est pas choisie. */
-    const [added, setAdded] = useState<string[]>([]);
+    const [added, setAdded] = useState<string[]>(() =>
+        Object.keys(entries).filter((id) => !usual.some((m) => m.id === id) && workshop.materials.some((m) => m.id === id)),
+    );
 
     if (workshop.materials.length === 0) {
         return <p className="text-pd-muted text-sm">Aucune matière première active au catalogue.</p>;

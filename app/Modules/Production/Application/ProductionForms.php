@@ -49,15 +49,17 @@ final class ProductionForms
         ];
     }
 
-    /** @return list<array<string, mixed>> stock de chaque atelier et produits finis du site */
+    /** @return list<array<string, mixed>> stock de chaque atelier de l'opérateur et produits finis de sa ligne sur le site */
     public function stock(string $userId): array
     {
         $result = [];
-        foreach ($this->book->workshops($userId, [ProductionLine::Pastry, ProductionLine::Dairy]) as $w) {
+        foreach ($this->book->workshops($userId, ProductionLine::cases()) as $w) {
             $result[] = ['id' => $w['id'], 'name' => $w['name'], 'kind' => 'raw', 'rows' => $this->rows($this->stock->levels($w['id']), null)];
         }
-        foreach ($this->book->sitesWith($userId, ProductionLine::Pastry->permission()) as $siteId) {
-            $result[] = ['id' => $siteId, 'name' => 'Produits finis du site', 'kind' => 'finished', 'rows' => $this->rows($this->stock->siteLevels($siteId), ['pastry', 'dairy'])];
+        foreach (ProductionLine::cases() as $line) {
+            foreach ($this->book->sitesWith($userId, $line->permission()) as $siteId) {
+                $result[] = ['id' => "{$siteId}-{$line->value}", 'name' => "{$line->label()} : produits finis du site", 'kind' => 'finished', 'rows' => $this->rows($this->stock->siteLevels($siteId), [$line->value])];
+            }
         }
 
         return $result;

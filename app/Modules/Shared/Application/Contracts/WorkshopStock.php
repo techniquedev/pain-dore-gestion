@@ -25,8 +25,10 @@ interface WorkshopStock
     public function siteLevels(string $siteId): array;
 
     /**
+     * Bons confirmés des 60 derniers jours, du plus récent au plus ancien.
+     *
      * @param  list<string>  $workshopIds
-     * @return list<array{id: string, number: string, workshop_id: string}>
+     * @return list<array{id: string, number: string, workshop_id: string, days: int}>
      */
     public function confirmedIssues(array $workshopIds): array;
 
@@ -46,6 +48,14 @@ interface WorkshopStock
      * @param  array{type: string, id: string}  $reference
      */
     public function move(string $actorId, string $permission, array $moves, array $reference): void;
+
+    /**
+     * Jours couverts par chaque bon confirmé avant $until : du jour de la réception, sur le nombre de jours
+     * du bon, en remontant 62 jours. Par date de réception.
+     *
+     * @return list<array{from: string, to: string}> jours de Porto-Novo, AAAA-MM-JJ
+     */
+    public function issuePeriods(string $workshopId, DateTimeInterface $until): array;
 
     /**
      * Matières reçues par l'atelier sur bons de sortie confirmés, dans [$from, $to[.

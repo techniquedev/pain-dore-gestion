@@ -10,11 +10,14 @@ use App\Modules\Identity\Application\MoneyGuard;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Inventory\Application\Alerts;
 use App\Modules\Inventory\Application\Deliveries;
+use App\Modules\Inventory\Application\MaterialRequests;
 use App\Modules\Inventory\Application\MovementHistory;
 use App\Modules\Inventory\Application\StockAccess;
 use App\Modules\Inventory\Application\StockOverview;
 use App\Modules\Inventory\Application\WorkshopIssues;
 use App\Modules\Production\Application\Batches;
+use App\Modules\Production\Application\Dispatches;
+use App\Modules\Production\Application\Plans;
 use App\Modules\Production\Application\Thresholds;
 use App\Modules\Sales\Application\Handovers;
 use App\Modules\Sales\Application\SalesFigures;
@@ -43,7 +46,7 @@ final class HomeController extends Controller
      * aux stocks (magasiniers, gérant) : cartes de stock de ses sites et
      * « Nouveau mouvement ».
      */
-    public function home(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts, Deliveries $deliveries, WorkshopIssues $issues, Batches $batches, Alerts $alerts, Handovers $handovers, MoneyGuard $money): Response
+    public function home(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts, Deliveries $deliveries, WorkshopIssues $issues, Batches $batches, Alerts $alerts, Handovers $handovers, MoneyGuard $money, MaterialRequests $requests, Dispatches $dispatches, Plans $plans): Response
     {
         $userId = $this->currentUser($request)->id;
         $stock = null;
@@ -62,7 +65,13 @@ final class HomeController extends Controller
             'pendingHandovers' => $handovers->pending($userId),
             'openExpiries' => Gate::allows(Permissions::EXPIRY_VIEW) ? $alerts->openExpiries($userId) : 0,
             'openOpeningGaps' => Gate::allows(Permissions::SESSION_CLOSE) ? $alerts->openOpeningGaps($userId) : 0,
-            'ovenBatches' => Gate::allows(Permissions::BAKERY_OPERATE) ? count($batches->forOven($userId)) : 0,
+            'ovenBatches' => Gate::allows(Permissions::OVEN_OPERATE) ? count($batches->forOven($userId)) : 0,
+            'doughToHand' => Gate::allows(Permissions::BAKERY_OPERATE) ? $batches->toHand($userId) : 0,
+            'batchesToDispatch' => Gate::any([Permissions::OVEN_OPERATE, Permissions::PASTRY_OPERATE, Permissions::DAIRY_OPERATE]) ? $batches->toDispatchCount($userId) : 0,
+            'ordersToPrepare' => Gate::any([Permissions::BAKERY_OPERATE, Permissions::PASTRY_OPERATE]) ? $plans->openOrderCount($userId) : 0,
+            'pendingArrivals' => Gate::allows(Permissions::DELIVERY_RECEIVE) ? $dispatches->pending($userId) : 0,
+            'pendingRequests' => Gate::allows(Permissions::ISSUE_CREATE) ? $requests->pending($userId) : 0,
+            'openProductionAlerts' => Gate::allows(Permissions::PRODUCTION_ALERT_VIEW) && ! Gate::allows(Permissions::ALL_SITES) ? $alerts->openProduction($userId) : 0,
             'attention' => $this->attention($request, $access, $history, $accounts),
         ]));
     }
