@@ -60,3 +60,34 @@ Comptes retirés : `magasinier.site@paindore.demo` et `magasinier.site1@paindore
 ### À confirmer
 
 Les emplacements autorisés de chaque produit. Par défaut, tout est en Boulangerie-Pâtisserie ; yaourts et glaces sont en Produits laitiers, et autorisés aussi en Boulangerie-Pâtisserie.
+
+## Bloc 2 : caisse (17/12/2026)
+
+### Historique des ventes de chaque vendeur : déjà en place
+
+Rien n'a été développé : l'application donne déjà les informations demandées, sur deux écrans. Les règles de clôture, d'attendu et de remise n'ont pas changé.
+
+| Demande | Où la trouver |
+|---|---|
+| Ticket, date et heure, vendeur | Boutique › Tickets, jour par jour ou par numéro de ticket |
+| Produits vendus et quantités | en ouvrant le ticket (clic sur son numéro) |
+| Annulations | Boutique › Tickets : le ticket reste affiché, marqué « Annulé », avec l'auteur, la date et le motif |
+| Ventes dans l'historique des stocks | Stocks › Mouvements : une sortie « Vente TK-… » par produit et par emplacement, une entrée « Annulation TK-… » si le ticket est annulé, avec la quantité et le solde après |
+
+| Qui | Tickets (`/shop/sales`) | Mouvements de stock (`/stocks/movements`) |
+|---|---|---|
+| Caissière, boutiquier | les siens seulement | pas d'accès |
+| Gérant | ceux de son site | son site |
+| Direction | tous | tous les sites |
+
+**À essayer** : `caissiere.site1@paindore.demo` (ses tickets), `gerant@paindore.demo` (SITE-02), `directeur@paindore.demo` (tous les sites).
+
+### Limites
+
+- La liste des tickets n'affiche pas les produits : il faut ouvrir chaque ticket.
+- Elle se lit un jour à la fois et n'a pas de filtre par vendeur ; le nom du vendeur figure sur chaque ligne.
+- Dans les mouvements de stock, une annulation porte le nom de la personne qui a annulé, pas celui du vendeur.
+
+### À confirmer
+
+Cette présentation suffit-elle à la cliente, ou veut-elle une liste avec une ligne par produit vendu, filtrable par vendeur et par période ?
