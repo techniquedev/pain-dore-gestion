@@ -24,7 +24,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Le responsable de production demande des matières pour l'atelier d'un site de production, pour un ou
+ * Le responsable de production, ou la direction en son absence, demande des matières pour l'atelier d'un site de production, pour un ou
  * plusieurs jours. Aucun stock ne bouge : le magasinier général y répond par un bon de sortie.
  */
 final class RequestMaterials

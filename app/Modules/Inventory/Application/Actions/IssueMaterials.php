@@ -61,7 +61,7 @@ final class IssueMaterials
         }
         $central = (string) $from->type === WarehouseType::CentralStore->value;
         if ($requestId === null && $central) {
-            throw new BusinessRuleViolation('Le magasin général sert un atelier sur demande du responsable de production. Sans demande, partir d’un emplacement du site.');
+            throw new BusinessRuleViolation('Le magasin général sert un atelier sur demande du responsable de production ou de la Direction. Sans demande, partir d’un emplacement du site.');
         }
         if ($requestId !== null && (! $central || ! $this->requests->prepares($actorId))) {
             throw new BusinessRuleViolation('Une demande de matières est préparée au magasin général, par le magasinier général.');

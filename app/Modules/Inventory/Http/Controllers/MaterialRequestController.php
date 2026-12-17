@@ -14,7 +14,7 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Demandes de matières du responsable de production, pour les ateliers de tous les sites. */
+/** Demandes de matières du responsable de production, ou de la direction en son absence, pour les ateliers de tous les sites. */
 final class MaterialRequestController extends Controller
 {
     public function index(MaterialRequests $requests): Response

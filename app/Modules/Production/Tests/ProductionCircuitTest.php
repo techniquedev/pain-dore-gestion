@@ -146,7 +146,7 @@ it('sert l’atelier d’un autre site de production : demande, bon du magasin g
     $this->get('/production/requests')->assertInertia(fn (Assert $p) => $p->where('requests.0.lines.0.sent_label', '80 kg')->where('form.workshops', fn ($w) => count($w) === 5));
 });
 
-it('réserve la demande au responsable de production, qui peut l’annuler avant le bon', function () {
+it('réserve la demande au responsable de production et à la direction ; elle s’annule avant le bon', function () {
     $request = circuitRequest();
     foreach (['boulanger', 'magasinier.central', 'gerant'] as $name) {
         circuitAs($name);
@@ -156,6 +156,20 @@ it('réserve la demande au responsable de production, qui peut l’annuler avant
     $this->post("/production/requests/{$request}/cancel", ['reason' => ''])->assertSessionHasErrors('reason');
     $this->post("/production/requests/{$request}/cancel", ['reason' => 'Four en panne'])->assertSessionHasNoErrors();
     circuitPrepare($request)->assertSessionHasErrors('action');
+});
+
+it('laisse la direction demander des matières pour un atelier, jusqu’au bon', function () {
+    circuitStock(circuitPlace('central_store', 'SITE-01'), ['MP-0001' => '200']);
+    $director = circuitAs('directeur');
+    $this->get('/production/requests')->assertOk()->assertInertia(fn (Assert $p) => $p->has('form.workshops', 5));
+    $this->post('/production/requests', [
+        'workshop_id' => circuitPlace('workshop_pastry'), 'needed_on' => now('Africa/Porto-Novo')->format('Y-m-d'), 'days' => 2,
+        'lines' => [['product_id' => circuitSku('MP-0001'), 'quantity' => '100', 'unit' => 'stock']],
+    ])->assertSessionHasNoErrors();
+    expect(DB::table('material_requests')->sole())->status->toBe('requested')->created_by->toBe($director)->site_id->toBe(circuitSite('SITE-02'));
+
+    circuitPrepare((string) DB::table('material_requests')->value('id'), days: 2)->assertSessionHasNoErrors();
+    expect(DB::table('material_requests')->value('status'))->toBe('prepared');
 });
 
 it('ne contrôle la consommation qu’au dernier jour couvert par le bon', function () {
@@ -201,14 +215,24 @@ it('signale les pâtons non retrouvés, à la remise puis à la cuisson', functi
         ->and(DB::table('alerts')->orderByDesc('number')->value('detail'))->toContain('398 pâtons reçus, 390 pains cuits + 5 rebuts, écart -3')
         ->and(DB::table('production_batches')->value('status'))->toBe('baked');
 
-    // Le responsable de production (compte de SITE-01) les lit, la direction les traite.
+    // Le responsable de production (compte de SITE-01) les lit et les traite ; la direction aussi.
     circuitAs('responsable.production');
-    $this->get('/alerts')->assertInertia(fn (Assert $p) => $p->has('alerts', 2)->where('can.manage', false));
+    $this->get('/alerts')->assertInertia(fn (Assert $p) => $p->has('alerts', 2)->where('can.manage', false)->where('alerts.0.can_handle', true));
     $this->get('/home')->assertInertia(fn (Assert $p) => $p->where('openProductionAlerts', 2));
-    $this->post('/alerts/'.DB::table('alerts')->value('id').'/take')->assertForbidden();
+    [$first, $second] = DB::table('alerts')->orderBy('number')->pluck('id')->all();
+    $this->post("/alerts/{$first}/take")->assertSessionHasNoErrors();
+    $this->post("/alerts/{$first}/close", ['comment' => ''])->assertSessionHasErrors('comment');
+    $this->post("/alerts/{$first}/close", ['comment' => 'Deux pâtons tombés.'])->assertSessionHasNoErrors();
+    expect(DB::table('alerts')->where('id', $first)->first())->status->toBe('closed')
+        ->handled_by->toBe((string) DB::table('users')->where('email', 'responsable.production@paindore.demo')->value('id'));
+    // Une alerte d'argent lui reste fermée.
+    DB::table('alerts')->where('id', $second)->update(['type' => 'cash_gap']);
+    $this->post("/alerts/{$second}/close", ['comment' => 'Vu'])->assertForbidden();
+    DB::table('alerts')->where('id', $second)->update(['type' => 'dough_gap']);
     circuitAs('directeur');
-    $this->post('/alerts/'.DB::table('alerts')->value('id').'/take')->assertSessionHasNoErrors();
+    $this->post("/alerts/{$second}/take")->assertSessionHasNoErrors();
     circuitAs('gerant');
+    $this->post("/alerts/{$second}/close", ['comment' => 'Vu'])->assertForbidden();
     $this->get('/alerts')->assertInertia(fn (Assert $p) => $p->has('alerts', 0));
 });
 

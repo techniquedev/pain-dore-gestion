@@ -305,3 +305,12 @@ Cette section remplace trois règles sur l'agent commercial, retirées des secti
 **Données existantes** (migrations `production_circuit_roles`, `material_requests`, `production_circuit`) : les lots terminés restent en stock et sont clôturés ; ceux au four comptent tous leurs pâtons comme reçus ; les autres attendent la remise du boulanger. Le retour arrière rétablit le schéma, sans les objectifs, commandes, demandes et répartitions.
 
 **Démo** : deux sites de production (SITE-01, SITE-02). Nouveaux comptes `responsable.production`, `enfourneur` (SITE-01) et `enfourneur.site2`. Les yaourts de la démo viennent d'une entrée en stock.
+
+## 17/12/2026 : alertes de production et demandes de matières, qui peut agir
+
+Cette section l'emporte sur la précédente pour le traitement des alertes de production et l'auteur d'une demande de matières.
+
+- **Alertes de production** : le responsable de production les prend en charge et les clôture, avec un commentaire, sur tous les sites (nouvelle permission `inventory.alert.manage_production`, migration `production_alert_handling`). Types concernés : rendement, rebuts, écart avec la recette, écart de consommation, consommé sans sortie de stock, pâtons non retrouvés (`dough_gap`), écart sur la production reçue (`dispatch_gap`).
+- **Toutes les autres alertes restent à la direction** : argent (caisse, fond, remise, versement), bons de livraison (`BL-`) et péremptions. Le type est contrôlé par l'Action, pas seulement par l'écran. La direction peut toujours traiter les alertes de production.
+- **Demande de matières** : la direction peut aussi la faire, pour l'atelier de tout site, si le responsable de production est absent. Elle avait déjà le droit (`inventory.request.create`) ; un test le garantit maintenant. Aucune case « absent » à cocher, contrairement à la caissière pour les commandes. La suite du circuit ne change pas.
+- **Menu Production** : la vue d'ensemble `/production` revient en premier, comme dans la maquette, avant les objectifs du jour.

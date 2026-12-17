@@ -50,10 +50,10 @@ it('applique la matrice B.3 de la semaine 4', function () {
         ->and(array_diff(rolePermissions('purchasing'), rolePermissions('director')))->toBe([])
         ->and(rolePermissions('baker'))->toEqualCanonicalizing([Permissions::PRODUCT_VIEW, Permissions::BAKERY_OPERATE])
         ->and(rolePermissions('oven_operator'))->toEqualCanonicalizing([Permissions::PRODUCT_VIEW, Permissions::OVEN_OPERATE])
-        // Il planifie, demande et surveille tous les sites, sans fabriquer ni traiter les alertes.
+        // Il planifie, demande et surveille tous les sites, traite les alertes de production, sans fabriquer.
         ->and(rolePermissions('production_manager'))->toEqualCanonicalizing([
             Permissions::PRODUCT_VIEW, Permissions::PRODUCTION_VIEW, Permissions::PRODUCTION_VIEW_ALL_SITES, Permissions::TARGET_MANAGE, Permissions::MATERIAL_REQUEST,
-            Permissions::ORDER_MANAGE, Permissions::PRODUCTION_ALERT_VIEW,
+            Permissions::ORDER_MANAGE, Permissions::PRODUCTION_ALERT_VIEW, Permissions::PRODUCTION_ALERT_MANAGE,
         ])
         ->and(rolePermissions('cashier'))->toContain(Permissions::ORDER_CREATE)
         ->and(rolePermissions('shopkeeper'))->not->toContain(Permissions::ORDER_CREATE)
@@ -72,7 +72,7 @@ it('applique la matrice B.3 de la semaine 4', function () {
     expect(rolePermissions('shopkeeper'))->toBe([Permissions::PRODUCT_VIEW, Permissions::SALE_CREATE])
         ->and(rolePermissions('cashier'))->toBe([Permissions::PRODUCT_VIEW, Permissions::ORDER_CREATE, Permissions::SALE_CREATE]);
     expect(rolePermissions('driver'))->toBe([Permissions::PRODUCT_VIEW]);
-    // Montants, écarts (livraisons, caisses) et alertes, toutes les quantités reçues : direction seulement.
+    // Montants, écarts (livraisons, caisses) et leurs alertes, toutes les quantités reçues : direction seulement.
     foreach (array_keys(Permissions::defaultRoles()) as $role) {
         if ($role !== 'director') {
             expect(array_intersect(rolePermissions($role), [Permissions::VALUE_VIEW, Permissions::ALERT_MANAGE, Permissions::DELIVERY_VIEW_RECEIVED, Permissions::CASH_GAP_VIEW]))->toBe([]);
@@ -134,14 +134,14 @@ it('calcule les écrans accessibles de chaque rôle depuis ses permissions', fun
     $screens = collect(app(Accounts::class)->roles())->pluck('screens', 'code');
 
     expect($screens['director'])->toBe([
-        'Pilotage › Tableau de bord', 'Pilotage › Alertes', 'Production › Objectifs du jour', 'Production › Production', 'Production › Commandes', 'Production › Demandes de matières', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Mes ventes', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Rôles & droits', 'Administration › Sites & emplacements',
+        'Pilotage › Tableau de bord', 'Pilotage › Alertes', 'Production › Production', 'Production › Objectifs du jour', 'Production › Commandes', 'Production › Demandes de matières', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Mes ventes', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Rôles & droits', 'Administration › Sites & emplacements',
     ])->and($screens['sales_agent'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Réception de la production', 'Stocks › Évolution'])
         ->and($screens['manager'])->toBe(['Pilotage › Alertes', 'Production › Production', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Réception de la production', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Mes ventes', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Sites & emplacements'])
         ->and($screens['central_storekeeper'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Administration › Produits & tarifs'])
         ->and($screens['purchasing'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Évolution'])
         ->and($screens['baker'])->toBe(['Production › À produire', 'Production › Réception des matières', 'Production › Nouvelle pétrissée', 'Production › Mes lots', 'Production › Suivi des rebuts', 'Production › Historique et rendement', 'Production › Stocks d’atelier'])
         ->and($screens['oven_operator'])->toBe(['Production › Four', 'Production › Répartition par site', 'Production › Mes lots', 'Production › Suivi des rebuts'])
-        ->and($screens['production_manager'])->toBe(['Pilotage › Alertes', 'Production › Objectifs du jour', 'Production › Production', 'Production › Commandes', 'Production › Demandes de matières'])
+        ->and($screens['production_manager'])->toBe(['Pilotage › Alertes', 'Production › Production', 'Production › Objectifs du jour', 'Production › Commandes', 'Production › Demandes de matières'])
         ->and($screens['pastry_operator'])->toBe(['Production › À produire', 'Production › Réception des matières', 'Production › Nouvelle production', 'Production › Répartition par site', 'Production › Mes lots et péremptions', 'Production › Suivi des rebuts', 'Production › Stocks d’atelier'])
         ->and($screens['cashier'])->toBe(['Production › Commandes', 'Boutique › Caisse', 'Boutique › Tickets', 'Boutique › Mes ventes', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes'])
         ->and($screens['driver'])->toBe([]);
@@ -172,6 +172,15 @@ it('donne au gérant les alertes de péremption par migration, sans relancer le 
 
     (require base_path('app/Modules/Identity/Database/migrations/2026_12_08_510000_expiry_view_permission.php'))->up();
     expect(rolePermissions('manager'))->toContain(Permissions::EXPIRY_VIEW)->and(rolePermissions('director'))->toContain(Permissions::EXPIRY_VIEW);
+});
+
+it('donne au responsable de production le traitement de ses alertes par migration, sans relancer le seeder', function () {
+    (new IdentitySeeder)->run();
+    DB::table('permissions')->where('name', Permissions::PRODUCTION_ALERT_MANAGE)->delete();
+    expect(rolePermissions('production_manager'))->not->toContain(Permissions::PRODUCTION_ALERT_MANAGE);
+
+    (require base_path('app/Modules/Identity/Database/migrations/2026_12_17_800000_production_alert_handling.php'))->up();
+    expect(rolePermissions('production_manager'))->toContain(Permissions::PRODUCTION_ALERT_MANAGE)->and(rolePermissions('manager'))->not->toContain(Permissions::PRODUCTION_ALERT_MANAGE);
 });
 
 it('donne les droits de la caisse par migration, sans relancer le seeder', function () {

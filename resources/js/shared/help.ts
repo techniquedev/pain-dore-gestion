@@ -182,7 +182,7 @@ const EVOLUTION: HelpSection = {
 
 const ALERTS: HelpSection = {
     title: 'Alertes',
-    intro: 'Une alerte s’ouvre seule quand un contrôle trouve un écart. La Direction les voit toutes ; le gérant voit les péremptions et les écarts de fond de son site ; le responsable de production, les alertes de production de tous les sites.',
+    intro: 'Une alerte s’ouvre seule quand un contrôle trouve un écart. La Direction les voit et les traite toutes ; le responsable de production voit et traite les alertes de production de tous les sites ; le gérant voit les péremptions et les écarts de fond de son site.',
     items: [
         { term: 'Écart', text: 'Quantité envoyée moins quantité reçue (articles abîmés compris dans le reçu).' },
         { term: 'Rendement trop bas', text: 'Une pétrissée donne moins d’équivalents pain standard par sac que le seuil.' },
@@ -217,7 +217,7 @@ const ISSUES: HelpSection = {
             text: 'Le lot dont la date limite est la plus proche est proposé. Vous pouvez en choisir un autre. Un lot périmé ne part pas : il se met au rebut.',
         },
         {
-            text: 'Le magasin général prépare les demandes du responsable de production, pour tous les sites. Un site peut aussi servir ses ateliers depuis ses emplacements.',
+            text: 'Le magasin général prépare les demandes du responsable de production ou de la Direction, pour tous les sites. Un site peut aussi servir ses ateliers depuis ses emplacements.',
         },
         { text: 'Un bon peut couvrir plusieurs jours : ce qui n’est pas utilisé reste dans l’atelier.' },
         { term: 'Émis', text: 'Le magasinier général ou le gérant a préparé le bon. Le stock n’a pas encore bougé.' },
@@ -228,6 +228,7 @@ const ISSUES: HelpSection = {
 
 const REQUESTS: HelpSection = {
     title: 'Demandes de matières',
+    intro: 'Le responsable de production fait les demandes ; la Direction peut les faire aussi, s’il est absent.',
     items: [
         { text: 'Demandez les matières d’un atelier, sur n’importe quel site de production, pour un ou plusieurs jours.' },
         { term: 'À préparer', text: 'Le magasinier général doit faire le bon de sortie. Vous pouvez encore annuler la demande.' },

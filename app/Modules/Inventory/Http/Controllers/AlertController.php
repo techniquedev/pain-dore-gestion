@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Pilotage › Alertes : la direction les voit et les traite toutes ; le gérant lit les péremptions et les écarts de fond de ses sites, le responsable de production les alertes de production. */
+/** Pilotage › Alertes : la direction les voit et les traite toutes ; le gérant lit les péremptions et les écarts de fond de ses sites, le responsable de production lit et traite les alertes de production. */
 final class AlertController extends Controller
 {
     public function index(Request $request, Alerts $alerts): Response
@@ -30,7 +30,7 @@ final class AlertController extends Controller
 
     public function take(Request $request, string $alert, HandleAlert $action): RedirectResponse
     {
-        $this->authorize(Permissions::ALERT_MANAGE);
+        $this->authorizeHandling();
         $action->take($this->currentUser($request)->id, $alert);
 
         return back()->with('success', 'Alerte prise en charge.');
@@ -38,10 +38,16 @@ final class AlertController extends Controller
 
     public function close(Request $request, string $alert, HandleAlert $action): RedirectResponse
     {
-        $this->authorize(Permissions::ALERT_MANAGE);
+        $this->authorizeHandling();
         $data = $request->validate(['comment' => ['required', 'string', 'max:2000']], [], ['comment' => 'commentaire de clôture']);
         $action->close($this->currentUser($request)->id, $alert, (string) $data['comment']);
 
         return back()->with('success', 'Alerte close.');
+    }
+
+    /** Le type de l'alerte est contrôlé par l'Action : hors direction, celles de production seulement. */
+    private function authorizeHandling(): void
+    {
+        abort_unless(Gate::any([Permissions::ALERT_MANAGE, Permissions::PRODUCTION_ALERT_MANAGE]), 403);
     }
 }

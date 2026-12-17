@@ -17,7 +17,8 @@ use stdClass;
 /**
  * Lecture des alertes. list() et openCount() sont réservées à la direction : l'appelant
  * vérifie inventory.alert.manage. Le gérant ne lit que les péremptions et les écarts de fond à
- * l'ouverture des caisses de ses sites ; le responsable de production, les alertes de production de tous les sites.
+ * l'ouverture des caisses de ses sites ; le responsable de production lit et traite
+ * les alertes de production de tous les sites (inventory.alert.manage_production).
  */
 final class Alerts
 {
@@ -32,7 +33,7 @@ final class Alerts
         'dough_gap' => 'Pâtons non retrouvés', 'dispatch_gap' => 'Écart sur la production reçue',
     ];
 
-    /** Lues par le responsable de production, pour tous les sites. */
+    /** Lues et traitées par le responsable de production, pour tous les sites. */
     private const PRODUCTION = ['low_yield', 'scrap_rate', 'recipe_gap', 'consumption_gap', 'unissued_consumption', 'dough_gap', 'dispatch_gap'];
 
     private const EXPIRY = ['expiry_j2', 'expiry_j1'];
@@ -58,8 +59,9 @@ final class Alerts
     }
 
     /**
-     * Alertes en lecture seule : péremptions (inventory.expiry.view) et écarts de fond (sales.session.close_other) de ses
-     * sites, production de tous les sites (inventory.alert.view_production).
+     * Alertes hors direction : péremptions (inventory.expiry.view) et écarts de fond (sales.session.close_other) de ses
+     * sites, production de tous les sites (inventory.alert.view_production). Seules
+     * ces dernières se traitent, avec inventory.alert.manage_production.
      *
      * @return list<array<string, mixed>>
      */
@@ -68,7 +70,14 @@ final class Alerts
         return $this->rows(DB::table('alerts as a')->where(fn (Builder $q) => $q
             ->where(fn (Builder $q) => $q->whereIn('a.type', self::EXPIRY)->whereIn('a.site_id', $this->siteIds($userId, Permissions::EXPIRY_VIEW)))
             ->orWhere(fn (Builder $q) => $q->where('a.type', self::OPENING)->whereIn('a.site_id', $this->siteIds($userId, Permissions::SESSION_CLOSE)))
-            ->when($this->readsProduction($userId), fn (Builder $q) => $q->orWhereIn('a.type', self::PRODUCTION))), 200);
+            ->when($this->readsProduction($userId), fn (Builder $q) => $q->orWhereIn('a.type', self::PRODUCTION))), 200, $userId);
+    }
+
+    /** La direction traite toutes les alertes ; le responsable de production, celles de production. */
+    public function canHandle(string $userId, string $type): bool
+    {
+        return $this->authorizer->allows($userId, Permissions::ALERT_MANAGE)
+            || (in_array($type, self::PRODUCTION, true) && $this->authorizer->holdsAnywhere($userId, Permissions::PRODUCTION_ALERT_MANAGE));
     }
 
     public function openExpiries(string $userId): int
@@ -103,8 +112,11 @@ final class Alerts
         return array_values(array_column(array_filter($this->sites->all(), fn (array $s) => $this->authorizer->allows($userId, $permission, $s['id'])), 'id'));
     }
 
-    /** @return list<array<string, mixed>> */
-    private function rows(Builder $query, int $limit): array
+    /**
+     * @param  string|null  $readerId  lecteur hors direction ; null : direction, qui traite tout
+     * @return list<array<string, mixed>>
+     */
+    private function rows(Builder $query, int $limit, ?string $readerId = null): array
     {
         $rows = $query->orderByDesc('a.created_at')->orderByDesc('a.number')->limit($limit)->get();
         $names = $this->accounts->names(array_values(array_unique($rows->pluck('handled_by')->filter()->map(fn ($id) => (string) $id)->all())));
@@ -123,6 +135,7 @@ final class Alerts
             'subject_number' => (string) $a->subject_number,
             'site' => isset($sites[$a->site_id]) ? "{$sites[$a->site_id]['code']} · {$sites[$a->site_id]['name']}" : '',
             'detail' => (string) $a->detail,
+            'can_handle' => $a->status !== AlertStatus::Closed->value && ($readerId === null || $this->canHandle($readerId, (string) $a->type)),
             'closing_comment' => $a->closing_comment,
             'handled_by' => $names[(string) $a->handled_by] ?? null,
             'created_at' => CarbonImmutable::parse((string) $a->created_at, 'UTC')->toIso8601ZuluString(),

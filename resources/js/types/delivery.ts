@@ -100,6 +100,8 @@ export interface AlertRow {
     subject_number: string;
     site: string;
     detail: string;
+    /** Ouverte, et de celles que l'utilisateur peut traiter. */
+    can_handle: boolean;
     closing_comment: string | null;
     handled_by: string | null;
     created_at: string;

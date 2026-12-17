@@ -5,20 +5,20 @@ declare(strict_types=1);
 namespace App\Modules\Inventory\Application\Actions;
 
 use App\Modules\Identity\Application\AuditTrail;
-use App\Modules\Identity\Application\Authorizer;
-use App\Modules\Identity\Domain\Permissions;
+use App\Modules\Inventory\Application\Alerts;
 use App\Modules\Inventory\Application\DeliveryRules;
 use App\Modules\Inventory\Domain\AlertStatus;
 use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 
-/** Traitement d'une alerte par la direction : prise en charge, puis clôture avec un commentaire. */
+/** Traitement d'une alerte : prise en charge, puis clôture avec un commentaire. La direction les traite toutes, le responsable de production celles de production. */
 final class HandleAlert
 {
     public function __construct(
-        private readonly Authorizer $authorizer,
+        private readonly Alerts $alerts,
         private readonly Outbox $outbox,
         private readonly AuditTrail $audit,
         private readonly DeliveryRules $rules,
@@ -45,12 +45,14 @@ final class HandleAlert
      */
     private function change(string $actorId, string $alertId, AlertStatus $to, array $from, array $extra): void
     {
-        $this->authorizer->ensure($actorId, Permissions::ALERT_MANAGE);
         $this->rules->ensureCentral();
 
         Transaction::run(function () use ($actorId, $alertId, $to, $from, $extra) {
             $alert = DB::table('alerts')->where('id', $alertId)->lockForUpdate()->first()
                 ?? throw new BusinessRuleViolation('Alerte inconnue.');
+            if (! $this->alerts->canHandle($actorId, (string) $alert->type)) {
+                throw new AuthorizationException('Permission refusée : cette alerte est réservée à la direction.');
+            }
             $status = AlertStatus::from((string) $alert->status);
             if (! in_array($status, $from, true)) {
                 throw new BusinessRuleViolation("L’alerte {$alert->number} est déjà au statut « {$status->label()} ».");

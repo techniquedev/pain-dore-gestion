@@ -262,10 +262,16 @@ it('réserve les écarts et les alertes à la direction, sauf les péremptions e
         $this->actingAs(User::query()->where('email', "{$name}@paindore.demo")->firstOrFail())->get('/alerts')->assertForbidden();
     }
     expect(propsFor('directeur@paindore.demo', '/alerts')['alerts'])->toHaveCount(6);
-    // Le responsable de production : la production de tous les sites, en lecture, ni livraisons ni caisse.
+    // Le responsable de production : il lit et traite la production de tous les sites, ni livraisons ni caisse.
     $production = propsFor('responsable.production@paindore.demo', '/alerts')['alerts'];
     expect(array_column($production, 'subject_type'))->toBe(array_fill(0, 4, 'production_batch'));
-    $this->post("/alerts/{$production[0]['id']}/take")->assertForbidden();
+    expect(array_unique(array_column($production, 'can_handle')))->toBe([true]);
+    foreach (DB::table('alerts')->whereIn('type', ['gap', 'handover_gap'])->pluck('id') as $reserved) {
+        $this->post("/alerts/{$reserved}/take")->assertForbidden();
+        $this->post("/alerts/{$reserved}/close", ['comment' => 'Vu'])->assertForbidden();
+    }
+    expect(DB::table('alerts')->whereIn('type', ['gap', 'handover_gap'])->pluck('status')->all())->toBe(['new', 'new']);
+    $this->post("/alerts/{$production[0]['id']}/take")->assertSessionHasNoErrors();
 });
 
 it('réserve à la direction les seuils et les dépassements de production', function () {

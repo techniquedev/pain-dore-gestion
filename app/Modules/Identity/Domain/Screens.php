@@ -33,8 +33,8 @@ final class Screens
         return [
             ['key' => 'overview', 'group' => 'pilotage', 'label' => 'Tableau de bord', 'route' => 'overview', 'permissions' => [Permissions::ALL_SITES]],
             ['key' => 'alerts', 'group' => 'pilotage', 'label' => 'Alertes', 'route' => 'alerts.index', 'permissions' => [Permissions::ALERT_MANAGE, Permissions::EXPIRY_VIEW, Permissions::PRODUCTION_ALERT_VIEW]],
-            ['key' => 'targets', 'group' => 'production', 'label' => 'Objectifs du jour', 'route' => 'production.targets', 'permissions' => [Permissions::TARGET_MANAGE]],
             ['key' => 'production', 'group' => 'production', 'label' => 'Production', 'route' => 'production.index', 'permissions' => [Permissions::PRODUCTION_VIEW]],
+            ['key' => 'targets', 'group' => 'production', 'label' => 'Objectifs du jour', 'route' => 'production.targets', 'permissions' => [Permissions::TARGET_MANAGE]],
             ['key' => 'todo', 'group' => 'production', 'label' => 'À produire', 'route' => 'production.todo', 'permissions' => [Permissions::BAKERY_OPERATE, Permissions::PASTRY_OPERATE]],
             ['key' => 'orders', 'group' => 'production', 'label' => 'Commandes', 'route' => 'production.orders', 'permissions' => [Permissions::ORDER_MANAGE, Permissions::ORDER_CREATE]],
             ['key' => 'material_requests', 'group' => 'production', 'label' => 'Demandes de matières', 'route' => 'production.requests', 'permissions' => [Permissions::MATERIAL_REQUEST]],

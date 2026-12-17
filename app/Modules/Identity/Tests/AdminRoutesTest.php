@@ -158,7 +158,7 @@ it('affiche la matrice rôles → écrans', function () {
     $this->get('/admin/roles')->assertInertia(fn (Assert $page) => $page
         ->has('roles', 12)
         ->where('roles.0.label', 'Directeur Général')
-        ->where('roles.0.screens', ['Pilotage › Tableau de bord', 'Pilotage › Alertes', 'Production › Objectifs du jour', 'Production › Production', 'Production › Commandes', 'Production › Demandes de matières', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Mes ventes', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Rôles & droits', 'Administration › Sites & emplacements'])
+        ->where('roles.0.screens', ['Pilotage › Tableau de bord', 'Pilotage › Alertes', 'Production › Production', 'Production › Objectifs du jour', 'Production › Commandes', 'Production › Demandes de matières', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Mes ventes', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Rôles & droits', 'Administration › Sites & emplacements'])
         ->where('roles.10.label', 'Caissière')
         ->where('roles.10.screens', ['Production › Commandes', 'Boutique › Caisse', 'Boutique › Tickets', 'Boutique › Mes ventes', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes']));
 });

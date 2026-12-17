@@ -33,7 +33,7 @@ const TABS: Record<MaterialRequest['status'], string> = {
     cancelled: 'Annulées',
 };
 
-/** Responsable de production : demander des matières pour l'atelier d'un site. Le magasinier général prépare le bon. */
+/** Responsable de production, ou direction en son absence : demander des matières pour l'atelier d'un site. Le magasinier général prépare le bon. */
 export default function Requests({ requests, form }: { requests: MaterialRequest[]; form: RequestFormData }) {
     const [status, setStatus] = useState<MaterialRequest['status']>('requested');
     const [creating, setCreating] = useState(false);
