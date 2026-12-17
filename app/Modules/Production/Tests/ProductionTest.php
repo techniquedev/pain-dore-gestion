@@ -114,13 +114,6 @@ function prodStore(string $batch, string $sender): void
         ->map(fn ($l) => ['id' => $l->id, 'quantity' => $l->sent_quantity])->all()])->assertSessionHasNoErrors();
 }
 
-/** Yaourts et glaces : aucun rôle ne porte encore ce droit (bloc 4) ; on le donne à la pâtissière pour éprouver l'atelier. */
-function prodGrantDairy(): void
-{
-    DB::table('role_permission')->insert(['role_id' => DB::table('roles')->where('code', 'pastry_operator')->value('id'),
-        'permission_id' => DB::table('permissions')->where('name', 'production.dairy.operate')->value('id')]);
-}
-
 /** @param list<array<string, mixed>> $lines */
 function prodBake(string $batch, array $lines): TestResponse
 {
@@ -324,38 +317,37 @@ it('ouvre une alerte au-dessus du seuil de rebut, pas au seuil', function () {
     expect(DB::table('alerts')->sole())->type->toBe('scrap_rate')->subject_id->toBe($above)->detail->toContain('2,25 %', 'Brûlé : 9');
 });
 
-it('fabrique en atelier sans enfourneur : un lot par produit, DLC, écart avec la recette', function () {
-    prodGrantDairy();
-    prodStock('E07', ['MP-0004' => '10', 'MP-0005' => '10', 'MP-0009' => '1', 'MP-0010' => '500']);
-    $produce = function (string $milk, array $products) {
+it('fabrique en pâtisserie sans enfourneur : un lot par produit, DLC, écart avec la recette', function () {
+    prodStock('E06', ['MP-0001' => '50', 'MP-0002' => '5', 'MP-0003' => '5', 'MP-0004' => '10', 'MP-0005' => '10', 'MP-0006' => '200', 'MP-0007' => '30']);
+    $produce = function (string $flour, array $products) {
         return $this->post('/production/run', [
-            'workshop_id' => prodWarehouse('E07'),
+            'workshop_id' => prodWarehouse('E06'),
             'materials' => array_map(fn (string $sku, string $q) => ['product_id' => prodSku($sku), 'quantity' => $q, 'unit' => 'stock'],
-                ['MP-0004', 'MP-0005', 'MP-0009', 'MP-0010'], ['1', $milk, '0.05', '100']),
+                ['MP-0001', 'MP-0002', 'MP-0003', 'MP-0004', 'MP-0005', 'MP-0006', 'MP-0007'], [$flour, '0.3', '0.2', '1', '0.5', '30', '5']),
             'products' => array_map(fn (string $sku, int $n) => ['product_id' => prodSku($sku), 'good' => $n], array_keys($products), $products),
         ]);
     };
     prodAs('patissiere');
-    $produce('1.65', ['PF-0011' => 100])->assertSessionHasNoErrors();                  // recette 1,5 kg : +10 % pile
+    $produce('11', ['PF-0005' => 150])->assertSessionHasNoErrors();                    // recette 10 kg : +10 % pile
     $today = now('Africa/Porto-Novo');
     expect(DB::table('production_batches')->sole()->status)->toBe('baked');
     prodStore((string) DB::table('production_batches')->value('id'), 'patissiere');
-    expect(DB::table('production_batches')->sole())->status->toBe('closed')->category->toBe('Yaourt')
-        ->manufactured_on->toBe($today->format('Y-m-d'))->expires_on->toBe($today->addDays(21)->format('Y-m-d'))
-        ->and(prodLevel('E04', 'PF-0011'))->toBe('100.000')->and(prodLevel('E07', 'MP-0005'))->toBe('8.350')
+    expect(DB::table('production_batches')->sole())->status->toBe('closed')->category->toBe('Viennoiserie')
+        ->manufactured_on->toBe($today->format('Y-m-d'))->expires_on->toBe($today->addDays(2)->format('Y-m-d'))
+        ->and(prodLevel('E02', 'PF-0005'))->toBe('150.000')->and(prodLevel('E06', 'MP-0001'))->toBe('39.000')
         ->and(DB::table('alerts')->count())->toBe(0);
 
     prodAs('patissiere');
-    $produce('2', ['PF-0011' => 100])->assertSessionHasNoErrors();
-    expect(DB::table('alerts')->sole())->type->toBe('recipe_gap')->detail->toContain('Lait en poudre : recette 1,5 kg, consommé 2 kg');
+    $produce('12', ['PF-0005' => 150])->assertSessionHasNoErrors();
+    expect(DB::table('alerts')->sole())->type->toBe('recipe_gap')->detail->toContain('recette 10 kg, consommé 12 kg');
 
     // Produit sans recette dans la production : deux lots, aucune comparaison.
-    $produce('3', ['PF-0011' => 60, 'PF-0012' => 40])->assertSessionHasNoErrors();
+    $produce('15', ['PF-0005' => 60, 'PF-0006' => 40])->assertSessionHasNoErrors();
     expect(DB::table('production_batches')->count())->toBe(4)->and(DB::table('alerts')->count())->toBe(1);
 
-    $produce('1', ['PF-0011' => 60, 'PF-0014' => 40])->assertSessionHasErrors('action');   // deux catégories
-    DB::table('products')->where('sku', 'PF-0011')->update(['shelf_life_days' => null]);
-    $produce('1', ['PF-0011' => 60])->assertSessionHasErrors('action');
+    $produce('1', ['PF-0005' => 60, 'PF-0007' => 40])->assertSessionHasErrors('action');   // deux catégories
+    DB::table('products')->where('sku', 'PF-0005')->update(['shelf_life_days' => null]);
+    $produce('1', ['PF-0005' => 60])->assertSessionHasErrors('action');
 });
 
 it('accepte une consommation au-delà du stock d’atelier : stock à 0, excédent sur le lot, alerte direction', function () {
@@ -508,14 +500,13 @@ it('propose le lot de la date limite la plus proche pour une sortie, et le suit 
 });
 
 it('signale le soir les lots en stock à J-2 et J-1, à la direction et au gérant du site', function () {
-    prodGrantDairy();
     prodStock('E07', ['MP-0004' => '10']);
-    prodAs('patissiere');
+    prodAs('laitier');
     $this->post('/production/run', [
         'workshop_id' => prodWarehouse('E07'), 'materials' => [['product_id' => prodSku('MP-0004'), 'quantity' => '1', 'unit' => 'stock']],
         'products' => [['product_id' => prodSku('PF-0011'), 'good' => 60]],
     ])->assertSessionHasNoErrors();
-    prodStore((string) DB::table('production_batches')->value('id'), 'patissiere');
+    prodStore((string) DB::table('production_batches')->value('id'), 'laitier');
     $lot = DB::table('stock_lots')->sole();
     $batch = DB::table('production_batches')->sole();
     expect($lot->lot_number)->toBe($batch->number)->and($lot->expires_on)->toBe($batch->expires_on)->and($lot->quantity)->toBe('60.000');

@@ -285,7 +285,7 @@ it('laisse le pâtissier fabriquer, déclarer ses rebuts et répartir, sans enfo
         ->and(DB::table('alerts')->sole()->type)->toBe('scrap_rate')->and(DB::table('production_scraps')->count())->toBe(1);
     $this->get('/production/dispatch')->assertInertia(fn (Assert $p) => $p->where('batches.0.lines.0.remaining', 95));
 
-    // Les yaourts et glaces ne sont plus proposés à la pâtissière.
+    // Les yaourts et glaces sont au producteur laitier, plus à la pâtissière.
     circuitAs('patissiere');
     $this->get('/production/run')->assertInertia(fn (Assert $p) => $p->has('form.workshops', 1)->where('form.workshops.0.line', 'pastry'));
 });

@@ -326,7 +326,7 @@ final class Batches
                 'bags' => $number($b->flour_bags),
                 'yield' => $number($b->yield_per_bag),
                 'lines' => array_values(collect($lines->get($b->id))->map(fn (stdClass $l) => [
-                    'id' => (string) $l->id,
+                    'id' => (string) $l->id, 'product_id' => (string) $l->product_id,
                     'product' => isset($infos[(string) $l->product_id]) ? $infos[(string) $l->product_id]->title() : 'Produit inconnu',
                     'shaped' => (int) $l->shaped_quantity,
                     'received' => $l->received_quantity === null ? null : (int) $l->received_quantity,

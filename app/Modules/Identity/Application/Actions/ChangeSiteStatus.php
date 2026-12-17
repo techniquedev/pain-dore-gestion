@@ -6,6 +6,7 @@ namespace App\Modules\Identity\Application\Actions;
 
 use App\Modules\Identity\Application\AuditTrail;
 use App\Modules\Identity\Application\Authorizer;
+use App\Modules\Identity\Application\DairyProducerGuard;
 use App\Modules\Identity\Application\DirectorGuard;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Identity\Infrastructure\Auth\PermissionResolver;
@@ -29,6 +30,7 @@ final class ChangeSiteStatus
         private readonly CurrentSite $currentSite,
         private readonly PermissionResolver $resolver,
         private readonly DirectorGuard $directors,
+        private readonly DairyProducerGuard $dairyProducer,
     ) {}
 
     public function deactivate(string $actorId, string $siteId): void
@@ -68,6 +70,8 @@ final class ChangeSiteStatus
                 ->update(['is_active' => $active, 'version' => $version, 'updated_at' => now('UTC')]);
             if (! $active) {
                 $this->directors->ensureOneRemains();
+            } else {
+                $this->dairyProducer->ensureValid();
             }
 
             $action = $active ? 'identity.site.reactivated' : 'identity.site.deactivated';

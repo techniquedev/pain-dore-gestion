@@ -76,6 +76,7 @@ export type BatchStatus = 'created' | 'handed' | 'in_oven' | 'baked' | 'dispatch
 
 export interface BatchLine {
     id: string;
+    product_id: string;
     product: string;
     shaped: number;
     received: number | null;
@@ -208,6 +209,22 @@ export interface MaterialRequest {
     issue_number: string | null;
     refusal_reason: string | null;
     lines: { product_id: string; name: string; quantity: string; requested_label: string; sent_label: string | null }[];
+}
+
+/** Demande de produits laitiers d'un site. « delivered » n'est jamais joint pour le gérant, qui compte à l'aveugle. */
+export interface DairyRequest {
+    id: string;
+    number: string;
+    status: 'requested' | 'approved' | 'refused' | 'cancelled' | 'done';
+    status_label: string;
+    site: string;
+    comment: string | null;
+    reason: string | null;
+    created_at: string;
+    created_by: string | null;
+    decided_at: string | null;
+    decided_by: string | null;
+    lines: { product_id: string; product: string; quantity: number; delivered?: number }[];
 }
 
 export interface ProductionTotal {

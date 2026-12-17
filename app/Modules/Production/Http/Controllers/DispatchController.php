@@ -9,6 +9,7 @@ use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Production\Application\Actions\DispatchBatch;
 use App\Modules\Production\Application\Actions\ReceiveDispatch;
 use App\Modules\Production\Application\Batches;
+use App\Modules\Production\Application\DairyRequests;
 use App\Modules\Production\Application\Dispatches;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,17 +17,19 @@ use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Répartition de la production par site (enfourneur, pâtissier) et réception par le site destinataire (gérant, agent). */
+/** Répartition de la production par site (enfourneur, pâtissier, producteur laitier) et réception par le site destinataire (gérant, agent). */
 final class DispatchController extends Controller
 {
     private const SENDERS = [Permissions::OVEN_OPERATE, Permissions::PASTRY_OPERATE, Permissions::DAIRY_OPERATE];
 
-    public function index(Request $request, Batches $batches, Dispatches $dispatches): Response
+    public function index(Request $request, Batches $batches, Dispatches $dispatches, DairyRequests $dairy): Response
     {
         abort_unless(Gate::any(self::SENDERS), 403);
 
         return Inertia::render('production/dispatch', [
             'batches' => $batches->toDispatch($this->currentUser($request)->id), 'sites' => $dispatches->destinations(),
+            // Demandes laitières validées, pas encore livrées : site => produit => pièces.
+            'requested' => Gate::allows(Permissions::DAIRY_OPERATE) ? $dairy->outstanding() : [],
         ]);
     }
 

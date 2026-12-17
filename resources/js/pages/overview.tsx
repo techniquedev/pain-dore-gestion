@@ -3,7 +3,7 @@ import { totalColumns } from '@/components/production/batch-parts';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
 import { ActionCards } from '@/shared/action-cards';
-import { belowMinimumCard, compact, lockedAccountsCard } from '@/shared/attention-cards';
+import { belowMinimumCard, compact, dairyRequestsCard, lockedAccountsCard } from '@/shared/attention-cards';
 import { Badge, type BadgeVariant } from '@/shared/badge';
 import { Card } from '@/shared/card';
 import { type Column, DataTable } from '@/shared/data-table';
@@ -67,6 +67,7 @@ interface Props {
     alerts: { open_count: number; latest: AlertRow[] } | null;
     /** Demandes de modification de bons en attente. */
     deliveryChanges: number | null;
+    dairyRequests: number | null;
 }
 
 const productionColumns = totalColumns('Site');
@@ -182,13 +183,14 @@ export default function Overview({
     sales,
     alerts,
     deliveryChanges,
+    dairyRequests,
 }: Props) {
     const [detail, setDetail] = useState<'sales' | 'production' | 'stock' | 'movements'>('sales');
     const site = sites.find((item) => item.id === selectedSite);
     const scope = selectedSite ? { site: selectedSite } : {};
 
     const stocksHref = route('stocks.index', selectedSite ? { site: selectedSite } : {});
-    const cards = compact([belowMinimumCard(stock.below_count, stocksHref), lockedAccountsCard(attention)]);
+    const cards = compact([dairyRequestsCard(dairyRequests ?? 0), belowMinimumCard(stock.below_count, stocksHref), lockedAccountsCard(attention)]);
     const visit = (patch: Record<string, string | null>) => {
         const next: Record<string, string | null> = { site: selectedSite, mode: period.mode, date: period.date, ...patch };
         router.get(

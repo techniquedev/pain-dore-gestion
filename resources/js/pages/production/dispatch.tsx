@@ -15,9 +15,11 @@ import { Split } from 'lucide-react';
 import { type FormEventHandler } from 'react';
 
 type Site = { id: string; label: string };
+/** Demandes laitières validées, pas encore livrées : site, produit, pièces. Vide pour les autres postes. */
+type Requested = Record<string, Record<string, number> | undefined>;
 
-/** Enfourneur, pâtissier : répartir les pièces conformes entre les sites, le sien compris. */
-export default function Dispatch({ batches, sites }: { batches: Batch[]; sites: Site[] }) {
+/** Enfourneur, pâtissier, producteur laitier : répartir les pièces conformes entre les sites, le sien compris. */
+export default function Dispatch({ batches, sites, requested }: { batches: Batch[]; sites: Site[]; requested: Requested }) {
     return (
         <AppLayout title="Répartition par site">
             <PageHeader
@@ -32,7 +34,7 @@ export default function Dispatch({ batches, sites }: { batches: Batch[]; sites: 
             ) : (
                 <div className="grid gap-5">
                     {batches.map((b) => (
-                        <DispatchForm key={`${b.id}-${b.lines.map((l) => l.remaining).join('-')}`} batch={b} sites={sites} />
+                        <DispatchForm key={`${b.id}-${b.lines.map((l) => l.remaining).join('-')}`} batch={b} sites={sites} requested={requested} />
                     ))}
                 </div>
             )}
@@ -40,7 +42,7 @@ export default function Dispatch({ batches, sites }: { batches: Batch[]; sites: 
     );
 }
 
-function DispatchForm({ batch, sites }: { batch: Batch; sites: Site[] }) {
+function DispatchForm({ batch, sites, requested }: { batch: Batch; sites: Site[]; requested: Requested }) {
     const lines = batch.lines.filter((l) => (l.remaining ?? 0) > 0);
     const { data, setData, post, processing, errors } = useForm({
         sites: sites.map((s) => ({ site_id: s.id, lines: lines.map((l) => ({ id: l.id, quantity: '' })) })),
@@ -92,6 +94,11 @@ function DispatchForm({ batch, sites }: { batch: Batch; sites: Site[] }) {
                                                     onChange={(e) => set(i, j, digits(e.target.value))}
                                                     className="ml-auto h-12 w-28 text-right text-lg tabular-nums"
                                                 />
+                                                {(requested[s.id]?.[l.product_id] ?? 0) > 0 && (
+                                                    <span className="text-pd-muted mt-1 block text-right text-xs tabular-nums">
+                                                        {pieces(requested[s.id]?.[l.product_id] ?? 0)} demandés
+                                                    </span>
+                                                )}
                                             </td>
                                         ))}
                                     </tr>

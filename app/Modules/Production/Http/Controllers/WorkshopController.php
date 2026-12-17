@@ -26,7 +26,7 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Écrans de saisie et de suivi : boulanger, enfourneur, pâtissier. */
+/** Écrans de saisie et de suivi : boulanger, enfourneur, pâtissier, producteur laitier. */
 final class WorkshopController extends Controller
 {
     private const RUN_RULES = [
@@ -162,8 +162,8 @@ final class WorkshopController extends Controller
     public function storeRun(Request $request, RecordWorkshopProduction $action, PhotoStore $photos): RedirectResponse
     {
         abort_unless(Gate::any(self::PASTRY), 403);
-        $data = $request->validate(self::RUN_RULES + ['products.*.good' => ['required', 'integer', 'min:0', 'max:1000000']] + $this->scrapRules('products'),
-            self::SCRAP_MESSAGES, self::RUN_NAMES + ['products.*.good' => 'pièces conformes'] + $this->scrapNames('products'));
+        $data = $request->validate(self::RUN_RULES + ['products.*.good' => ['required', 'integer', 'min:0', 'max:1000000'], 'products.*.expires_on' => ['nullable', 'date_format:Y-m-d']] + $this->scrapRules('products'),
+            self::SCRAP_MESSAGES, self::RUN_NAMES + ['products.*.good' => 'pièces conformes', 'products.*.expires_on' => 'date limite'] + $this->scrapNames('products'));
         $numbers = $this->results($photos, (array) $data['products'], 'product_id', fn (array $results) => $action->handle(
             $this->currentUser($request)->id, (string) $data['workshop_id'], $this->materials($data), $results, $data['comment'] ?? null,
         ));
@@ -242,7 +242,7 @@ final class WorkshopController extends Controller
                 foreach ((array) ($line['scraps'] ?? []) as $j => $scrap) {
                     $scraps[] = new ScrapEntry((int) $scrap['quantity'], ScrapReason::from((string) $scrap['reason']), $paths["{$i}.{$j}"] ?? null, $scrap['note'] ?? null);
                 }
-                $entries[(string) $line[$key]] = new BakingEntry((int) $line['good'], $scraps);
+                $entries[(string) $line[$key]] = new BakingEntry((int) $line['good'], $scraps, $line['expires_on'] ?? null);
             }
 
             return $action($entries);

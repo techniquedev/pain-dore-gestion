@@ -109,8 +109,14 @@ final class Permissions
 
     public const PASTRY_OPERATE = 'production.pastry.operate';
 
-    /** Yaourts et glaces : aucun rôle ne la porte encore (décision du 17/12/2026, bloc 4 à venir). */
+    /** Yaourts et glaces : le producteur laitier, pour tous les sites. */
     public const DAIRY_OPERATE = 'production.dairy.operate';
+
+    /** Demander des produits laitiers pour son site (gérant). */
+    public const DAIRY_REQUEST = 'production.dairy_request.create';
+
+    /** Valider ou refuser ces demandes (direction). */
+    public const DAIRY_REQUEST_DECIDE = 'production.dairy_request.decide';
 
     public const PRODUCTION_VIEW = 'production.batch.view';
 
@@ -193,7 +199,9 @@ final class Permissions
             self::BAKERY_OPERATE => 'Boulangerie : réception des matières, pétrissées et pâtons',
             self::OVEN_OPERATE => 'Four : pâtons reçus, cuisson, rebuts et répartition par site',
             self::PASTRY_OPERATE => 'Pâtisserie : réception des matières, production, rebuts et répartition par site',
-            self::DAIRY_OPERATE => 'Yaourts et glaces : réception des matières et production',
+            self::DAIRY_OPERATE => 'Produits laitiers : demandes validées, réception des matières, production et livraison aux sites',
+            self::DAIRY_REQUEST => 'Demander des produits laitiers pour son site',
+            self::DAIRY_REQUEST_DECIDE => 'Valider ou refuser les demandes de produits laitiers',
             self::PRODUCTION_VIEW => 'Consulter la production de ses sites',
             self::PRODUCTION_VIEW_ALL_SITES => 'Consulter la production de tous les sites',
             self::TARGET_MANAGE => 'Fixer les objectifs de production et voir les écarts',
@@ -217,14 +225,14 @@ final class Permissions
         $seller = [self::PRODUCT_VIEW, self::SALE_CREATE];
 
         return [
-            // Tout, sauf la saisie de production, la vente et la réception des bons (B.3 : lecture et validation).
+            // Tout, sauf la saisie de production, les demandes laitières des sites (elle les valide), la vente et la réception des bons (B.3 : lecture et validation).
             'director' => ['label' => 'Directeur Général', 'permissions' => array_values(array_diff(
-                array_keys(self::all()), [self::BAKERY_OPERATE, self::OVEN_OPERATE, self::PASTRY_OPERATE, self::DAIRY_OPERATE, self::SALE_CREATE, self::DELIVERY_RECEIVE],
+                array_keys(self::all()), [self::BAKERY_OPERATE, self::OVEN_OPERATE, self::PASTRY_OPERATE, self::DAIRY_OPERATE, self::DAIRY_REQUEST, self::SALE_CREATE, self::DELIVERY_RECEIVE],
             ))],
             // Les sites n'ont plus de magasinier : le gérant réceptionne, sert les ateliers et sort les rebuts.
             'manager' => ['label' => 'Gérant', 'permissions' => [
                 self::USER_VIEW, self::SITE_VIEW, self::PRODUCT_VIEW, self::RECIPE_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::PRODUCTION_VIEW,
-                self::EXPIRY_VIEW, self::DELIVERY_RECEIVE, self::ISSUE_CREATE, self::SHELF_STOCK, self::MOVEMENT_OUT, self::SALE_VIEW, self::SALE_CANCEL, self::SESSION_CLOSE, self::HANDOVER_CONFIRM,
+                self::EXPIRY_VIEW, self::DELIVERY_RECEIVE, self::ISSUE_CREATE, self::SHELF_STOCK, self::MOVEMENT_OUT, self::SALE_VIEW, self::SALE_CANCEL, self::SESSION_CLOSE, self::HANDOVER_CONFIRM, self::DAIRY_REQUEST,
             ]],
             // Tous les sites de production : objectifs, demandes de matières, commandes, alertes de production (lecture et traitement). Il ne fabrique pas.
             'production_manager' => ['label' => 'Responsable de production', 'permissions' => [
@@ -247,6 +255,8 @@ final class Permissions
             'baker' => ['label' => 'Boulanger', 'permissions' => [self::PRODUCT_VIEW, self::BAKERY_OPERATE]],
             'oven_operator' => ['label' => 'Enfourneur', 'permissions' => [self::PRODUCT_VIEW, self::OVEN_OPERATE]],
             'pastry_operator' => ['label' => 'Pâtissier', 'permissions' => [self::PRODUCT_VIEW, self::PASTRY_OPERATE]],
+            // Un seul pour tous les sites (DairyProducerGuard) : il reprend les yaourts et glaces du pâtissier.
+            self::DAIRY_PRODUCER_ROLE => ['label' => 'Producteur laitier', 'permissions' => [self::PRODUCT_VIEW, self::DAIRY_OPERATE]],
             'shopkeeper' => ['label' => 'Boutiquier', 'permissions' => $seller],
             'cashier' => ['label' => 'Caissière', 'permissions' => [...$seller, self::ORDER_CREATE]],
             'driver' => ['label' => 'Livreur', 'permissions' => [self::PRODUCT_VIEW]],
@@ -255,4 +265,7 @@ final class Permissions
 
     /** Code du rôle attribué par user:create-admin. */
     public const BOOTSTRAP_ROLE = 'director';
+
+    /** Code du rôle tenu par une seule personne pour tous les sites. */
+    public const DAIRY_PRODUCER_ROLE = 'dairy_producer';
 }

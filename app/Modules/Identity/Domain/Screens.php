@@ -38,6 +38,7 @@ final class Screens
             ['key' => 'todo', 'group' => 'production', 'label' => 'À produire', 'route' => 'production.todo', 'permissions' => [Permissions::BAKERY_OPERATE, Permissions::PASTRY_OPERATE]],
             ['key' => 'orders', 'group' => 'production', 'label' => 'Commandes', 'route' => 'production.orders', 'permissions' => [Permissions::ORDER_MANAGE, Permissions::ORDER_CREATE]],
             ['key' => 'material_requests', 'group' => 'production', 'label' => 'Demandes de matières', 'route' => 'production.requests', 'permissions' => [Permissions::MATERIAL_REQUEST]],
+            ['key' => 'dairy_requests', 'group' => 'production', 'label' => 'Demandes de produits laitiers', 'route' => 'production.dairy', 'permissions' => [Permissions::DAIRY_REQUEST, Permissions::DAIRY_REQUEST_DECIDE, Permissions::DAIRY_OPERATE]],
             ['key' => 'materials', 'group' => 'production', 'label' => 'Réception des matières', 'route' => 'production.materials', 'permissions' => [Permissions::BAKERY_OPERATE, Permissions::PASTRY_OPERATE, Permissions::DAIRY_OPERATE]],
             ['key' => 'kneading', 'group' => 'production', 'label' => 'Nouvelle pétrissée', 'route' => 'production.kneading', 'permissions' => [Permissions::BAKERY_OPERATE]],
             ['key' => 'oven', 'group' => 'production', 'label' => 'Four', 'route' => 'production.oven', 'permissions' => [Permissions::OVEN_OPERATE]],

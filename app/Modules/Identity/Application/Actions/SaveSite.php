@@ -6,6 +6,7 @@ namespace App\Modules\Identity\Application\Actions;
 
 use App\Modules\Identity\Application\AuditTrail;
 use App\Modules\Identity\Application\Authorizer;
+use App\Modules\Identity\Application\DairyProducerGuard;
 use App\Modules\Identity\Application\Data\SiteData;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Identity\Domain\SiteType;
@@ -32,6 +33,7 @@ final class SaveSite
         private readonly CurrentSite $currentSite,
         private readonly CodeGenerator $codes,
         private readonly StorageLocations $locations,
+        private readonly DairyProducerGuard $dairyProducer,
     ) {}
 
     public function create(string $actorId, SiteData $data): string
@@ -81,6 +83,7 @@ final class SaveSite
             $version = (int) $site->version + 1;
             DB::table('sites')->where('id', $siteId)
                 ->update($values + ['version' => $version, 'updated_at' => now('UTC')]);
+            $this->dairyProducer->ensureValid();
 
             $before = array_intersect_key((array) $site, $values);
             $this->audit->record($actorId, 'identity.site.updated', 'sites', $siteId, $siteId, $before, $values);

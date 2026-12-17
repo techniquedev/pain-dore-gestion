@@ -6,6 +6,7 @@ import {
     Flame,
     HandCoins,
     LockKeyhole,
+    Milk,
     NotebookPen,
     PackageCheck,
     Split,
@@ -72,7 +73,7 @@ export function doughCard(count: number): ActionCardData | null {
     };
 }
 
-/** Enfourneur, pâtissier : lots cuits à répartir entre les sites. */
+/** Enfourneur, pâtissier, producteur laitier : lots à répartir entre les sites. */
 export function dispatchCard(count: number): ActionCardData | null {
     if (count <= 0) return null;
 
@@ -108,6 +109,32 @@ export function arrivalsCard(count: number): ActionCardData | null {
         tone: 'accent',
         text: count === 1 ? '1 envoi de la production est à réceptionner.' : `${count} envois de la production sont à réceptionner.`,
         action: { label: 'Réceptionner', href: route('production.arrivals') },
+    };
+}
+
+/** Producteur laitier : demandes validées par la direction, pas encore livrées. */
+export function dairyToProduceCard(count: number): ActionCardData | null {
+    if (count <= 0) return null;
+
+    return {
+        key: 'dairy',
+        icon: Milk,
+        tone: 'accent',
+        text: count === 1 ? '1 demande de produits laitiers est à servir.' : `${count} demandes de produits laitiers sont à servir.`,
+        action: { label: 'Voir les demandes', href: route('production.dairy') },
+    };
+}
+
+/** Direction : demandes de produits laitiers des gérants, à valider. */
+export function dairyRequestsCard(count: number): ActionCardData | null {
+    if (count <= 0) return null;
+
+    return {
+        key: 'dairy-requests',
+        icon: Milk,
+        tone: 'accent',
+        text: count === 1 ? '1 demande de produits laitiers est à valider.' : `${count} demandes de produits laitiers sont à valider.`,
+        action: { label: 'Décider', href: route('production.dairy') },
     };
 }
 

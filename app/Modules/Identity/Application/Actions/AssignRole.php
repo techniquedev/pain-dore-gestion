@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Identity\Application\Actions;
 
 use App\Modules\Identity\Application\Authorizer;
+use App\Modules\Identity\Application\DairyProducerGuard;
 use App\Modules\Identity\Application\DirectorGuard;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Identity\Infrastructure\Auth\PermissionResolver;
@@ -27,6 +28,7 @@ final class AssignRole
         private readonly CurrentSite $currentSite,
         private readonly PermissionResolver $resolver,
         private readonly DirectorGuard $directors,
+        private readonly DairyProducerGuard $dairyProducer,
     ) {}
 
     public function handle(string $actorId, string $userId, string $siteId, string $roleCode): string
@@ -72,6 +74,7 @@ final class AssignRole
             }
 
             $this->directors->ensureOneRemains();
+            $this->dairyProducer->ensureValid();
 
             DB::table('audit_logs')->insert([
                 'id' => Id::generate(), 'site_id' => $siteId, 'user_id' => $actorId,

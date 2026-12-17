@@ -16,9 +16,11 @@ use App\Modules\Inventory\Application\StockAccess;
 use App\Modules\Inventory\Application\StockOverview;
 use App\Modules\Inventory\Application\WorkshopIssues;
 use App\Modules\Production\Application\Batches;
+use App\Modules\Production\Application\DairyRequests;
 use App\Modules\Production\Application\Dispatches;
 use App\Modules\Production\Application\Plans;
 use App\Modules\Production\Application\Thresholds;
+use App\Modules\Production\Domain\DairyRequestStatus;
 use App\Modules\Sales\Application\Handovers;
 use App\Modules\Sales\Application\SalesFigures;
 use Carbon\CarbonImmutable;
@@ -46,7 +48,7 @@ final class HomeController extends Controller
      * aux stocks (magasiniers, gérant) : cartes de stock de ses sites et
      * « Nouveau mouvement ».
      */
-    public function home(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts, Deliveries $deliveries, WorkshopIssues $issues, Batches $batches, Alerts $alerts, Handovers $handovers, MoneyGuard $money, MaterialRequests $requests, Dispatches $dispatches, Plans $plans): Response
+    public function home(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts, Deliveries $deliveries, WorkshopIssues $issues, Batches $batches, Alerts $alerts, Handovers $handovers, MoneyGuard $money, MaterialRequests $requests, Dispatches $dispatches, Plans $plans, DairyRequests $dairy): Response
     {
         $userId = $this->currentUser($request)->id;
         $stock = null;
@@ -70,6 +72,7 @@ final class HomeController extends Controller
             'batchesToDispatch' => Gate::any([Permissions::OVEN_OPERATE, Permissions::PASTRY_OPERATE, Permissions::DAIRY_OPERATE]) ? $batches->toDispatchCount($userId) : 0,
             'ordersToPrepare' => Gate::any([Permissions::BAKERY_OPERATE, Permissions::PASTRY_OPERATE]) ? $plans->openOrderCount($userId) : 0,
             'pendingArrivals' => Gate::allows(Permissions::DELIVERY_RECEIVE) ? $dispatches->pending($userId) : 0,
+            'dairyToProduce' => Gate::allows(Permissions::DAIRY_OPERATE) ? $dairy->count(DairyRequestStatus::Approved) : 0,
             'pendingRequests' => Gate::allows(Permissions::ISSUE_CREATE) ? $requests->pending($userId) : 0,
             'openProductionAlerts' => Gate::allows(Permissions::PRODUCTION_ALERT_VIEW) && ! Gate::allows(Permissions::ALL_SITES) ? $alerts->openProduction($userId) : 0,
             'attention' => $this->attention($request, $access, $history, $accounts),
@@ -81,7 +84,7 @@ final class HomeController extends Controller
      * matières, mouvements, alertes, production, ventes ; les autres arrivent par lot.
      * Le stock est une photo « à ce jour » ; la période filtre les mouvements, la production et les ventes.
      */
-    public function overview(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts, Alerts $alerts, Deliveries $deliveries, Batches $batches, Thresholds $thresholds, SalesFigures $figures, MoneyGuard $money): Response
+    public function overview(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts, Alerts $alerts, Deliveries $deliveries, Batches $batches, Thresholds $thresholds, SalesFigures $figures, MoneyGuard $money, DairyRequests $dairy): Response
     {
         $this->authorize(Permissions::ALL_SITES);
         $filters = $request->validate([
@@ -152,6 +155,7 @@ final class HomeController extends Controller
                 'tickets' => array_sum(array_column($salesRows, 'tickets')), 'rows' => $salesRows,
             ],
             'deliveryChanges' => Gate::allows(Permissions::DELIVERY_CREATE) ? $deliveries->changeRequests($userId) : null,
+            'dairyRequests' => Gate::allows(Permissions::DAIRY_REQUEST_DECIDE) ? $dairy->count(DairyRequestStatus::Requested) : null,
             'movements' => $history->search($userId, $visible, ['site' => $selected, 'from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')], 1, 10)['rows'],
             'attention' => $this->attention($request, $access, $history, $accounts),
         ]));

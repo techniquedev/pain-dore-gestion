@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Modules\Production\Application\Actions;
 
 use App\Modules\Identity\Application\AuditTrail;
+use App\Modules\Production\Application\DairyRequests;
 use App\Modules\Production\Application\Dispatches;
 use App\Modules\Production\Application\ProductionBook;
 use App\Modules\Production\Domain\BatchStatus;
+use App\Modules\Production\Domain\ProductionLine;
 use App\Modules\Shared\Application\CodeGenerator;
 use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
@@ -17,14 +19,16 @@ use App\Modules\Shared\Domain\Id;
 use Illuminate\Support\Facades\DB;
 
 /**
- * L'enfourneur (pains) ou le pâtissier répartit un lot entre les sites destinataires, le sien compris.
+ * L'enfourneur (pains), le pâtissier ou le producteur laitier répartit un lot entre les sites destinataires, le sien compris.
  * En une ou plusieurs fois, jamais plus que les pièces conformes. Le stock n'entre qu'à la confirmation du site.
+ * Un envoi de produits laitiers sert les demandes validées du site.
  */
 final class DispatchBatch
 {
     public function __construct(
         private readonly ProductionBook $book,
         private readonly Dispatches $dispatches,
+        private readonly DairyRequests $dairy,
         private readonly CodeGenerator $codes,
         private readonly ProductLookup $products,
         private readonly AuditTrail $audit,
@@ -58,6 +62,7 @@ final class DispatchBatch
                 $number = $this->codes->dispatch();
                 $values = ['number' => $number, 'batch_id' => $batchId, 'to_site_id' => $toSiteId, 'status' => 'sent'];
                 DB::table('production_dispatches')->insert(['id' => $id, 'site_id' => $siteId] + $values + $this->book->common($actorId));
+                $sent = [];
                 foreach ($pieces as $lineId => $count) {
                     $line = $lines->get($lineId) ?? throw new BusinessRuleViolation('Ce produit ne fait pas partie du lot.');
                     if ($count < 0) {
@@ -68,6 +73,7 @@ final class DispatchBatch
                         $title = $this->products->stockInfo((string) $line->product_id)?->title() ?? 'Ce produit';
                         throw new BusinessRuleViolation(sprintf('%s : %d pièces réparties en trop. Le total ne peut pas dépasser les pièces conformes du lot.', $title, -$remaining[$lineId]));
                     }
+                    $sent[(string) $line->product_id] = ($sent[(string) $line->product_id] ?? 0) + $count;
                     DB::table('production_dispatch_lines')->insert([
                         'id' => Id::generate(), 'dispatch_id' => $id, 'batch_line_id' => $lineId, 'product_id' => (string) $line->product_id,
                         'position' => (int) $line->position, 'sent_quantity' => $count,
@@ -76,6 +82,9 @@ final class DispatchBatch
                 $after = $values + ['lines' => $pieces];
                 $this->audit->record($actorId, 'production.dispatch.sent', 'production_dispatches', $id, $siteId, null, $after);
                 $this->outbox->record('production.dispatch.sent', 'production_dispatches', $id, 1, $after, $siteId);
+                if ($batch->line === ProductionLine::Dairy->value) {
+                    $this->dairy->serve($actorId, (string) $toSiteId, $sent);
+                }
                 $numbers[] = $number;
             }
             if (array_sum($remaining) === 0) {

@@ -8,6 +8,7 @@ import {
     arrivalsCard,
     belowMinimumCard,
     compact,
+    dairyToProduceCard,
     dispatchCard,
     doughCard,
     expiriesCard,
@@ -44,6 +45,7 @@ interface Props {
     batchesToDispatch: number;
     ordersToPrepare: number;
     pendingArrivals: number;
+    dairyToProduce: number;
     pendingRequests: number;
     openProductionAlerts: number;
     openExpiries: number;
@@ -62,6 +64,7 @@ export default function Home({
     batchesToDispatch,
     ordersToPrepare,
     pendingArrivals,
+    dairyToProduce,
     pendingRequests,
     openProductionAlerts,
     openExpiries,
@@ -79,6 +82,7 @@ export default function Home({
         requestsCard(pendingRequests),
         doughCard(doughToHand),
         ovenCard(ovenBatches),
+        dairyToProduceCard(dairyToProduce),
         dispatchCard(batchesToDispatch),
         ordersCard(ordersToPrepare),
         arrivalsCard(pendingArrivals),

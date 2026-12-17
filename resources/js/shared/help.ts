@@ -237,6 +237,18 @@ const REQUESTS: HelpSection = {
     ],
 };
 
+const DAIRY: HelpSection = {
+    title: 'Demandes de produits laitiers',
+    intro: 'Le gérant demande pour son site, la Direction décide, le producteur laitier produit et livre tous les sites.',
+    items: [
+        { term: 'À valider', text: 'La Direction n’a pas encore décidé. Le gérant peut encore annuler.' },
+        { term: 'Validée', text: 'Le producteur laitier la voit et la prépare.' },
+        { term: 'Refusée', text: 'Le motif de la Direction est affiché.' },
+        { term: 'Terminée', text: 'Le producteur a tout envoyé, ou ne livrera pas le reste.' },
+        { text: 'Le gérant compte ce qu’il reçoit dans « Réception de la production », sans voir la quantité envoyée.' },
+    ],
+};
+
 const TARGETS: HelpSection = {
     title: 'Objectifs du jour',
     items: [
@@ -292,6 +304,7 @@ const DISPATCH: HelpSection = {
     title: 'Répartition par site',
     items: [
         { text: 'Indiquez combien de pièces partent vers chaque site. Vous pouvez répartir un lot en plusieurs fois.' },
+        { text: 'Produits laitiers : « demandés » rappelle ce que la Direction a validé pour le site et qui reste à livrer.' },
         { text: 'Le stock d’un site n’augmente que lorsque son gérant ou son agent a confirmé.' },
     ],
 };
@@ -310,6 +323,7 @@ const RUN: HelpSection = {
         { text: 'Choisissez la catégorie : les matières de l’atelier et les produits à déclarer s’affichent.' },
         { text: 'Déclarez les pièces conformes, puis les rebuts avec leur motif et une photo.' },
         { text: 'Un lot est créé par produit. Sa date limite vient de la durée de conservation du produit.' },
+        { text: 'Produits laitiers : vous pouvez avancer la date limite, pas la repousser.' },
         { text: 'Après validation, répartissez les produits entre les sites.' },
     ],
 };
@@ -417,6 +431,7 @@ export const HELP_BY_PAGE: Record<string, HelpSection[]> = {
     'production/kneading': [KNEADING],
     'production/oven': [OVEN],
     'production/requests': [REQUESTS],
+    'production/dairy-requests': [DAIRY],
     'production/targets': [TARGETS],
     'production/orders': [ORDERS],
     'production/todo': [TODO],

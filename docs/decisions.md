@@ -314,3 +314,35 @@ Cette section l'emporte sur la précédente pour le traitement des alertes de pr
 - **Toutes les autres alertes restent à la direction** : argent (caisse, fond, remise, versement), bons de livraison (`BL-`) et péremptions. Le type est contrôlé par l'Action, pas seulement par l'écran. La direction peut toujours traiter les alertes de production.
 - **Demande de matières** : la direction peut aussi la faire, pour l'atelier de tout site, si le responsable de production est absent. Elle avait déjà le droit (`inventory.request.create`) ; un test le garantit maintenant. Aucune case « absent » à cocher, contrairement à la caissière pour les commandes. La suite du circuit ne change pas.
 - **Menu Production** : la vue d'ensemble `/production` revient en premier, comme dans la maquette, avant les objectifs du jour.
+
+## 17/12/2026 : produits laitiers, de la demande du site à sa réception
+
+**Demandé** (retours de la cliente du 15/12, bloc 4). Cette section l'emporte sur les précédentes pour les yaourts et les glaces : droit sans titulaire, comparaison à la recette, démo par entrée en stock.
+
+**Producteur laitier** (`dairy_producer`)
+
+- Un seul compte actif pour tous les sites, rattaché à un site dont la production laitière est cochée. `DairyProducerGuard` le contrôle quand on attribue un rôle, quand on réactive un compte ou un site, et quand on modifie la fiche d'un site. Pour le remplacer : désactiver son compte, puis créer le nouveau.
+- Il reprend les yaourts et les glaces du pâtissier et sert tous les sites.
+
+**Demande** (`DL-`, table `dairy_requests`)
+
+- Le gérant la fait pour son site, qu'il fabrique ou non des produits laitiers. Il peut l'annuler, avec un motif, tant que la direction n'a pas décidé.
+- La direction seule valide, ou refuse avec un motif que le gérant lit. Elle ne change pas les quantités et ne fait pas de demande elle-même.
+- États : À valider, Validée, Refusée, Annulée, Terminée. Le producteur ne voit que les demandes validées et terminées.
+
+**Production**
+
+- **Pas de rendement fixe** : aucune comparaison à la recette, donc aucune alerte `recipe_gap`. La recette sert seulement à proposer les matières. Restent le contrôle des matières sorties et utilisées, le motif et la photo des rebuts, et l'alerte sur le taux de rebut.
+- Le numéro de lot est attribué par le système. La date limite vient de la durée de conservation du produit ; le producteur peut l'avancer, pas la repousser.
+- Les matières arrivent par le circuit du bloc 3 : demande du responsable de production ou de la direction, puis bon du magasinier général.
+
+**Livraison et réception**
+
+- Même mécanisme que les pains et la pâtisserie : répartition par site (`RP-`), réception à l'aveugle, entrée en stock à la réception. Tout écart ouvre une alerte `dispatch_gap`, pour le responsable de production et la direction. L'agent commercial du site peut aussi réceptionner, comme dans le bloc 3.
+- Un envoi s'impute aux demandes validées du site, la plus ancienne d'abord. Une demande entièrement servie est terminée.
+- Le producteur peut livrer plus que le demandé, ou un site sans demande : sa production n'est pas fixe. Il peut aussi terminer une demande sans livrer le reste, avec un motif. **À confirmer par la cliente.**
+- Le gérant ne reçoit ni la quantité livrée, ni le motif d'un reste non livré : l'un comme l'autre lui dirait ce qui a été envoyé.
+
+**Migrations** : `dairy_producer_role`, `dairy_requests`.
+
+**Démo** : compte `laitier` (SITE-01). Hier, deux demandes servies avec 210 yaourts pour 200 demandés, dont 2 manquants à SITE-02 (alerte) ; 10 restent à répartir. Aujourd'hui, une demande validée et une demande à valider.

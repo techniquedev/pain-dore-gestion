@@ -145,7 +145,7 @@ export default function ProductionIndex({ filters, sites, bakers, totals, batche
 const FIELDS: { key: ThresholdKey; label: string; hint: string }[] = [
     { key: 'min_eps_per_bag', label: 'Rendement minimum (EPS par sac)', hint: 'Alerte en dessous.' },
     { key: 'max_scrap_percent', label: 'Taux de rebut maximum (%)', hint: 'Alerte au-dessus, par lot.' },
-    { key: 'max_recipe_gap_percent', label: 'Écart maximum avec la recette (%)', hint: 'Pâtisserie, yaourts et glaces, par matière.' },
+    { key: 'max_recipe_gap_percent', label: 'Écart maximum avec la recette (%)', hint: 'Pâtisserie, par matière.' },
     { key: 'max_consumption_gap_percent', label: 'Écart maximum sorti / consommé (%)', hint: 'Contrôle de fin de journée, par matière.' },
     {
         key: 'max_cash_gap',

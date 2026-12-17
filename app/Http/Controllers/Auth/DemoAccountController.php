@@ -24,6 +24,7 @@ final class DemoAccountController extends Controller
         'boulanger@paindore.demo' => 'Boulanger',
         'enfourneur@paindore.demo' => 'Enfourneur',
         'patissiere@paindore.demo' => 'Pâtissière',
+        'laitier@paindore.demo' => 'Producteur laitier',
         'caissiere.site1@paindore.demo' => 'Caissière',
         'boutiquier@paindore.demo' => 'Boutiquier · Boutique A',
         'gerant.site1@paindore.demo' => 'Gérant',

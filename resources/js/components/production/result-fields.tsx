@@ -7,7 +7,8 @@ import { type WorkshopProduct } from '@/types/production';
 import { Camera, Plus, Trash2 } from 'lucide-react';
 
 export type ScrapEntry = { quantity: string; reason: string; note: string; photo: File | null };
-export type Result = { good: string; scraps: ScrapEntry[] };
+/** « expiresOn » null ou vide : date limite calculée d'après la durée de conservation du produit. */
+export type Result = { good: string; scraps: ScrapEntry[]; expiresOn: string | null };
 /** Par produit ; un produit jamais touché n'a pas été fabriqué. */
 export type Results = Record<string, Result>;
 
@@ -27,7 +28,7 @@ export const resultsComplete = (results: Results) =>
 export const resultsPayload = (results: Results) =>
     Object.entries(results)
         .filter(([, r]) => made(r))
-        .map(([product_id, r]) => ({ product_id, good: r.good || '0', scraps: r.scraps }));
+        .map(([product_id, r]) => ({ product_id, good: r.good || '0', scraps: r.scraps, expires_on: r.expiresOn ?? '' }));
 
 /** Rebuts d'un format ou d'un produit : quantité, motif et photo obligatoires. */
 export function ScrapFields({
@@ -132,21 +133,29 @@ export function ScrapFields({
     );
 }
 
-/** Pâtisserie : pièces conformes et rebuts de chaque produit ; vide = non fabriqué. */
+/** Jour AAAA-MM-JJ de Porto-Novo, dans « days » jours. */
+function dayIn(days: number): string {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Porto-Novo' }).format(new Date(Date.now() + days * 86_400_000));
+}
+
+/** Pâtisserie, produits laitiers : pièces conformes et rebuts de chaque produit ; vide = non fabriqué. */
 export function ResultFields({
     products,
     results,
     reasons,
     hint,
+    expiries = false,
     onChange,
 }: {
     products: WorkshopProduct[];
     results: Results;
     reasons: Option[];
     hint: (product: WorkshopProduct) => string | null;
+    /** Montre la date limite du lot, que l'opérateur peut avancer. */
+    expiries?: boolean;
     onChange: (update: (results: Results) => Results) => void;
 }) {
-    const empty: Result = { good: '', scraps: [] };
+    const empty: Result = { good: '', scraps: [], expiresOn: null };
     const set = (id: string, update: (r: Result) => Result) => onChange((all) => ({ ...all, [id]: update(all[id] ?? empty) }));
 
     return (
@@ -170,6 +179,21 @@ export function ResultFields({
                                 className="h-12 text-right text-lg tabular-nums"
                             />
                         </div>
+                        {expiries && Number(result.good) > 0 && (
+                            <div className="mt-3">
+                                <Field id={`expires-${p.id}`} label="Date limite du lot">
+                                    <Input
+                                        id={`expires-${p.id}`}
+                                        type="date"
+                                        min={dayIn(0)}
+                                        max={p.shelf_life_days === null ? undefined : dayIn(p.shelf_life_days)}
+                                        value={result.expiresOn ?? (p.shelf_life_days === null ? '' : dayIn(p.shelf_life_days))}
+                                        onChange={(e) => set(p.id, (r) => ({ ...r, expiresOn: e.target.value }))}
+                                        className="h-12 text-base"
+                                    />
+                                </Field>
+                            </div>
+                        )}
                         {(result.good !== '' || result.scraps.length > 0) && (
                             <ScrapFields
                                 id={p.id}

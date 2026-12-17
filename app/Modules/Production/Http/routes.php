@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Modules\Production\Http\Controllers\DairyRequestController;
 use App\Modules\Production\Http\Controllers\DispatchController;
 use App\Modules\Production\Http\Controllers\PlanController;
 use App\Modules\Production\Http\Controllers\ProductionController;
@@ -25,6 +26,13 @@ Route::middleware(['web', 'auth'])->prefix('production')->name('production.')->g
     Route::get('todo', [PlanController::class, 'todo'])->name('todo');
     Route::post('orders/lines/{line}/ready', [PlanController::class, 'orderReady'])->whereUuid('line')->name('orders.ready');
 
+    // Produits laitiers : demande du gérant, décision de la direction, suivi du producteur.
+    Route::get('dairy-requests', [DairyRequestController::class, 'index'])->name('dairy');
+    Route::post('dairy-requests', [DairyRequestController::class, 'store'])->name('dairy.store');
+    foreach (['cancel', 'approve', 'refuse', 'close'] as $step) {
+        Route::post("dairy-requests/{dairyRequest}/{$step}", [DairyRequestController::class, $step])->whereUuid('dairyRequest')->name("dairy.{$step}");
+    }
+
     // Boulanger. « Réception des matières » est servie par Inventory.
     Route::get('kneading', [WorkshopController::class, 'kneading'])->name('kneading');
     Route::post('kneading', [WorkshopController::class, 'storeKneading'])->name('kneading.store');
@@ -47,7 +55,7 @@ Route::middleware(['web', 'auth'])->prefix('production')->name('production.')->g
     Route::get('my-batches', [WorkshopController::class, 'mine'])->name('mine');
     Route::get('scraps', [WorkshopController::class, 'scraps'])->name('scraps');
 
-    // Pâtissier (yaourts et glaces : même écran, sous leur propre droit).
+    // Pâtissier et producteur laitier : même écran, chacun sous son droit.
     Route::get('run', [WorkshopController::class, 'run'])->name('run');
     Route::post('run', [WorkshopController::class, 'storeRun'])->name('run.store');
     Route::get('expiries', [WorkshopController::class, 'expiries'])->name('expiries');

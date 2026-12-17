@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Storage;
 /** @return array<string, int> */
 function demoCounts(): array
 {
-    return collect(['sites', 'users', 'user_site_roles', 'units', 'product_categories', 'products', 'product_prices', 'warehouses', 'stock_transfers', 'alerts', 'material_requests', 'workshop_issues', 'production_batches', 'production_scraps', 'production_dispatches', 'production_targets', 'production_orders', 'stock_movements', 'cash_sessions', 'sales'])
+    return collect(['sites', 'users', 'user_site_roles', 'units', 'product_categories', 'products', 'product_prices', 'warehouses', 'stock_transfers', 'alerts', 'material_requests', 'workshop_issues', 'production_batches', 'production_scraps', 'production_dispatches', 'production_targets', 'production_orders', 'dairy_requests', 'stock_movements', 'cash_sessions', 'sales'])
         ->mapWithKeys(fn (string $t) => [$t => DB::table($t)->count()])->all();
 }
 
@@ -21,10 +21,10 @@ it('crée le jeu de démonstration et reste idempotent', function () {
     $this->seed(DemoSeeder::class);
 
     expect($first)->toBe([
-        'sites' => 4, 'users' => 19, 'user_site_roles' => 19, 'units' => 16, 'product_categories' => 6,
-        'products' => 28, 'product_prices' => 30, 'warehouses' => 15, 'stock_transfers' => 2, 'alerts' => 6,
-        'material_requests' => 7, 'workshop_issues' => 6, 'production_batches' => 7, 'production_scraps' => 6,
-        'production_dispatches' => 9, 'production_targets' => 8, 'production_orders' => 2, 'stock_movements' => 178,
+        'sites' => 4, 'users' => 20, 'user_site_roles' => 20, 'units' => 16, 'product_categories' => 6,
+        'products' => 28, 'product_prices' => 30, 'warehouses' => 15, 'stock_transfers' => 2, 'alerts' => 7,
+        'material_requests' => 8, 'workshop_issues' => 7, 'production_batches' => 8, 'production_scraps' => 6,
+        'production_dispatches' => 11, 'production_targets' => 8, 'production_orders' => 2, 'dairy_requests' => 4, 'stock_movements' => 193,
         'cash_sessions' => 7, 'sales' => 9,
     ])->and(demoCounts())->toBe($first)
         ->and(DB::table('products')->where('type', 'raw')->count())->toBe(12)
@@ -77,7 +77,7 @@ it('part d’une base vide sans aucune trace de l’ancien site COT01, et le dir
         ->map(fn (object $col) => "{$col->t}.{$col->c}")->values()->all();
 
     expect($traces)->toBe([])
-        ->and(DB::table('stock_movements')->count())->toBe(178);
+        ->and(DB::table('stock_movements')->count())->toBe(193);
 
     $this->post('/login', ['email' => 'directeur@paindore.demo', 'password' => 'Demo@2026'])
         ->assertRedirect('/dashboard');
@@ -103,10 +103,11 @@ it('prépare trois jours de production sur SITE-01 et une journée sur SITE-02, 
     $batches = DB::table('production_batches as b')->join('production_runs as r', 'r.id', '=', 'b.run_id')->orderBy('b.number')
         ->get(['b.line', 'b.status', 'b.scrap_total', 'b.manufactured_on', 'b.expires_on', 'r.yield_per_bag']);
 
-    expect($batches->pluck('status')->all())->toBe(['closed', 'closed', 'closed', 'baked', 'in_oven', 'handed', 'dispatched'])
+    expect($batches->pluck('status')->all())->toBe(['closed', 'closed', 'closed', 'baked', 'baked', 'in_oven', 'handed', 'dispatched'])
         ->and((float) $batches[1]->yield_per_bag)->toBeLessThan(400.0)
-        ->and($batches[3])->line->toBe('pastry')->expires_on->toBeGreaterThan($batches[3]->manufactured_on)
-        ->and(DB::table('alerts')->where('subject_type', 'production_batch')->orderBy('number')->pluck('type')->all())->toBe(['low_yield', 'dispatch_gap', 'dough_gap', 'scrap_rate'])
+        ->and($batches[3])->line->toBe('dairy')->expires_on->toBeGreaterThan($batches[3]->manufactured_on)
+        ->and($batches[4])->line->toBe('pastry')->expires_on->toBeGreaterThan($batches[4]->manufactured_on)
+        ->and(DB::table('alerts')->where('subject_type', 'production_batch')->orderBy('number')->pluck('type')->all())->toBe(['low_yield', 'dispatch_gap', 'dough_gap', 'scrap_rate', 'dispatch_gap'])
         ->and(DB::table('workshop_issues')->where('status', 'issued')->count())->toBe(1)
         ->and(Storage::exists((string) DB::table('production_scraps')->value('photo_path')))->toBeTrue()
         ->and(DB::table('material_requests')->where('status', 'requested')->count())->toBe(1)
@@ -114,6 +115,17 @@ it('prépare trois jours de production sur SITE-01 et une journée sur SITE-02, 
         ->and(DB::table('production_dispatches')->where('status', 'sent')->count())->toBe(1)
         ->and(DB::table('users')->where('email', 'like', 'enfourneur%')->count())->toBe(2)
         ->and(now()->diffInMinutes(Carbon\Carbon::createFromTimestamp(time()), true))->toBeLessThan(1);      // horloge rendue
+});
+
+it('montre chaque étape des produits laitiers : livrée, validée à produire, à valider', function () {
+    $this->seed(DemoSeeder::class);
+    $sites = DB::table('dairy_requests as r')->join('sites as s', 's.id', '=', 'r.site_id')->orderBy('r.number')->get(['s.code', 'r.status'])->map(fn ($r) => array_values((array) $r))->all();
+    $level = fn (string $site) => (float) DB::table('stock_movements as m')->join('warehouses as w', 'w.id', '=', 'm.warehouse_id')->join('sites as s', 's.id', '=', 'w.site_id')
+        ->where('s.code', $site)->where('m.reference_type', 'production_dispatch')->where('m.product_id', DB::table('products')->where('sku', 'PF-0011')->value('id'))->sum('m.quantity');
+
+    expect($sites)->toBe([['SITE-01', 'done'], ['SITE-02', 'done'], ['SITE-01', 'approved'], ['SITE-02', 'requested']])
+        ->and($level('SITE-01'))->toBe(120.0)->and($level('SITE-02'))->toBe(78.0)
+        ->and(DB::table('alerts')->where('type', 'dispatch_gap')->orderByDesc('number')->value('detail'))->toContain('80 envoyés, 78 reçus, écart -2');
 });
 
 it('ouvre une caisse sur SITE-01 avec quelques ventes, dont une annulée, et montre les confirmations de la remise', function () {

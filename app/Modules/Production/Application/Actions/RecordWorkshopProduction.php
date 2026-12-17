@@ -21,10 +21,11 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Pâtisserie, et yaourts et glaces (US-05, US-23), sans enfourneur : l'opérateur fabrique, cuit et déclare
+ * Pâtisserie, et produits laitiers (US-05, US-23), sans enfourneur : l'opérateur fabrique, cuit et déclare
  * lui-même matières, pièces conformes et rebuts (motif et photo). Un lot par produit, avec fabrication et date
- * limite, à répartir ensuite par site. Si tous les produits ont une recette, le consommé est comparé au
- * théorique ; au-delà du seuil, ou au-dessus du taux de rebut, alerte.
+ * limite, à répartir ensuite par site. Taux de rebut au-dessus du seuil : alerte.
+ * Pâtisserie : si tous les produits ont une recette, le consommé est comparé au théorique ; au-delà du seuil, alerte.
+ * Produits laitiers : pas de rendement fixe, donc aucune comparaison ; le producteur peut avancer la date limite.
  */
 final class RecordWorkshopProduction
 {
@@ -44,6 +45,7 @@ final class RecordWorkshopProduction
     public function handle(string $actorId, string $workshopId, array $materials, array $results, ?string $comment = null): array
     {
         $workshop = $this->book->workshop($actorId, $workshopId, [ProductionLine::Pastry, ProductionLine::Dairy]);
+        $dairy = $workshop['line'] === ProductionLine::Dairy->value;
         $inputs = $this->book->inputs($materials);
         // Les matières d'une pièce ratée ont été consommées : la recette se compare au total fabriqué.
         $produced = array_map(fn (BakingEntry $r) => $r->good + array_sum(array_map(fn (ScrapEntry $s) => $s->quantity, $r->scraps)), $results);
@@ -61,8 +63,18 @@ final class RecordWorkshopProduction
                 throw new BusinessRuleViolation("{$info->title()} n’a pas de durée de conservation : la direction doit la renseigner.");
             }
             $expiries[$id] = $info->shelfLifeDays === null ? null : $today->addDays($info->shelfLifeDays)->format('Y-m-d');
+            $declared = $dairy ? $results[$id]->expiresOn : null;
+            if ($declared !== null) {
+                if ($declared < $today->format('Y-m-d')) {
+                    throw new BusinessRuleViolation("{$info->title()} : la date limite est déjà passée.");
+                }
+                if ($expiries[$id] !== null && $declared > $expiries[$id]) {
+                    throw new BusinessRuleViolation("{$info->title()} : la date limite dépasse la durée de conservation de la fiche produit ({$info->shelfLifeDays} jours).");
+                }
+                $expiries[$id] = $declared;
+            }
         }
-        $expected = $this->products->recipeNeeds($produced);
+        $expected = $dairy ? null : $this->products->recipeNeeds($produced);
 
         $thresholds = $this->thresholds->for($workshop['site_id']);
         $permission = ProductionLine::from($workshop['line'])->permission();

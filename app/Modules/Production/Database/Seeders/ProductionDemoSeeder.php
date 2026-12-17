@@ -19,6 +19,7 @@ use App\Modules\Production\Application\Actions\ReceiveDispatch;
 use App\Modules\Production\Application\Actions\RecordBaking;
 use App\Modules\Production\Application\Actions\RecordKneading;
 use App\Modules\Production\Application\Actions\RecordWorkshopProduction;
+use App\Modules\Production\Application\Actions\RequestDairy;
 use App\Modules\Production\Application\Actions\SaveOrder;
 use App\Modules\Production\Application\Actions\SaveTargets;
 use App\Modules\Production\Application\Data\BakingEntry;
@@ -43,7 +44,9 @@ use Illuminate\Support\Facades\Storage;
  * - J-1 : 5 pâtons non retrouvés et plus de 2 % de rebuts (deux alertes) ; croissants, répartis en partie ;
  * - aujourd'hui : un lot au four, un bon à confirmer.
  * SITE-02, aujourd'hui : pâtons remis à l'enfourneur, croissants (un envoi reste à confirmer par SITE-01), une demande à préparer.
- * Objectifs d'hier et d'aujourd'hui, deux commandes. Les yaourts ne passent plus par la pâtissière : ils entrent en stock par un mouvement.
+ * Objectifs d'hier et d'aujourd'hui, deux commandes.
+ * Produits laitiers : hier, deux demandes validées, 210 yaourts pour 200 demandés, livrés aux deux sites (SITE-02 en compte
+ * 2 de moins : alerte), 10 restent à répartir ; aujourd'hui, une demande validée à produire, une demande à valider.
  * Le magasin général reçoit d'abord ce qui sera sorti : ses stocks de départ restent ceux de la maquette.
  * Idempotent : rien n'est créé s'il existe un lot.
  */
@@ -57,6 +60,9 @@ final class ProductionDemoSeeder extends Seeder
 
     /** Une fournée de croissants (REC-0002). */
     private const CROISSANTS = ['MP-0001' => '10', 'MP-0002' => '0.3', 'MP-0003' => '0.2', 'MP-0004' => '1', 'MP-0005' => '0.5', 'MP-0006' => '30', 'MP-0007' => '5'];
+
+    /** Une cuve de yaourts (REC-0003) ; les matières restantes attendent dans l'atelier laitier. */
+    private const YOGURT = ['MP-0004' => '1', 'MP-0005' => '1.5', 'MP-0009' => '0.05', 'MP-0010' => '100'];
 
     private const STORE = 'SITE-01/central_store';
 
@@ -87,12 +93,13 @@ final class ProductionDemoSeeder extends Seeder
         private readonly ReceiveDispatch $receive,
         private readonly SaveTargets $targets,
         private readonly SaveOrder $orders,
+        private readonly RequestDairy $dairy,
     ) {}
 
     public function run(): void
     {
         foreach (['directeur', 'responsable.production', 'magasinier.central', 'boulanger', 'enfourneur', 'patissiere', 'boulanger.site2', 'enfourneur.site2',
-            'patissiere.site2', 'gerant', 'gerant.site1', 'agent.site3', 'caissiere'] as $account) {
+            'patissiere.site2', 'laitier', 'gerant', 'gerant.site1', 'agent.site3', 'caissiere'] as $account) {
             $id = $this->accounts->idByEmail("{$account}@paindore.demo");
             if ($id === null) {
                 return;
@@ -119,7 +126,7 @@ final class ProductionDemoSeeder extends Seeder
             DB::transaction(function () use ($at, $now) {
                 $at(3, 5);
                 // Les bons confirmés seulement : le bon en attente et la demande à préparer ne sortent encore rien.
-                $this->supply([...array_fill(0, 5, self::DOUGH), ...array_fill(0, 2, self::CROISSANTS)]);
+                $this->supply([...array_fill(0, 5, self::DOUGH), ...array_fill(0, 2, self::CROISSANTS), ...array_fill(0, 7, self::YOGURT)]);
 
                 // Un seul bon pour trois jours : le reste attend dans l'atelier.
                 $this->issued('boulanger', self::BAKERY, self::DOUGH, 3);
@@ -144,7 +151,12 @@ final class ProductionDemoSeeder extends Seeder
                 $at(1, 8);
                 $this->baking('enfourneur', $batch, [[955, [[32, ScrapReason::Burnt], [8, ScrapReason::Deformed]]]]);
                 $this->dispatched('enfourneur', $batch, ['SITE-01' => [700], 'SITE-02' => [255]], ['SITE-01' => 'gerant.site1', 'SITE-02' => 'gerant']);
-                $this->yogurts(200);
+                $this->dairyRequest('gerant.site1', 'SITE-01', ['PF-0011' => 120]);
+                $this->dairyRequest('gerant', 'SITE-02', ['PF-0011' => 80]);
+                $this->issued('laitier', 'SITE-01/workshop_dairy', self::YOGURT, 7);
+                // Deux cuves : 210 pots cette fois, sans rendement fixe. SITE-02 en compte 2 de moins.
+                $batch = $this->produced('laitier', 'SITE-01/workshop_dairy', ['MP-0004' => '2', 'MP-0005' => '3', 'MP-0009' => '0.1', 'MP-0010' => '210'], 'PF-0011', 210);
+                $this->dispatched('laitier', $batch, ['SITE-01' => [120], 'SITE-02' => [80]], ['SITE-01' => 'gerant.site1', 'SITE-02' => 'gerant'], ['SITE-02' => 2]);
                 $at(1, 10);
                 $this->issued('patissiere', 'SITE-01/workshop_pastry', self::CROISSANTS);
                 $batch = $this->croissants('patissiere', 'SITE-01/workshop_pastry', 148, 2);
@@ -167,6 +179,9 @@ final class ProductionDemoSeeder extends Seeder
                 $batch = $this->croissants('patissiere.site2', 'SITE-02/workshop_pastry', 150);
                 $this->dispatched('patissiere.site2', $batch, ['SITE-02' => [100], 'SITE-01' => [50]], ['SITE-02' => 'gerant']);
                 $this->requested('SITE-02/workshop_pastry', self::CROISSANTS, 2);
+
+                $this->dairyRequest('gerant.site1', 'SITE-01', ['PF-0012' => 60, 'PF-0014' => 40]);
+                $this->dairyRequest('gerant', 'SITE-02', ['PF-0011' => 100, 'PF-0015' => 30], false, 'Pour le week-end.');
 
                 $tomorrow = $now->setTimezone((string) config('pain_dore.timezone_display', 'Africa/Porto-Novo'))->addDay()->format('Y-m-d');
                 $this->orders->create($this->users['responsable.production'], $this->site('SITE-01'), 'Hôtel du Lac (démonstration)', $tomorrow,
@@ -197,14 +212,17 @@ final class ProductionDemoSeeder extends Seeder
         ), array_keys($supply), array_values($supply)));
     }
 
-    /** Yaourts déjà faits : leur production aura son propre circuit. */
-    private function yogurts(int $count): void
+    /**
+     * Demande d'un gérant, validée par la direction sauf si elle attend encore.
+     *
+     * @param  array<string, int>  $quantities
+     */
+    private function dairyRequest(string $manager, string $site, array $quantities, bool $approved = true, ?string $comment = null): void
     {
-        $info = $this->products->stockInfo($this->skus['PF-0011']);
-        $this->movements->handle($this->users['directeur'], [new MovementLine(
-            $this->warehouses['SITE-01/dairy'], $this->skus['PF-0011'], MovementType::In, (string) $count, 'Yaourts du jour (démonstration)',
-            lots: [['lot_number' => 'YA-DEMO-01', 'expires_on' => CarbonImmutable::now('UTC')->addDays($info->shelfLifeDays ?? 14)->format('Y-m-d'), 'quantity' => (string) $count]],
-        )]);
+        $id = $this->dairy->create($this->users[$manager], $this->site($site), $this->pieces($quantities), $comment)['id'];
+        if ($approved) {
+            $this->dairy->approve($this->users['directeur'], $id);
+        }
     }
 
     /**
@@ -290,8 +308,14 @@ final class ProductionDemoSeeder extends Seeder
 
     private function croissants(string $pastry, string $workshop, int $good, int $burnt = 0): string
     {
-        $number = $this->produce->handle($this->users[$pastry], $this->warehouses[$workshop], $this->materials(self::CROISSANTS), [
-            $this->skus['PF-0005'] => new BakingEntry($good, $burnt === 0 ? [] : [new ScrapEntry($burnt, ScrapReason::Burnt, self::PHOTO)]),
+        return $this->produced($pastry, $workshop, self::CROISSANTS, 'PF-0005', $good, $burnt);
+    }
+
+    /** @param array<string, string> $materials */
+    private function produced(string $operator, string $workshop, array $materials, string $sku, int $good, int $burnt = 0): string
+    {
+        $number = $this->produce->handle($this->users[$operator], $this->warehouses[$workshop], $this->materials($materials), [
+            $this->skus[$sku] => new BakingEntry($good, $burnt === 0 ? [] : [new ScrapEntry($burnt, ScrapReason::Burnt, self::PHOTO)]),
         ])[0];
 
         return (string) DB::table('production_batches')->where('number', $number)->value('id');

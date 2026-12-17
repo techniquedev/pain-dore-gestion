@@ -10,7 +10,7 @@ import { type Option } from '@/types';
 import { type ProductionForm } from '@/types/production';
 import { useState } from 'react';
 
-/** Pâtissier : le choix de la catégorie donne l'atelier, ses matières et les produits à déclarer. */
+/** Pâtissier, producteur laitier : le choix de la catégorie donne l'atelier, ses matières et les produits à déclarer. */
 export default function Run({ form, reasons }: { form: ProductionForm; reasons: Option[] }) {
     const categories = [...new Map(form.products.map((p) => [p.category_id ?? '', p])).values()].filter((p) =>
         form.workshops.some((w) => w.line === p.line),
@@ -49,6 +49,7 @@ export default function Run({ form, reasons }: { form: ProductionForm; reasons: 
                         productHint={(p) =>
                             p.shelf_life_days === null ? null : `Se conserve ${p.shelf_life_days} ${p.shelf_life_days >= 2 ? 'jours' : 'jour'}`
                         }
+                        expiries={workshop.line === 'dairy'}
                         submitLabel="Valider la production"
                     />
                 </div>

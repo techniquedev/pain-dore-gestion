@@ -23,12 +23,26 @@ interface Props {
     extra?: Record<string, string>;
     /** Motifs de rebut : présents, l'opérateur déclare conformes et rebuts de chaque produit (pâtisserie). */
     reasons?: Option[];
+    /** Date limite de chaque lot à déclarer (produits laitiers). */
+    expiries?: boolean;
     /** Résumé affiché avant la validation, calculé sur la saisie en cours. */
     summary?: (materials: MaterialEntries, products: ProductEntries) => ReactNode;
 }
 
 /** Fabrication dans un atelier : matières consommées, quantités produites, validation. Adapté à la tablette. */
-export function RunForm({ url, workshop, products, productsTitle, productHint, submitLabel, summary, initialMaterials, extra, reasons }: Props) {
+export function RunForm({
+    url,
+    workshop,
+    products,
+    productsTitle,
+    productHint,
+    submitLabel,
+    summary,
+    initialMaterials,
+    extra,
+    reasons,
+    expiries,
+}: Props) {
     const errors = usePage().props.errors as Record<string, string | undefined>;
     const [materials, setMaterials] = useState<MaterialEntries>(initialMaterials ?? {});
     const [results, setResults] = useState<Results>({});
@@ -64,7 +78,14 @@ export function RunForm({ url, workshop, products, productsTitle, productHint, s
                         {products.length === 0 ? (
                             <p className="text-pd-muted text-sm">Aucun produit pour cet atelier.</p>
                         ) : reasons ? (
-                            <ResultFields products={products} results={results} reasons={reasons} hint={productHint} onChange={setResults} />
+                            <ResultFields
+                                products={products}
+                                results={results}
+                                reasons={reasons}
+                                hint={productHint}
+                                expiries={expiries}
+                                onChange={setResults}
+                            />
                         ) : (
                             <ProductFields products={products} entries={made} hint={productHint} onChange={setMade} />
                         )}

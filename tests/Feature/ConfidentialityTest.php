@@ -60,7 +60,7 @@ it('réserve les montants en FCFA à la direction, sur tous les écrans', functi
     $screens = [
         'magasinier.central@paindore.demo' => [...$stocks, ...$products, '/stocks/deliveries', '/stocks/issues', '/stocks/shelf'],
         'achats@paindore.demo' => $stocks,
-        'gerant@paindore.demo' => [...$stocks, ...$products, '/admin/recipes/REC-0001', '/stocks/deliveries', '/stocks/issues', '/stocks/shelf', '/production/arrivals'],
+        'gerant@paindore.demo' => [...$stocks, ...$products, '/admin/recipes/REC-0001', '/stocks/deliveries', '/stocks/issues', '/stocks/shelf', '/production/arrivals', '/production/dairy-requests'],
         'agent.site2@paindore.demo' => [...$stocks, '/stocks/deliveries', '/stocks/deliveries/'.DB::table('stock_transfers')->where('status', 'sent')->value('id')],
         'gerant.site1@paindore.demo' => ['/production', $batch, '/stocks/shelf', '/shop/sales', '/shop/my-sales', $ticket, '/shop/sessions', '/shop/handovers'],
         'boulanger@paindore.demo' => ['/home', '/production/materials', '/production/todo', '/production/kneading', '/production/my-batches', '/production/stock', '/production/scraps', '/production/yields', $batch],
@@ -69,6 +69,7 @@ it('réserve les montants en FCFA à la direction, sur tous les écrans', functi
         // La caisse montre prix et totaux des tickets, jamais le chiffre d'affaires ; l'attendu, voir l'exception plus bas.
         'caissiere.site1@paindore.demo' => ['/home', '/production/orders', '/shop/register', '/shop/sales', '/shop/my-sales', $ticket, '/shop/sessions', '/shop/handovers'],
         'patissiere@paindore.demo' => ['/home', '/production/materials', '/production/todo', '/production/run', '/production/dispatch', '/production/expiries', '/production/scraps', '/production/stock'],
+        'laitier@paindore.demo' => ['/home', '/production/dairy-requests', '/production/materials', '/production/run', '/production/dispatch', '/production/expiries', '/production/scraps', '/production/stock'],
     ];
 
     foreach ($screens as $email => $urls) {
@@ -258,13 +259,13 @@ it('réserve les écarts et les alertes à la direction, sauf les péremptions e
     foreach (['gerant', 'gerant.site1'] as $name) {
         expect(propsFor("{$name}@paindore.demo", '/alerts')['alerts'])->toBe([]);
     }
-    foreach (['achats', 'magasinier.central', 'boulanger', 'enfourneur', 'patissiere', 'caissiere'] as $name) {
+    foreach (['achats', 'magasinier.central', 'boulanger', 'enfourneur', 'patissiere', 'laitier', 'caissiere'] as $name) {
         $this->actingAs(User::query()->where('email', "{$name}@paindore.demo")->firstOrFail())->get('/alerts')->assertForbidden();
     }
-    expect(propsFor('directeur@paindore.demo', '/alerts')['alerts'])->toHaveCount(6);
+    expect(propsFor('directeur@paindore.demo', '/alerts')['alerts'])->toHaveCount(7);
     // Le responsable de production : il lit et traite la production de tous les sites, ni livraisons ni caisse.
     $production = propsFor('responsable.production@paindore.demo', '/alerts')['alerts'];
-    expect(array_column($production, 'subject_type'))->toBe(array_fill(0, 4, 'production_batch'));
+    expect(array_column($production, 'subject_type'))->toBe(array_fill(0, 5, 'production_batch'));
     expect(array_unique(array_column($production, 'can_handle')))->toBe([true]);
     foreach (DB::table('alerts')->whereIn('type', ['gap', 'handover_gap'])->pluck('id') as $reserved) {
         $this->post("/alerts/{$reserved}/take")->assertForbidden();
@@ -272,6 +273,27 @@ it('réserve les écarts et les alertes à la direction, sauf les péremptions e
     }
     expect(DB::table('alerts')->whereIn('type', ['gap', 'handover_gap'])->pluck('status')->all())->toBe(['new', 'new']);
     $this->post("/alerts/{$production[0]['id']}/take")->assertSessionHasNoErrors();
+});
+
+it('cache au gérant les quantités livrées par le producteur laitier, et ne lui montre que les demandes de son site', function () {
+    $this->seed(DemoSeeder::class);
+    $url = '/production/dairy-requests';
+    foreach (['gerant' => 'SITE-02', 'gerant.site1' => 'SITE-01'] as $name => $site) {
+        $props = propsFor("{$name}@paindore.demo", $url);
+        expect(forbiddenKeys($props, ['delivered', 'sent']))->toBe([], $name)
+            ->and($props['requests'])->toHaveCount(2)->and($props['toProduce'])->toBe([]);
+        foreach ($props['requests'] as $request) {
+            expect($request['site'])->toStartWith($site);
+        }
+        expect(forbiddenKeys(propsFor("{$name}@paindore.demo", '/production/arrivals')['arrivals'], ['sent']))->toBe([], $name);
+    }
+    // Le producteur ne voit que le validé, de tous les sites ; la direction voit tout.
+    expect(array_unique(array_column(propsFor('laitier@paindore.demo', $url)['requests'], 'status')))->toEqualCanonicalizing(['approved', 'done'])
+        ->and(propsFor('directeur@paindore.demo', $url)['requests'])->toHaveCount(4)
+        ->and(allKeys(propsFor('directeur@paindore.demo', $url)))->toContain('delivered');
+    foreach (['responsable.production', 'patissiere', 'agent.site2', 'magasinier.central', 'caissiere'] as $name) {
+        $this->actingAs(User::query()->where('email', "{$name}@paindore.demo")->firstOrFail())->get($url)->assertForbidden();
+    }
 });
 
 it('réserve à la direction les seuils et les dépassements de production', function () {

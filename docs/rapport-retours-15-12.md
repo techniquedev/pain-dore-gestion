@@ -159,10 +159,59 @@ Le mot de passe de démo n'a pas changé.
 - Le magasin général ne sert un atelier que sur demande du responsable de production ou de la direction. Le gérant sert encore l'atelier de son site depuis le stock de ce site.
 - Le responsable de production ne voit ni ne traite les alertes d'argent, de bons de livraison et de péremption : elles restent à la direction.
 - La caissière ne peut ni modifier ni annuler une commande. Une commande n'a ni montant, ni acompte, ni état « livrée » : la vente passe par la caisse.
-- Jusqu'au bloc 4, personne ne déclare la production de yaourts et de glaces. Ceux de la démo viennent d'une entrée en stock.
 - L'affichage à l'écran n'a pas été contrôlé ; seuls les tests automatiques l'ont été.
 
 ### À confirmer
 
 - Le contrôle des matières, entre ce qui est sorti et ce qui est utilisé, se fait à la fin du dernier jour couvert par le bon.
 - Une alerte de production close par le responsable de production ne se rouvre pas, même par la direction, qui voit son nom et son commentaire.
+
+## Bloc 4 : produits laitiers (17/12/2026)
+
+### Fait
+
+1. **Producteur laitier** (nouveau rôle) : il fabrique les yaourts et les glaces pour tous les sites, à la place du pâtissier. Il n'y en a qu'un à la fois, rattaché à un site où la production de produits laitiers est cochée.
+2. **Demande du gérant** : il choisit les produits et les quantités pour son site. La direction valide, ou refuse avec un motif que le gérant peut lire.
+3. **Production** : le producteur voit les demandes validées de tous les sites, avec le total à produire par produit. Il déclare les matières utilisées, les quantités obtenues et la date limite de chaque lot. Aucun rendement n'est attendu.
+4. **Livraison** : il indique ce qu'il envoie à chaque site. L'écran rappelle ce que chaque site attend encore.
+5. **Réception** : le gérant compte et déclare ce qu'il a reçu, sans voir la quantité envoyée. Les produits entrent alors en stock. Un écart crée une alerte au responsable de production et à la direction.
+
+### Écrans
+
+Chemins à ajouter à `https://paindore.onrender.com`, après la mise en ligne, qui n'est pas encore faite.
+
+| Écran | Chemin | Pour qui |
+|---|---|---|
+| Demandes de produits laitiers (nouveau) | `/production/dairy-requests` | gérant, direction, producteur laitier |
+| Réception des matières | `/production/materials` | producteur laitier |
+| Nouvelle production | `/production/run` | producteur laitier |
+| Répartition par site | `/production/dispatch` | producteur laitier |
+| Réception de la production | `/production/arrivals` | gérant, agent commercial |
+| Alertes | `/alerts` | responsable de production, direction |
+
+### Comptes de démo
+
+Le mot de passe de démo n'a pas changé.
+
+| Compte | À essayer |
+|---|---|
+| `gerant@paindore.demo` | faire une demande pour SITE-02, retrouver celle qui attend la direction |
+| `directeur@paindore.demo` | valider ou refuser la demande de SITE-02, lire l'alerte des 2 yaourts manquants |
+| `laitier@paindore.demo` (nouveau) | voir la demande validée de SITE-01, déclarer une production, la livrer ; répartir les 10 yaourts restants |
+| `gerant.site1@paindore.demo` | confirmer ce que le producteur vient d'envoyer |
+| `responsable.production@paindore.demo` | traiter l'alerte d'écart, demander des matières pour l'atelier laitier |
+
+### Limites
+
+- La direction valide ou refuse une demande entière : elle ne change pas les quantités.
+- Une demande n'a pas de date souhaitée ; le gérant peut l'écrire en commentaire.
+- Le gérant sait que sa demande est terminée, mais pas combien le producteur a envoyé : il doit compter.
+- Pour changer de producteur laitier, il faut d'abord désactiver le compte de l'ancien.
+- Le producteur ne demande pas ses matières lui-même : le responsable de production ou la direction le fait, comme pour les autres ateliers.
+- L'affichage à l'écran n'a pas été contrôlé ; seuls les tests automatiques l'ont été.
+
+### À confirmer
+
+- Le producteur peut livrer plus que ce qui est demandé, ou livrer un site qui n'a rien demandé.
+- Il peut terminer une demande sans livrer le reste, avec un motif que seules la direction et lui voient.
+- La date limite vient de la fiche du produit (dans la démo, 21 jours pour les yaourts et 180 pour les glaces). Le producteur peut l'avancer, pas la repousser.

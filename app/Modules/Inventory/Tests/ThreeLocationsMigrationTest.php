@@ -31,7 +31,7 @@ it('reprend une base d’avant les trois emplacements sans perdre de stock, de l
         ->orderBy('w.code')->get(['s.code', 'w.name'])->groupBy('code')->map(fn ($rows) => $rows->pluck('name')->sort()->values()->all())->all();
     $three = ['Alimentation générale', 'Boulangerie-Pâtisserie', 'Produits laitiers'];
     expect($perSite)->toBe([
-        'SITE-01' => ['Alimentation générale', 'Atelier boulangerie', 'Atelier pâtisserie', 'Boulangerie-Pâtisserie', 'Magasin général', 'Produits laitiers'],
+        'SITE-01' => ['Alimentation générale', 'Atelier boulangerie', 'Atelier produits laitiers', 'Atelier pâtisserie', 'Boulangerie-Pâtisserie', 'Magasin général', 'Produits laitiers'],
         'SITE-02' => ['Alimentation générale', 'Atelier boulangerie', 'Atelier pâtisserie', 'Boulangerie-Pâtisserie', 'Produits laitiers'],
         'SITE-03' => $three,
     ])

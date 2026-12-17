@@ -46,6 +46,7 @@ final class DemoSeeder extends Seeder
         ['baker', 'Boulanger (démo)', 'boulanger@paindore.demo', 'SITE-01'],
         ['oven_operator', 'Enfourneur (démo)', 'enfourneur@paindore.demo', 'SITE-01'],
         ['pastry_operator', 'Pâtissière (démo)', 'patissiere@paindore.demo', 'SITE-01'],
+        ['dairy_producer', 'Producteur laitier (démo)', 'laitier@paindore.demo', 'SITE-01'],
         ['baker', 'Boulanger Boutique A (démo)', 'boulanger.site2@paindore.demo', 'SITE-02'],
         ['oven_operator', 'Enfourneur Boutique A (démo)', 'enfourneur.site2@paindore.demo', 'SITE-02'],
         ['pastry_operator', 'Pâtissière Boutique A (démo)', 'patissiere.site2@paindore.demo', 'SITE-02'],
