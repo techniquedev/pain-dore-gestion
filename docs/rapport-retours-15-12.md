@@ -11,7 +11,7 @@
 5. **Refus par le serveur** : aucun produit n'entre dans un emplacement que sa fiche n'autorise pas. Le message cite le produit, l'emplacement refusé et ceux qui sont autorisés.
 6. **Écarts de réception** : un manquant, un surplus ou des articles abîmés ouvrent une alerte à la direction, avec le produit, l'envoyé, le reçu, l'écart et un lien vers le bon. La personne qui réceptionne n'est pas prévenue de l'écart.
 7. **Une seule caisse par site** : elle vend les produits des trois emplacements sur un même ticket, sans choix d'emplacement à l'ouverture. Chaque article sort de l'emplacement principal de sa fiche, puis de ses autres emplacements autorisés, date limite la plus proche d'abord ; un lot périmé ne se vend pas.
-8. **Démo** : SITE-01 (site principal) produit boulangerie, pâtisserie et produits laitiers ; SITE-02 produit boulangerie et pâtisserie ; SITE-03 vend seulement. Sur SITE-01, le premier ticket de la caisse ouverte réunit les trois emplacements.
+8. **Démo** : SITE-01 (site principal) produit boulangerie, pâtisserie et produits laitiers ; SITE-02 produit boulangerie et pâtisserie ; SITE-03 vend seulement. Sur SITE-02, le boutiquier a déjà vendu et sa recette attend le gérant. Sur SITE-01, le premier ticket de la caisse ouverte réunit les trois emplacements.
 
 ### URL des écrans
 
@@ -25,7 +25,7 @@ Recette : `https://paindore.onrender.com`, suivi du chemin. Ces changements y se
 | Bons de livraison | `/stocks/deliveries` | direction, magasinier général, gérant et agent du site destinataire |
 | Sorties vers les ateliers | `/stocks/issues` | direction, magasinier général, gérant |
 | Mise en rayon | `/stocks/shelf` | direction, magasinier général, gérant |
-| Caisse | `/shop/register` | caissière, boutiquier, agent commercial |
+| Caisse | `/shop/register` | caissière, boutiquier |
 | Alertes | `/alerts` | direction, gérant (son site, lecture : péremptions et écarts de fond) |
 
 ### Comptes de démo
@@ -37,7 +37,9 @@ Le mot de passe de démo n'a pas changé.
 | `directeur@paindore.demo` | cocher une production sur un site, changer les emplacements d'un produit, créer un bon, lire les alertes d'écart |
 | `magasinier.central@paindore.demo` (Magasinier général) | envoyer un bon, sortir des matières, mettre en rayon sur SITE-01 |
 | `gerant@paindore.demo` | réceptionner le bon en cours de SITE-02, sortir des matières, mettre en rayon |
-| `agent.site2@paindore.demo` | réceptionner le même bon (une seule réception par bon) |
+| `agent.site2@paindore.demo` | réceptionner le même bon (une seule réception par bon) ; il n'a pas accès à la caisse |
+| `boutiquier@paindore.demo` ou `caissiere@paindore.demo` | ouvrir la caisse de SITE-02 et vendre |
+| `caissiere.site3@paindore.demo` (nouveau) | ouvrir la caisse de SITE-03 |
 | `caissiere.site1@paindore.demo` | vendre pain, pain découpé et yaourt sur un même ticket (caisse déjà ouverte sur SITE-01) |
 | `boulanger.site2@paindore.demo`, `patissiere.site2@paindore.demo` (nouveaux) | produire sur SITE-02 |
 

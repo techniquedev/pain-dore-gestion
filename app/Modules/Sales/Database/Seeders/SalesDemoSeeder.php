@@ -34,7 +34,8 @@ use Illuminate\Support\Facades\DB;
  * - CS 3 : remise, à confirmer par le gérant et par la direction ;
  * - CS 4 : remise reçue juste par la direction elle-même, que le gérant peut encore confirmer ; pas à verser ;
  * - CS 5 : session ouverte, quatre ventes dont une en Mobile Money et une annulée par le gérant.
- * SITE-03, sans gérant : la recette de l'agent commercial est à confirmer par la direction seule.
+ * SITE-03, sans gérant : la recette de sa caissière est à confirmer par la direction seule.
+ * SITE-02 : le boutiquier a vendu des croissants de l'atelier du site ; caisse clôturée, remise à confirmer par le gérant.
  * Idempotent : rien n'est créé s'il existe une session.
  */
 final class SalesDemoSeeder extends Seeder
@@ -66,15 +67,16 @@ final class SalesDemoSeeder extends Seeder
         $director = $this->accounts->idByEmail('directeur@paindore.demo');
         $manager = $this->accounts->idByEmail('gerant.site1@paindore.demo');
         $cashier = $this->accounts->idByEmail('caissiere.site1@paindore.demo');
-        $agent = $this->accounts->idByEmail('agent.site3@paindore.demo');
+        $cashier3 = $this->accounts->idByEmail('caissiere.site3@paindore.demo');
+        $shopkeeper = $this->accounts->idByEmail('boutiquier@paindore.demo');
         $site = $this->sites->findByCode('SITE-01');
-        if ($director === null || $manager === null || $cashier === null || $agent === null || $site === null || DB::table('cash_sessions')->exists()) {
+        if ($director === null || $manager === null || $cashier === null || $cashier3 === null || $shopkeeper === null || $site === null || DB::table('cash_sessions')->exists()) {
             return;
         }
         $this->skus = array_column($this->products->finishedProducts(), 'id', 'sku');
         $at = fn (string $type) => (string) DB::table('warehouses')->where('type', $type)->where('site_id', $site['id'])->value('id');
 
-        DB::transaction(function () use ($director, $manager, $cashier, $agent, $site, $at) {
+        DB::transaction(function () use ($director, $manager, $cashier, $cashier3, $shopkeeper, $site, $at) {
             foreach (self::SHELF as $to => $pieces) {
                 $this->shelve($director, $at('central_store'), $at($to), $pieces);
             }
@@ -94,9 +96,11 @@ final class SalesDemoSeeder extends Seeder
             $this->confirm->handle($director, $this->declared($cashier, $fourth), $this->handed($fourth));
 
             // SITE-03 n'a pas de gérant : la direction reçoit elle-même. Fond seul, aucune vente.
-            $this->open->handle($agent, (string) ($this->sites->findByCode('SITE-03')['id'] ?? ''), 10000);
-            $this->close->handle($agent, CashCount::of([10000 => 1]));
-            $this->declare->handle($agent, (string) DB::table('cash_sessions')->where('cashier_id', $agent)->value('id'), 0);
+            $this->open->handle($cashier3, (string) ($this->sites->findByCode('SITE-03')['id'] ?? ''), 10000);
+            $this->close->handle($cashier3, CashCount::of([10000 => 1]));
+            $this->declare->handle($cashier3, (string) DB::table('cash_sessions')->where('cashier_id', $cashier3)->value('id'), 0);
+
+            $this->declared($shopkeeper, $this->closedSession($shopkeeper, (string) ($this->sites->findByCode('SITE-02')['id'] ?? ''), ['PF-0005' => 12]));
 
             $this->open->handle($cashier, $site['id'], 20000);
 
@@ -110,7 +114,7 @@ final class SalesDemoSeeder extends Seeder
     }
 
     /**
-     * Session ouverte, vendue en espèces et clôturée juste par la caissière. Rend son identifiant.
+     * Session ouverte, vendue en espèces et clôturée juste par la personne qui tient la caisse. Rend son identifiant.
      *
      * @param  array<string, int>  $cart
      */
@@ -125,7 +129,7 @@ final class SalesDemoSeeder extends Seeder
         return (string) $session->id;
     }
 
-    /** La caissière laisse le fond de 20 000 dans le tiroir et remet le reste. Rend l'identifiant de la remise. */
+    /** Le vendeur laisse le fond de 20 000 dans le tiroir et remet le reste. Rend l'identifiant de la remise. */
     private function declared(string $cashier, string $session): string
     {
         $this->declare->handle($cashier, $session, 20000);

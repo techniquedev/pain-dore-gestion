@@ -102,16 +102,16 @@ Choix de mise en œuvre :
 
 ## 08/12/2026 : semaine 4, caisse et ventes
 
-**Demandé** : session de caisse, vente en espèces ou Mobile Money, ticket 80 mm, annulation par la direction ou le gérant, ventes de l'agent commercial. Pas de facture e-MECeF : `sales.fiscal_data` et le bas du ticket lui sont réservés, et le ticket porte la mention « Ce ticket n'est pas une facture normalisée ».
+**Demandé** : session de caisse, vente en espèces ou Mobile Money, ticket 80 mm, annulation par la direction ou le gérant. Pas de facture e-MECeF : `sales.fiscal_data` et le bas du ticket lui sont réservés, et le ticket porte la mention « Ce ticket n'est pas une facture normalisée ».
 
 Choix faits en l'absence de réponse de la cliente (**à confirmer**) :
 
-- **Une caisse par personne** : boutiquier, caissière et agent commercial ouvrent chacun la leur, une seule à la fois (RG-07). Les caisses ne sont pas nommées (CAISSE-A, CAISSE-B). La direction et le gérant ne vendent pas.
+- **Une caisse par personne** : boutiquier et caissière ouvrent chacun la leur, une seule à la fois (RG-07). Les caisses ne sont pas nommées (CAISSE-A, CAISSE-B). La direction et le gérant ne vendent pas.
 - **Clôture à l'aveugle** (US-28) : comptage par coupure. « Son total » est le montant que la personne a compté. Elle ne reçoit ni total de ses ventes, ni attendu, ni écart, avant comme après la clôture. **Risque accepté** : elle voit ses tickets et peut les additionner à la main.
 - **Écart** = compté − (fond + ventes en espèces). Le Mobile Money est totalisé à part, sans comptage. Tolérance de 0 FCFA (`config/pain_dore.php`) : tout écart ouvre une alerte à la direction.
 - **Annulation tant que la caisse du vendeur est ouverte**. Après la clôture, les chiffres sont figés et l'annulation est refusée. Les espèces rendues sortent de la caisse qui a vendu. Un lot périmé entre-temps reprend sa place et reste bloqué.
 - **Gérant** : il voit les tickets de son site avec leurs montants, pour pouvoir les annuler. C'est une exception à la règle « montants pour la direction seulement ». Il ne voit ni chiffre d'affaires, ni session, ni écart.
-- **Prix détail pour tous**, agent commercial compris, sans remise. Le prix est lu au catalogue à la vente et figé sur le ticket ; un produit sans prix détail n'est pas vendable.
+- **Prix détail pour tous**, sans remise. Le prix est lu au catalogue à la vente et figé sur le ticket ; un produit sans prix détail n'est pas vendable.
 - **Un seul mode de paiement par ticket** : ni carte, ni paiement mixte. Une référence Mobile Money ne paie qu'un ticket ; elle n'est pas vérifiée auprès de l'opérateur.
 - **Stock** : la vente sort du « Stock de vente » choisi à l'ouverture, à la pièce entière. Elle est refusée sous zéro même pour un produit dont le stock peut être négatif : la dérogation de RG-04 ne vaut pas en caisse.
 - **Chiffre d'affaires** : tickets non annulés, au jour de la vente (heure de Porto-Novo).
@@ -178,7 +178,7 @@ Choix faits en l'absence de réponse de la cliente (**à confirmer**) :
 
 ## 16/12/2026 : chaque vendeur voit le montant attendu de sa caisse
 
-**Demandé** (retour de la cliente) : la caissière, le boutiquier et l'agent commercial voient le montant attendu de leur propre caisse avant de la clôturer. Cette section l'emporte sur « Clôture à l'aveugle » du 08/12/2026.
+**Demandé** (retour de la cliente) : la caissière et le boutiquier voient le montant attendu de leur propre caisse avant de la clôturer. Cette section l'emporte sur « Clôture à l'aveugle » du 08/12/2026.
 
 - **Exception limitée** : `expected_amount` (fond + ventes en espèces non annulées) n'est envoyé au vendeur que sur `/shop/register`, pour sa propre session ouverte. Il disparaît dès la clôture.
 - **Toujours réservés à la direction** : l'écart, l'attendu des sessions clôturées, les montants des remises dans l'historique. Un vendeur ne voit rien des autres caisses, même au même point de vente.
@@ -248,3 +248,13 @@ Choix faits en l'absence de réponse de la cliente (**à confirmer**) :
 - **Fond à l'ouverture** : il est comparé au fond laissé à la dernière clôture du site.
 - **Toujours valable** : la caisse vend les produits finis qui ont un prix détail.
 - **Démo (SITE-01)** : le pain découpé est aussi autorisé en Alimentation générale et y est mis en rayon ; les yaourts se vendent depuis les Produits laitiers, sans mise en rayon. Le premier ticket de la caisse ouverte réunit les trois emplacements.
+
+## 17/12/2026 : l'agent commercial ne vend pas en caisse
+
+Cette section remplace trois règles sur l'agent commercial, retirées des sections concernées : ses ventes (08/12), le prix détail pour lui (08/12) et l'attendu de sa caisse (16/12). Elles venaient de nos hypothèses, pas de la cliente.
+
+- **Aucun accès à la caisse** : ni vente, ni sessions, ni remise des recettes, ni tickets. `sales.sale.create` quitte le rôle `sales_agent` (migration `sales_agent_never_sells`) : le serveur refuse, et le groupe Boutique disparaît de son menu. Seuls le boutiquier et la caissière vendent.
+- **Il garde** la réception à l'aveugle des livraisons de son site (quantités reçues, abîmés, livreur) et le stock de son site en quantités, sans aucun montant.
+- **Semaine 5** : il prendra la partie Commercial de la maquette (commandes clients, crédit grossistes, tournées). Rien n'est encore ouvert.
+- **Données existantes** : ses ventes passées restent dans l'historique. Une caisse qu'il aurait laissée ouverte est clôturée par le gérant ou la direction, comme une caisse oubliée. **Limite** : s'il a clôturé sa caisse sans remettre la recette, il ne peut plus la déclarer.
+- **Démo** : `agent.site2` réceptionne et ne vend plus. Le boutiquier a vendu sur SITE-02 (caisse clôturée, remise à confirmer par le gérant). Nouveau compte `caissiere.site3` pour la caisse de SITE-03.

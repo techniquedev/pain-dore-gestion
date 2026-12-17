@@ -21,10 +21,10 @@ it('crée le jeu de démonstration et reste idempotent', function () {
     $this->seed(DemoSeeder::class);
 
     expect($first)->toBe([
-        'sites' => 4, 'users' => 15, 'user_site_roles' => 15, 'units' => 16, 'product_categories' => 6,
+        'sites' => 4, 'users' => 16, 'user_site_roles' => 16, 'units' => 16, 'product_categories' => 6,
         'products' => 28, 'product_prices' => 30, 'warehouses' => 15, 'stock_transfers' => 2, 'alerts' => 4,
-        'workshop_issues' => 8, 'production_batches' => 7, 'production_scraps' => 5, 'stock_movements' => 187,
-        'cash_sessions' => 6, 'sales' => 8,
+        'workshop_issues' => 8, 'production_batches' => 7, 'production_scraps' => 5, 'stock_movements' => 188,
+        'cash_sessions' => 7, 'sales' => 9,
     ])->and(demoCounts())->toBe($first)
         ->and(DB::table('products')->where('type', 'raw')->count())->toBe(12)
         ->and(DB::table('product_prices as pp')->join('products as p', 'p.id', '=', 'pp.product_id')
@@ -76,7 +76,7 @@ it('part d’une base vide sans aucune trace de l’ancien site COT01, et le dir
         ->map(fn (object $col) => "{$col->t}.{$col->c}")->values()->all();
 
     expect($traces)->toBe([])
-        ->and(DB::table('stock_movements')->count())->toBe(187);
+        ->and(DB::table('stock_movements')->count())->toBe(188);
 
     $this->post('/login', ['email' => 'directeur@paindore.demo', 'password' => 'Demo@2026'])
         ->assertRedirect('/dashboard');
@@ -125,12 +125,16 @@ it('ouvre une caisse sur SITE-01 avec quelques ventes, dont une annulée, et mon
             ->where('m.reference_id', DB::table('sales')->where('session_id', $open)->orderBy('number')->value('id'))
             ->orderBy('w.type')->pluck('w.type')->all())->toBe(['bakery_pastry', 'dairy', 'grocery'])
         // Remises (écart gérant, écart direction, versement) : versée et reçue ; versée avec manquant, à confirmer ; à confirmer ;
-        // reçue par la direction elle-même, le gérant peut encore confirmer ; SITE-03 sans gérant.
+        // reçue par la direction elle-même, le gérant peut encore confirmer ; SITE-03 sans gérant ; SITE-02 à confirmer.
         ->and(DB::table('cash_handovers as h')->leftJoin('cash_remittances as r', 'r.id', '=', 'h.remittance_id')->orderBy('h.number')
             ->get(['h.status', 'h.gap_amount', 'h.direction_gap', 'r.status as remittance'])->map(fn ($h) => array_values((array) $h))->all())->toBe([
-                ['confirmed', 0, null, 'confirmed'], ['confirmed', -500, null, 'pending'], ['pending', null, null, null], ['confirmed', null, 0, null], ['pending', null, null, null],
+                ['confirmed', 0, null, 'confirmed'], ['confirmed', -500, null, 'pending'], ['pending', null, null, null], ['confirmed', null, 0, null], ['pending', null, null, null], ['pending', null, null, null],
             ])
         ->and(DB::table('cash_remittances')->where('status', 'confirmed')->value('gap_amount'))->toBe(0)
         ->and(DB::table('alerts')->where('type', 'handover_gap')->count())->toBe(1);
+    // SITE-02 : le boutiquier vend, jamais un agent commercial.
+    expect(DB::table('sales as v')->join('sites as s', 's.id', '=', 'v.site_id')->join('users as u', 'u.id', '=', 'v.created_by')->where('s.code', 'SITE-02')->pluck('u.email')->all())
+        ->toBe(['boutiquier@paindore.demo'])
+        ->and(DB::table('cash_sessions as c')->join('users as u', 'u.id', '=', 'c.cashier_id')->where('u.email', 'like', 'agent.%')->exists())->toBeFalse();
     $this->artisan('inventory:verify')->assertSuccessful();
 });

@@ -38,7 +38,7 @@ vendor/bin/phpstan analyse && vendor/bin/pint --test
 
 ## Rôles et confidentialité
 
-Rôles (`Permissions::defaultRoles()`) : direction, gérant, achats, magasinier général, **agent commercial** (`sales_agent`, un ou plusieurs par site), boulanger (pétrissée et cuisson), pâtissier, boutiquier, caissier, livreur. Les rôles contrôleur central et enfourneur sont supprimés depuis le 07/12/2026, le magasinier de site depuis le 17/12/2026 : le gérant reprend la réception, les sorties vers les ateliers et la mise en rayon de son site.
+Rôles (`Permissions::defaultRoles()`) : direction, gérant, achats, magasinier général, **agent commercial** (`sales_agent`, un ou plusieurs par site ; il réceptionne et ne vend pas en caisse), boulanger (pétrissée et cuisson), pâtissier, boutiquier, caissier, livreur. Les rôles contrôleur central et enfourneur sont supprimés depuis le 07/12/2026, le magasinier de site depuis le 17/12/2026 : le gérant reprend la réception, les sorties vers les ateliers et la mise en rayon de son site.
 
 | Donnée | Qui la reçoit | Permission |
 |---|---|---|

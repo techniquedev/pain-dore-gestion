@@ -129,7 +129,7 @@ it('n’ouvre qu’une caisse à la fois par site', function () {
     expect(fn () => openRegister('boutiquier'))->toThrow(BusinessRuleViolation::class, 'déjà ouverte par une autre personne');
 
     // Un autre site a sa propre caisse ; celle-ci se rouvre après la clôture.
-    app(OpenCashSession::class)->handle(saleUser('agent.site3'), saleSite('SITE-03'), 0);
+    app(OpenCashSession::class)->handle(saleUser('caissiere.site3'), saleSite('SITE-03'), 0);
     saleAs('caissiere');
     $this->post('/shop/register/close', ['counts' => ['10000' => 1]])->assertSessionHasNoErrors();
     openRegister('boutiquier');
@@ -260,17 +260,17 @@ it('fige une caisse clôturée et n’ouvre aucune alerte quand le compte est ju
     $this->post('/shop/register/open', ['site_id' => saleSite(), 'opening_amount' => 0])->assertSessionHasNoErrors();
 });
 
-it('laisse vendre le boutiquier et l’agent commercial, sur leur site seulement', function () {
+it('laisse vendre le boutiquier et la caissière, sur leur site seulement', function () {
     shelve('PF-0001', '20');
     openRegister('boutiquier');
     sellCash('PF-0001', 1, 150, 'boutiquier');
     saleAs('boutiquier');
     $this->post('/shop/register/close', ['counts' => ['10000' => 1, '100' => 1, '50' => 1]])->assertSessionHasNoErrors();
-    openRegister('agent.site2');
-    sellCash('PF-0001', 1, 150, 'agent.site2');
-    expect(fn () => openRegister('agent.site3'))->toThrow(BusinessRuleViolation::class, 'hors de vos sites')
+    openRegister();
+    sellCash('PF-0001', 1, 150);
+    expect(fn () => openRegister('caissiere.site3'))->toThrow(BusinessRuleViolation::class, 'hors de vos sites')
         ->and(fn () => openRegister('directeur'))->toThrow(BusinessRuleViolation::class)
-        ->and(fn () => app(OpenCashSession::class)->handle(saleUser('agent.site2'), saleSite('SITE-04'), 0))->toThrow(BusinessRuleViolation::class);
+        ->and(fn () => app(OpenCashSession::class)->handle(saleUser('caissiere'), saleSite('SITE-04'), 0))->toThrow(BusinessRuleViolation::class);
     foreach (['directeur', 'gerant', 'livreur', 'magasinier.central'] as $name) {
         saleAs($name);
         $this->get('/shop/register')->assertForbidden();
@@ -278,7 +278,7 @@ it('laisse vendre le boutiquier et l’agent commercial, sur leur site seulement
 
     // Un vendeur ne voit que ses tickets, le gérant ceux de son site, la direction tous.
     $sale = (string) DB::table('sales')->where('created_by', saleUser('boutiquier'))->value('id');
-    foreach (['boutiquier' => 1, 'agent.site2' => 1, 'caissiere' => 0, 'gerant' => 2, 'gerant.site1' => 0, 'directeur' => 2] as $name => $count) {
+    foreach (['boutiquier' => 1, 'caissiere' => 1, 'caissiere.site3' => 0, 'gerant' => 2, 'gerant.site1' => 0, 'directeur' => 2] as $name => $count) {
         saleAs($name);
         $this->get('/shop/sales')->assertInertia(fn (Assert $page) => $page->has('history.rows', $count));
         $this->get("/shop/sales/{$sale}")->assertStatus(in_array($name, ['boutiquier', 'gerant', 'directeur'], true) ? 200 : 404);
@@ -286,6 +286,30 @@ it('laisse vendre le boutiquier et l’agent commercial, sur leur site seulement
     saleAs('gerant');
     $this->get('/shop/sales?date=2026-01-01&number=000002')->assertInertia(fn (Assert $page) => $page->has('history.rows', 1)->where('history.rows.0.can_cancel', true));
     $this->get('/shop/sales?date=2026-01-01')->assertInertia(fn (Assert $page) => $page->has('history.rows', 0));
+});
+
+it('refuse toute la caisse à l’agent commercial, même avec une session restée ouverte', function () {
+    shelve('PF-0001', '20');
+    openRegister();
+    $sale = sellCash('PF-0001', 1, 150);
+    $session = (string) DB::table('cash_sessions')->value('id');
+
+    saleAs('agent.site2');
+    foreach (['/shop/register', '/shop/sales', "/shop/sales/{$sale}", '/shop/sessions', "/shop/sessions/{$session}/report", '/shop/handovers'] as $url) {
+        $this->get($url)->assertForbidden();
+    }
+    $this->post('/shop/register/open', ['site_id' => saleSite(), 'opening_amount' => 0])->assertForbidden();
+    postSale('PF-0001', 1, 150)->assertForbidden();
+    $this->post('/shop/register/close', ['counts' => ['10000' => 1]])->assertForbidden();
+    $this->post("/shop/sessions/{$session}/close", ['counts' => ['10000' => 1], 'reason' => 'Essai'])->assertForbidden();
+    $this->post("/shop/sessions/{$session}/handover", ['kept_amount' => 0])->assertForbidden();
+    $this->get('/home')->assertInertia(fn (Assert $page) => $page->where('navigation', fn ($groups) => collect($groups)->pluck('key')->all() === ['stocks']));
+
+    // Appel direct des Actions : pas d'ouverture, pas de vente dans une session d'avant la décision.
+    expect(fn () => openRegister('agent.site2'))->toThrow(BusinessRuleViolation::class, 'hors de vos sites');
+    DB::table('cash_sessions')->update(['cashier_id' => saleUser('agent.site2')]);
+    expect(fn () => sellCash('PF-0001', 1, 150, 'agent.site2'))->toThrow(AuthorizationException::class)
+        ->and(DB::table('sales')->count())->toBe(1);
 });
 
 it('compte le chiffre d’affaires du jour et de la période, par site, sans les annulations', function () {

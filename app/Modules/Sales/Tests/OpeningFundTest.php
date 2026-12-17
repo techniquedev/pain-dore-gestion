@@ -94,13 +94,13 @@ it('n’alerte pas si le fond est le bon, ni à la toute première ouverture', f
 
 it('ne compare ni à un autre site, ni à un fond déjà repris par une autre vendeuse', function () {
     openingFundLeft();
-    app(App\Modules\Sales\Application\Actions\OpenCashSession::class)->handle(saleUser('agent.site3'), saleSite('SITE-03'), 300);
+    app(App\Modules\Sales\Application\Actions\OpenCashSession::class)->handle(saleUser('caissiere.site3'), saleSite('SITE-03'), 300);
     openingFundFound(10000);
     $this->travel(5)->minutes();
     saleAs('boutiquier');
     $this->post('/shop/register/close', ['counts' => ['10000' => 1]])->assertSessionHasNoErrors();
     $this->travel(5)->minutes();
-    openRegister('agent.site2', 2500);      // la dernière clôture est celle du boutiquier, dont le fond n'est pas encore déclaré
+    openRegister('caissiere', 2500);      // la dernière clôture est celle du boutiquier, dont le fond n'est pas encore déclaré
 
     expect(openingFundAlerts())->toBe([]);
 });

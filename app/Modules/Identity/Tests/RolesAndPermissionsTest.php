@@ -48,7 +48,7 @@ it('applique la matrice B.3 de la semaine 4', function () {
         ->and(array_diff(rolePermissions('purchasing'), rolePermissions('director')))->toBe([])
         ->and(rolePermissions('baker'))->toEqualCanonicalizing([Permissions::PRODUCT_VIEW, Permissions::BAKERY_OPERATE])
         ->and(rolePermissions('pastry_operator'))->toEqualCanonicalizing([Permissions::PRODUCT_VIEW, Permissions::PASTRY_OPERATE])
-        ->and(rolePermissions('sales_agent'))->toEqualCanonicalizing([Permissions::PRODUCT_VIEW, Permissions::STOCK_VIEW, Permissions::STOCK_VIEW_FINISHED, Permissions::DELIVERY_RECEIVE, Permissions::SALE_CREATE])
+        ->and(rolePermissions('sales_agent'))->toEqualCanonicalizing([Permissions::PRODUCT_VIEW, Permissions::STOCK_VIEW, Permissions::STOCK_VIEW_FINISHED, Permissions::DELIVERY_RECEIVE])
         ->and(rolePermissions('central_storekeeper'))->toContain(Permissions::MOVEMENT_IN, Permissions::MOVEMENT_OUT, Permissions::COUNT_MANAGE,
             Permissions::PRODUCT_CREATE, Permissions::PRODUCT_UPDATE, Permissions::DELIVERY_SEND, Permissions::DELIVERY_VIEW_SENT, Permissions::ISSUE_CREATE, Permissions::SHELF_STOCK)
         ->and(rolePermissions('central_storekeeper'))->not->toContain(Permissions::DELIVERY_RECEIVE)
@@ -126,7 +126,7 @@ it('calcule les écrans accessibles de chaque rôle depuis ses permissions', fun
 
     expect($screens['director'])->toBe([
         'Pilotage › Tableau de bord', 'Pilotage › Alertes', 'Production › Production', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Rôles & droits', 'Administration › Sites & emplacements',
-    ])->and($screens['sales_agent'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Évolution', 'Boutique › Caisse', 'Boutique › Tickets', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes'])
+    ])->and($screens['sales_agent'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Évolution'])
         ->and($screens['manager'])->toBe(['Pilotage › Alertes', 'Production › Production', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Sites & emplacements'])
         ->and($screens['central_storekeeper'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Administration › Produits & tarifs'])
         ->and($screens['purchasing'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Évolution'])
@@ -169,6 +169,18 @@ it('donne les droits de la caisse par migration, sans relancer le seeder', funct
 
     (require base_path('app/Modules/Identity/Database/migrations/2026_12_08_620000_sales_permissions.php'))->up();
     expect(rolePermissions('cashier'))->toContain(Permissions::SALE_CREATE)->and(rolePermissions('manager'))->toContain(Permissions::SALE_CANCEL);
+});
+
+it('retire la caisse à l’agent commercial par migration, sans relancer le seeder', function () {
+    (new IdentitySeeder)->run();
+    DB::table('role_permission')->insert([
+        'role_id' => DB::table('roles')->where('code', 'sales_agent')->value('id'),
+        'permission_id' => DB::table('permissions')->where('name', Permissions::SALE_CREATE)->value('id'),
+    ]);
+
+    (require base_path('app/Modules/Identity/Database/migrations/2026_12_17_500000_sales_agent_never_sells.php'))->up();
+    expect(rolePermissions('sales_agent'))->not->toContain(Permissions::SALE_CREATE)->toContain(Permissions::DELIVERY_RECEIVE)
+        ->and(rolePermissions('shopkeeper'))->toContain(Permissions::SALE_CREATE);
 });
 
 it('donne mise en rayon, caisse oubliée et remise par migration, sans relancer le seeder', function () {

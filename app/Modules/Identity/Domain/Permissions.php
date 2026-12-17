@@ -198,9 +198,9 @@ final class Permissions
                 self::PRODUCT_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::MOVEMENT_IN, self::MOVEMENT_OUT, self::COUNT_MANAGE, self::TRANSFER_MANAGE,
                 self::PRODUCT_CREATE, self::PRODUCT_UPDATE, self::DELIVERY_SEND, self::DELIVERY_VIEW_SENT, self::ISSUE_CREATE, self::SHELF_STOCK,
             ]],
-            // Un ou plusieurs par site : réception à l'aveugle, stock de son site en quantités seulement, vente comme un boutiquier.
+            // Un ou plusieurs par site : réception à l'aveugle, stock de son site en quantités seulement. Il ne vend pas en caisse (17/12/2026).
             'sales_agent' => ['label' => 'Agent commercial', 'permissions' => [
-                self::PRODUCT_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::DELIVERY_RECEIVE, self::SALE_CREATE,
+                self::PRODUCT_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::DELIVERY_RECEIVE,
             ]],
             // Pétrissée et cuisson : le rôle enfourneur n'existe plus.
             'baker' => ['label' => 'Boulanger', 'permissions' => [self::PRODUCT_VIEW, self::BAKERY_OPERATE]],

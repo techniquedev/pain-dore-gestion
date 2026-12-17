@@ -61,7 +61,7 @@ it('réserve les montants en FCFA à la direction, sur tous les écrans', functi
         'magasinier.central@paindore.demo' => [...$stocks, ...$products, '/stocks/deliveries', '/stocks/issues', '/stocks/shelf'],
         'achats@paindore.demo' => $stocks,
         'gerant@paindore.demo' => [...$stocks, ...$products, '/admin/recipes/REC-0001', '/stocks/deliveries', '/stocks/issues', '/stocks/shelf'],
-        'agent.site2@paindore.demo' => [...$stocks, '/stocks/deliveries'],
+        'agent.site2@paindore.demo' => [...$stocks, '/stocks/deliveries', '/stocks/deliveries/'.DB::table('stock_transfers')->where('status', 'sent')->value('id')],
         'gerant.site1@paindore.demo' => ['/production', $batch, '/stocks/shelf', '/shop/sales', $ticket, '/shop/sessions', '/shop/handovers'],
         'boulanger@paindore.demo' => ['/home', '/production/materials', '/production/kneading', '/production/oven', '/production/my-batches', '/production/scraps', '/production/yields', $batch],
         // La caisse montre prix et totaux des tickets, jamais le chiffre d'affaires ; l'attendu, voir l'exception plus bas.
@@ -128,14 +128,15 @@ it('ne montre à la caissière que l’attendu de sa propre caisse ouverte, sans
 it('montre à chaque vendeur l’attendu de sa seule session ouverte, même quand ils se relaient à la même caisse', function () {
     $this->seed(DemoSeeder::class);
     $site = (string) DB::table('sites')->where('code', 'SITE-02')->value('id');
-    $funds = ['caissiere@paindore.demo' => 911100, 'boutiquier@paindore.demo' => 922200, 'agent.site2@paindore.demo' => 933300];
+    $funds = ['caissiere@paindore.demo' => 911100, 'boutiquier@paindore.demo' => 922200];
     foreach ($funds as $email => $fund) {
-        app(OpenCashSession::class)->handle((string) DB::table('users')->where('email', $email)->value('id'), $site, $fund);
+        $seller = (string) DB::table('users')->where('email', $email)->value('id');
+        app(OpenCashSession::class)->handle($seller, $site, $fund);
         $register = propsFor($email, '/shop/register');
         $sessions = propsFor($email, '/shop/sessions');
         expect($register['session']['expected_amount'])->toBe($fund, $email)
             ->and(forbiddenKeys($register, ['gap_amount', 'cash_total', 'mobile_total']))->toBe([], $email)
-            ->and($sessions['sessions'])->toHaveCount(1)
+            ->and(array_column($sessions['sessions'], 'number'))->toEqualCanonicalizing(DB::table('cash_sessions')->where('cashier_id', $seller)->pluck('number')->all())
             ->and(forbiddenKeys($sessions, ['expected_amount', 'gap_amount', 'cash_total', 'mobile_total']))->toBe([], $email);
         foreach (array_diff($funds, [$fund]) as $other) {
             expect((string) json_encode([$register, $sessions]))->not->toContain((string) $other);
