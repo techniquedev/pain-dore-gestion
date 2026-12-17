@@ -258,3 +258,11 @@ Cette section remplace trois règles sur l'agent commercial, retirées des secti
 - **Semaine 5** : il prendra la partie Commercial de la maquette (commandes clients, crédit grossistes, tournées). Rien n'est encore ouvert.
 - **Données existantes** : ses ventes passées restent dans l'historique. Une caisse qu'il aurait laissée ouverte est clôturée par le gérant ou la direction, comme une caisse oubliée. **Limite** : s'il a clôturé sa caisse sans remettre la recette, il ne peut plus la déclarer.
 - **Démo** : `agent.site2` réceptionne et ne vend plus. Le boutiquier a vendu sur SITE-02 (caisse clôturée, remise à confirmer par le gérant). Nouveau compte `caissiere.site3` pour la caisse de SITE-03.
+
+## 17/12/2026 : écran « Mes ventes », une ligne par produit vendu
+
+**Demandé** (retour 3.2 de la cliente) : le vendeur retrouve ses produits vendus sans ouvrir chaque ticket. Les règles de clôture, d'attendu et de remise ne changent pas.
+
+- **Même visibilité que les tickets** (`SalesAccess::visibleSales`, commun aux deux écrans) : le vendeur voit ses ventes, le gérant celles de son site, la direction toutes. Pas de nouvelle permission. Le filtre par vendeur est ignoré pour qui ne voit que les siennes.
+- **Montants** : celui de la ligne, comme sur le ticket. Les totaux par produit sont des quantités, jamais des montants : un cumul serait un chiffre d'affaires, réservé à la direction.
+- **Annulations** : affichées barrées avec leur motif, au jour de la vente, et exclues des totaux.

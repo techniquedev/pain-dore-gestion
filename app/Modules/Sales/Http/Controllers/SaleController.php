@@ -9,13 +9,14 @@ use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Sales\Application\Actions\CancelSale;
 use App\Modules\Sales\Application\SalesAccess;
 use App\Modules\Sales\Application\SalesHistory;
+use App\Modules\Sales\Application\SoldProducts;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Tickets : liste, impression, annulation. */
+/** Tickets : liste, impression, annulation ; « Mes ventes » : produits vendus. */
 final class SaleController extends Controller
 {
     public function index(Request $request, SalesHistory $history, SalesAccess $access): Response
@@ -33,6 +34,31 @@ final class SaleController extends Controller
             'history' => $history->search($userId, $date, $site, $number, (int) ($filters['page'] ?? 1)),
             'filters' => ['date' => $date, 'site' => $site, 'number' => $number],
             'sites' => $access->sites($userId, Permissions::SALE_VIEW),
+        ]);
+    }
+
+    /** Mes ventes : une ligne par produit vendu ; aujourd'hui par défaut. */
+    public function products(Request $request, SoldProducts $sold, SalesAccess $access): Response
+    {
+        $this->authorizeAny([Permissions::SALE_CREATE, Permissions::SALE_VIEW]);
+        $input = $request->validate([
+            'from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d'],
+            'product' => ['nullable', 'uuid'], 'seller' => ['nullable', 'uuid'], 'page' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $userId = $this->currentUser($request)->id;
+        $today = now((string) config('pain_dore.timezone_display', 'Africa/Porto-Novo'))->format('Y-m-d');
+        $days = [(string) ($input['from'] ?? $today), (string) ($input['to'] ?? $today)];
+        sort($days);
+        // Le filtre par vendeur n'existe que pour qui voit les ventes des autres.
+        $seesOthers = $access->sites($userId, Permissions::SALE_VIEW) !== [];
+        $filters = ['from' => $days[0], 'to' => $days[1], 'product' => $input['product'] ?? null, 'seller' => $seesOthers ? $input['seller'] ?? null : null];
+
+        return Inertia::render('shop/my-sales', [
+            'history' => $sold->search($userId, $filters, (int) ($input['page'] ?? 1)),
+            'totals' => $sold->totals($userId, $filters),
+            'filters' => $filters,
+            'products' => $sold->products($userId, $filters),
+            'sellers' => $seesOthers ? $sold->sellers($userId, $filters) : null,
         ]);
     }
 

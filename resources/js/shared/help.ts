@@ -283,6 +283,15 @@ const TICKETS: HelpSection = {
     ],
 };
 
+const MY_SALES: HelpSection = {
+    title: 'Mes ventes',
+    items: [
+        { text: 'Une ligne par produit vendu. Un vendeur voit ses ventes, le gérant celles de son site, la Direction toutes.' },
+        { text: 'Un ticket annulé reste affiché, barré, avec son motif. Il ne compte pas dans les totaux.' },
+        { text: 'Les totaux par produit portent sur toute la période choisie, même si la liste a plusieurs pages.' },
+    ],
+};
+
 const CASH_SESSIONS: HelpSection = {
     title: 'Sessions de caisse',
     items: [
@@ -345,6 +354,7 @@ export const HELP_BY_PAGE: Record<string, HelpSection[]> = {
     'alerts/index': [ALERTS],
     'shop/register': [REGISTER],
     'shop/sales': [TICKETS],
+    'shop/my-sales': [MY_SALES],
     'shop/sessions': [CASH_SESSIONS],
     'shop/handovers': [HANDOVERS],
     'stocks/shelf': [SHELF],

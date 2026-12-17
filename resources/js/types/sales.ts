@@ -34,6 +34,22 @@ export interface SaleDetail extends Sale {
     lines: { name: string; quantity: number; unit_price: number; line_total: number }[];
 }
 
+/** « Mes ventes » : un produit d'un ticket. */
+export interface SoldLine {
+    id: string;
+    sale_id: string;
+    number: string;
+    sold_at: string;
+    product: string;
+    quantity: number;
+    line_total: number;
+    payment: string;
+    cashier: string | null;
+    site_code: string;
+    cancelled: boolean;
+    cancel_reason: string | null;
+}
+
 /** Les champs « ? » n'arrivent que chez la direction, et counted_amount chez qui a compté. Null tant que la caisse est ouverte. */
 export interface CashSession {
     id: string;

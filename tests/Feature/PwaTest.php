@@ -98,6 +98,7 @@ class PwaTest extends TestCase
             'GET|HEAD settings/password',
             'GET|HEAD settings/profile',
             'GET|HEAD shop/handovers',
+            'GET|HEAD shop/my-sales',
             'GET|HEAD shop/register',
             'GET|HEAD shop/sales',
             'GET|HEAD shop/sales/{sale}',

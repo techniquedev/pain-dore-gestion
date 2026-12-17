@@ -18,6 +18,8 @@ Route::middleware(['web', 'auth'])->prefix('shop')->name('shop.')->group(functio
     Route::get('sales/{sale}', [SaleController::class, 'show'])->whereUuid('sale')->name('sales.show');
     Route::post('sales/{sale}/cancel', [SaleController::class, 'cancel'])->whereUuid('sale')->name('sales.cancel');
 
+    Route::get('my-sales', [SaleController::class, 'products'])->name('my-sales');
+
     Route::get('sessions', [SessionController::class, 'index'])->name('sessions.index');
     Route::get('sessions/{session}/report', [SessionController::class, 'report'])->whereUuid('session')->name('sessions.report');
     Route::post('sessions/{session}/close', [SessionController::class, 'close'])->whereUuid('session')->name('sessions.close');

@@ -37,7 +37,7 @@ final class SalesHistory
      */
     public function search(string $userId, string $date, ?string $siteId, ?string $number, int $page): array
     {
-        $query = $this->visible($userId)->when($siteId !== null, fn (Builder $q) => $q->where('s.site_id', $siteId));
+        $query = $this->access->visibleSales($userId)->when($siteId !== null, fn (Builder $q) => $q->where('s.site_id', $siteId));
         if ($number !== null && $number !== '') {
             $query->where('s.number', 'ilike', '%'.addcslashes($number, '%_\\').'%');
         } else {
@@ -55,7 +55,7 @@ final class SalesHistory
     /** @return array<string, mixed>|null ticket et ses lignes ; null s'il n'existe pas ou n'est pas visible */
     public function find(string $userId, string $saleId): ?array
     {
-        $sale = $this->visible($userId)->where('s.id', $saleId)->first(self::columns());
+        $sale = $this->access->visibleSales($userId)->where('s.id', $saleId)->first(self::columns());
         if ($sale === null) {
             return null;
         }
@@ -64,14 +64,6 @@ final class SalesHistory
             'lines' => array_values(DB::table('sale_lines')->where('sale_id', $saleId)->orderBy('position')->get(['name', 'quantity', 'unit_price', 'line_total'])
                 ->map(fn (object $l) => ['name' => (string) $l->name, 'quantity' => (int) $l->quantity, 'unit_price' => (int) $l->unit_price, 'line_total' => (int) $l->line_total])->all()),
         ];
-    }
-
-    private function visible(string $userId): Builder
-    {
-        $all = array_column($this->access->sites($userId, Permissions::SALE_VIEW), 'id');
-
-        return DB::table('sales as s')->join('cash_sessions as c', 'c.id', '=', 's.session_id')
-            ->where(fn (Builder $q) => $q->whereIn('s.site_id', $all)->orWhere('c.cashier_id', $userId));
     }
 
     /** @return list<string> */

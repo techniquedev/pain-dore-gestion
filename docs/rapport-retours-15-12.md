@@ -63,31 +63,39 @@ Les emplacements autorisés de chaque produit. Par défaut, tout est en Boulange
 
 ## Bloc 2 : caisse (17/12/2026)
 
-### Historique des ventes de chaque vendeur : déjà en place
+### Fait
 
-Rien n'a été développé : l'application donne déjà les informations demandées, sur deux écrans. Les règles de clôture, d'attendu et de remise n'ont pas changé.
+1. **Nouvel écran « Mes ventes »** (menu Boutique) : une ligne par produit vendu, avec la date et l'heure, le ticket, le produit, la quantité, le montant et le mode de paiement. Le vendeur n'a plus à ouvrir chaque ticket.
+2. **Annulations** : les lignes d'un ticket annulé restent affichées, barrées, avec le motif.
+3. **Filtres** : période (aujourd'hui par défaut) et produit. Le gérant et la direction ont aussi le filtre par vendeur ; chaque ligne leur indique le vendeur et le site.
+4. **Total par produit**, en bas de l'écran : les quantités vendues sur toute la période choisie, sans les tickets annulés.
+5. **Droits**, contrôlés par le serveur : les mêmes que pour les tickets.
 
-| Demande | Où la trouver |
-|---|---|
-| Ticket, date et heure, vendeur | Boutique › Tickets, jour par jour ou par numéro de ticket |
-| Produits vendus et quantités | en ouvrant le ticket (clic sur son numéro) |
-| Annulations | Boutique › Tickets : le ticket reste affiché, marqué « Annulé », avec l'auteur, la date et le motif |
-| Ventes dans l'historique des stocks | Stocks › Mouvements : une sortie « Vente TK-… » par produit et par emplacement, une entrée « Annulation TK-… » si le ticket est annulé, avec la quantité et le solde après |
-
-| Qui | Tickets (`/shop/sales`) | Mouvements de stock (`/stocks/movements`) |
+| Qui | Ventes affichées | Filtre par vendeur |
 |---|---|---|
-| Caissière, boutiquier | les siens seulement | pas d'accès |
-| Gérant | ceux de son site | son site |
-| Direction | tous | tous les sites |
+| Caissière, boutiquier | les siennes seulement | non |
+| Gérant | celles de son site | oui |
+| Direction | toutes | oui |
+| Autres rôles | pas d'accès | non |
 
-**À essayer** : `caissiere.site1@paindore.demo` (ses tickets), `gerant@paindore.demo` (SITE-02), `directeur@paindore.demo` (tous les sites).
+Les règles de clôture, d'attendu et de remise n'ont pas changé.
+
+**Déjà en place avant ce bloc** : l'écran Tickets, et Stocks › Mouvements, où chaque vente et chaque annulation figurent avec le numéro du ticket (gérant et direction ; le vendeur n'y a pas accès).
+
+### À essayer
+
+Écran : `/shop/my-sales`, après la mise en ligne, qui n'est pas encore faite.
+
+| Compte | À essayer |
+|---|---|
+| `caissiere.site1@paindore.demo` | vendre plusieurs produits, puis les retrouver ligne par ligne dans « Mes ventes » |
+| `gerant@paindore.demo` | voir les ventes de SITE-02, filtrer par vendeur ; annuler un ticket encore ouvert et retrouver ses lignes barrées |
+| `directeur@paindore.demo` | voir tous les sites, sur une période plus longue |
 
 ### Limites
 
-- La liste des tickets n'affiche pas les produits : il faut ouvrir chaque ticket.
-- Elle se lit un jour à la fois et n'a pas de filtre par vendeur ; le nom du vendeur figure sur chaque ligne.
-- Dans les mouvements de stock, une annulation porte le nom de la personne qui a annulé, pas celui du vendeur.
-
-### À confirmer
-
-Cette présentation suffit-elle à la cliente, ou veut-elle une liste avec une ligne par produit vendu, filtrable par vendeur et par période ?
+- Une vente annulée est classée au jour de la vente, pas au jour de l'annulation.
+- Le total en bas donne des quantités, sans montant : le chiffre d'affaires reste réservé à la direction.
+- Comme pour les tickets, les ventes d'un site désactivé ne sont plus visibles que par le vendeur qui les a faites.
+- Les listes de produits et de vendeurs ne proposent que ceux qui ont des ventes sur la période choisie.
+- L'affichage à l'écran n'a pas été contrôlé ; seuls les tests automatiques l'ont été.

@@ -62,10 +62,10 @@ it('réserve les montants en FCFA à la direction, sur tous les écrans', functi
         'achats@paindore.demo' => $stocks,
         'gerant@paindore.demo' => [...$stocks, ...$products, '/admin/recipes/REC-0001', '/stocks/deliveries', '/stocks/issues', '/stocks/shelf'],
         'agent.site2@paindore.demo' => [...$stocks, '/stocks/deliveries', '/stocks/deliveries/'.DB::table('stock_transfers')->where('status', 'sent')->value('id')],
-        'gerant.site1@paindore.demo' => ['/production', $batch, '/stocks/shelf', '/shop/sales', $ticket, '/shop/sessions', '/shop/handovers'],
+        'gerant.site1@paindore.demo' => ['/production', $batch, '/stocks/shelf', '/shop/sales', '/shop/my-sales', $ticket, '/shop/sessions', '/shop/handovers'],
         'boulanger@paindore.demo' => ['/home', '/production/materials', '/production/kneading', '/production/oven', '/production/my-batches', '/production/scraps', '/production/yields', $batch],
         // La caisse montre prix et totaux des tickets, jamais le chiffre d'affaires ; l'attendu, voir l'exception plus bas.
-        'caissiere.site1@paindore.demo' => ['/home', '/shop/register', '/shop/sales', $ticket, '/shop/sessions', '/shop/handovers'],
+        'caissiere.site1@paindore.demo' => ['/home', '/shop/register', '/shop/sales', '/shop/my-sales', $ticket, '/shop/sessions', '/shop/handovers'],
         'patissiere@paindore.demo' => ['/home', '/production/materials', '/production/run', '/production/expiries', '/production/stock'],
     ];
 
@@ -113,7 +113,7 @@ it('ne montre à la caissière que l’attendu de sa propre caisse ouverte, sans
     $closed = DB::table('cash_sessions')->where('status', 'closed')->where('closed_by', $mine->cashier_id)->pluck('id');
     expect($closed)->not->toBeEmpty();
     $reports = $closed->map(fn ($id) => "/shop/sessions/{$id}/report")->all();
-    foreach (['/home', '/shop/register', '/shop/sales', '/shop/sessions', '/shop/handovers', ...$reports] as $url) {
+    foreach (['/home', '/shop/register', '/shop/sales', '/shop/my-sales', '/shop/sessions', '/shop/handovers', ...$reports] as $url) {
         $props = propsFor($email, $url);
         expect(forbiddenKeys($props, $url === '/shop/register' ? $private : [...$private, 'expected_amount']))->toBe([], $url)
             ->and((string) json_encode($props))->not->toContain($other->number)->not->toContain('987650');

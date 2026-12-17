@@ -51,6 +51,7 @@ final class Screens
             ['key' => 'evolution', 'group' => 'stocks', 'label' => 'Évolution', 'route' => 'stocks.evolution', 'permissions' => [Permissions::STOCK_VIEW]],
             ['key' => 'register', 'group' => 'shop', 'label' => 'Caisse', 'route' => 'shop.register', 'permissions' => [Permissions::SALE_CREATE]],
             ['key' => 'sales', 'group' => 'shop', 'label' => 'Tickets', 'route' => 'shop.sales.index', 'permissions' => [Permissions::SALE_CREATE, Permissions::SALE_VIEW]],
+            ['key' => 'my_sales', 'group' => 'shop', 'label' => 'Mes ventes', 'route' => 'shop.my-sales', 'permissions' => [Permissions::SALE_CREATE, Permissions::SALE_VIEW]],
             ['key' => 'cash_sessions', 'group' => 'shop', 'label' => 'Sessions de caisse', 'route' => 'shop.sessions.index', 'permissions' => [Permissions::SALE_CREATE, Permissions::SESSION_CLOSE, Permissions::CASH_GAP_VIEW]],
             ['key' => 'handovers', 'group' => 'shop', 'label' => 'Remise des recettes', 'route' => 'shop.handovers.index', 'permissions' => [Permissions::SALE_CREATE, Permissions::HANDOVER_CONFIRM, Permissions::REMITTANCE_CONFIRM]],
             ['key' => 'products', 'group' => 'admin', 'label' => 'Produits & tarifs', 'route' => 'admin.products.index', 'permissions' => [Permissions::PRICE_UPDATE, Permissions::RECIPE_VIEW, Permissions::PRODUCT_CREATE]],
