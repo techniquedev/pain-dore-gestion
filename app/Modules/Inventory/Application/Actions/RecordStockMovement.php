@@ -143,9 +143,11 @@ final class RecordStockMovement
                 if ($deltas[$i]->isNegative() && ! $withExpired) {
                     $this->lots->ensureNotExpired($warehouseId, $info, $current, $deltas[$i]->negate(), $line->firstLot);
                 }
-                $lots[$i] = $deltas[$i]->isNegative()
-                    ? $this->lots->take($warehouseId, $productId, $deltas[$i]->negate(), $line->firstLot, $withExpired)
-                    : $this->lots->put($actorId, $siteId, $warehouseId, $productId, $line->lots, $next);
+                $lots[$i] = match (true) {
+                    ! $deltas[$i]->isNegative() => $this->lots->put($actorId, $siteId, $warehouseId, $productId, $line->lots, $next),
+                    $line->withoutLot => [],
+                    default => $this->lots->take($warehouseId, $productId, $deltas[$i]->negate(), $line->firstLot, $withExpired),
+                };
 
                 $movementId = Id::generate();
                 DB::table('stock_movements')->insert([

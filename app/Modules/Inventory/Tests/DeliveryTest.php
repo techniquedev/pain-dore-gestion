@@ -189,7 +189,6 @@ it('refuse une réception incomplète et n’écrit rien', function (array $chan
     'sans livreur' => [['driver_name' => ''], 'nom du livreur'],
     'abîmés sans motif' => [['lines' => [0 => ['damaged' => '1']]], 'motif'],
     'abîmés supérieurs au reçu' => [['lines' => [0 => ['damaged' => '101', 'damage_reason' => 'x']]], 'inclus dans la quantité reçue'],
-    'périssable sans lot' => [['lines' => [1 => ['lot_number' => '']]], 'lot et la DLC'],
     'date avant l’envoi' => [['received_at' => '2026-01-01T08:00'], 'date de réception'],
 ]);
 
@@ -525,12 +524,15 @@ it('propose et envoie d’abord les lots dont la date limite est la plus proche 
         ->where('delivery.lines.1.lots.1.lot_number', 'PROCHE')->where('delivery.lines.1.lots.1.expired', false)->where('delivery.lines.1.lots.2.lot_number', 'LOIN'));
     sendDelivery($d, $id);
     expect(lotsAt($d['from'], $d['yeast']))->toBe(['LOIN' => '2.000', 'PERIME' => '6.000', 'PROCHE' => '0.000']);
-    $this->get("/stocks/deliveries/{$id}")->assertInertia(fn (Assert $p) => $p->where('delivery.lines.1.sent_lots.0.lot_number', 'PROCHE')
-        ->where('delivery.lines.1.sent_lots.0.quantity', '3')->where('delivery.lines.1.sent_lots.1.quantity', '2')->missing('delivery.lines.1.lots'));
+    $this->get("/stocks/deliveries/{$id}")->assertInertia(fn (Assert $p) => $p->has('delivery.lines', 3)->where('delivery.lines.1.lot_number', 'PROCHE')
+        ->where('delivery.lines.1.sent', '3')->where('delivery.lines.2.lot_number', 'LOIN')->where('delivery.lines.2.sent', '2')->missing('delivery.lines.1.lots'));
 
-    // L'agent réceptionne à l'aveugle : aucun lot envoyé dans sa réponse.
+    // L'agent réceptionne à l'aveugle : les lots envoyés, sans leurs quantités.
     deliveryAs($d['agent2']);
-    $this->get("/stocks/deliveries/{$id}")->assertInertia(fn (Assert $p) => $p->missing('delivery.lines.1.sent_lots')->missing('delivery.lines.1.lots'));
+    $this->get("/stocks/deliveries/{$id}")->assertInertia(fn (Assert $p) => $p->where('delivery.lines.1.lot_number', 'PROCHE')
+        ->missing('delivery.lines.1.sent')->missing('delivery.lines.1.requested')->missing('delivery.lines.1.lots'));
+    $this->get('/stocks/deliveries')->assertInertia(fn (Assert $p) => $p->where('deliveries.0.lines_count', 2));      // deux articles, trois lignes
+    $this->get("/stocks/deliveries/{$id}/print")->assertInertia(fn (Assert $p) => $p->has('delivery.articles', 2));
 
     deliveryAs($d['director']);
     deliveryPost($id, 'cancel', ['reason' => 'Erreur'])->assertSessionHasNoErrors();
@@ -551,8 +553,90 @@ it('laisse le magasinier choisir un autre lot, et suit le lot reçu sans les ab�
     expect(lotsAt($d['from'], $d['yeast']))->toBe(['LOIN' => '0.000', 'PERIME' => '6.000', 'PROCHE' => '2.000']);
 
     deliveryAs($d['agent2']);
-    $this->post("/stocks/deliveries/{$id}/receive", reception($id, [], ['damaged' => '1', 'damage_reason' => 'Écrasé']))->assertSessionHasNoErrors();
-    expect(lotsAt($d['to'], $d['yeast']))->toBe(['L1' => '4.000']);
+    // Une ligne par lot ; le lot et la DLC saisis (L1) sont ignorés : ceux de l'envoi comptent.
+    [$flour, $far, $near] = deliveryLotLines($id);
+    $this->post("/stocks/deliveries/{$id}/receive", reception($id, [], []))->assertSessionHasErrors('action');       // il manque un lot
+    expect(session('errors')->first('action'))->toContain('Quantité reçue manquante')->and(deliveryStatus($id))->toBe('sent');
+    $typed = ['unit' => 'stock', 'lot_number' => 'L1', 'expires_on' => '2030-01-31'];
+    $this->post("/stocks/deliveries/{$id}/receive", ['lines' => [
+        ['id' => $flour, 'unit' => 'stock', 'received' => '100'],
+        ['id' => $near, 'received' => '4', 'damaged' => '1', 'damage_reason' => 'Écrasé'] + $typed,
+        ['id' => $far, 'received' => '0'] + $typed,
+    ]] + reception($id))->assertSessionHasNoErrors();
+    expect(lotsAt($d['to'], $d['yeast']))->toBe(['LOIN' => '3.000'])
+        ->and(DB::table('stock_transfer_lines')->where('id', $far)->value('lot_number'))->toBe('PROCHE')     // gardé même si rien n'est reçu
+        ->and(DB::table('alerts')->where('subject_id', $id)->value('detail'))->toContain('lot PROCHE : envoyé 1 kg, reçu 0 kg', 'lot LOIN : envoyé 4 kg, reçu 4 kg, dont abîmés 1 kg');
+});
+
+/** @return list<string> identifiants des lignes d'un bon envoyé, par article puis date limite */
+function deliveryLotLines(string $id): array
+{
+    return DB::table('stock_transfer_lines')->where('transfer_id', $id)->orderBy('position')->orderBy('expires_on')->pluck('id')->all();
+}
+
+it('garde une ligne sans lot pour le stock sans lot, où lot et DLC restent facultatifs', function () {
+    $d = deliveryDemo();
+    app(RecordStockMovement::class)->handle($d['director'], [new MovementLine($d['from'], $d['yeast'], MovementType::In, '2', lots: [
+        ['lot_number' => 'DEUX', 'expires_on' => now()->addDays(30)->format('Y-m-d'), 'quantity' => '2'],
+    ])]);
+    $id = newDelivery($d);
+    $before = stockAt($d['to'], $d['yeast']);
+    sendDelivery($d, $id);
+    expect(DB::table('stock_transfer_lines')->where('transfer_id', $id)->orderBy('position')->orderBy('expires_on')->get(['lot_number', 'sent_quantity'])
+        ->map(fn ($l) => [$l->lot_number, $l->sent_quantity])->all())->toBe([[null, '100.000'], ['DEUX', '2.000'], [null, '3.000']]);
+
+    deliveryAs($d['agent2']);
+    [$flour, $lot, $loose] = deliveryLotLines($id);
+    $this->post("/stocks/deliveries/{$id}/receive", ['lines' => array_map(
+        fn (array $l) => ['id' => $l[0], 'unit' => 'stock', 'received' => $l[1], 'damaged' => $l[2], 'damage_reason' => 'Écrasé'], [[$flour, '100', '0'], [$lot, '2', '0'], [$loose, '3', '1']],
+    )] + reception($id))->assertSessionHasNoErrors();
+    // L'abîmé était sans lot : le lot daté reste entier.
+    expect(lotsAt($d['to'], $d['yeast']))->toBe(['DEUX' => '2.000'])
+        ->and(stockAt($d['to'], $d['yeast']))->toBe(bcadd($before, '4', 3))
+        ->and(DB::table('alerts')->where('subject_id', $id)->value('type'))->toBe('damage');
+});
+
+it('ne montre pas au magasinier un lot saisi à la réception', function () {
+    $d = deliveryDemo();
+    $id = newDelivery($d);
+    sendDelivery($d, $id);
+    deliveryAs($d['agent2']);
+    $this->post("/stocks/deliveries/{$id}/receive", reception($id))->assertSessionHasNoErrors();
+    expect(lotsAt($d['to'], $d['yeast']))->toBe(['L1' => '5.000']);
+    $this->get("/stocks/deliveries/{$id}")->assertInertia(fn (Assert $p) => $p->where('delivery.lines.1.lot_number', 'L1'));
+    deliveryAs($d['storekeeper']);
+    $this->get("/stocks/deliveries/{$id}")->assertInertia(fn (Assert $p) => $p->where('delivery.lines.1.lot_number', null));
+});
+
+it('découpe par lot les bons en cours de livraison à la migration, et les regroupe au retour arrière', function () {
+    $d = deliveryDemo();
+    yeastLots($d);
+    $id = newDelivery($d);
+    sendDelivery($d, $id);
+    $lines = fn () => DB::table('stock_transfer_lines')->where('transfer_id', $id)->orderBy('position')->orderBy('expires_on')
+        ->get(['lot_number', 'sent_quantity'])->map(fn ($l) => [$l->lot_number, $l->sent_quantity])->all();
+    $split = [[null, '100.000'], ['PROCHE', '3.000'], ['LOIN', '2.000']];
+    expect($lines())->toBe($split);
+
+    $migration = require base_path('app/Modules/Inventory/Database/migrations/2026_12_18_300000_delivery_lines_per_lot.php');
+    $migration->down();
+    expect($lines())->toBe([[null, '100.000'], ['PROCHE', '5.000']]);
+    $migration->up();
+    expect($lines())->toBe($split);
+});
+
+it('réceptionne un yaourt parti de SITE-01 avec son lot (étape 3 du déroulé de test)', function () {
+    $d = deliveryDemo();
+    $yogurt = (string) DB::table('products')->where('sku', 'PF-0011')->value('id');
+    deliveryAs($d['director']);
+    $this->get('/stocks/deliveries')->assertInertia(fn (Assert $p) => $p->where('form', fn ($form) => str_contains((string) json_encode($form), 'SITE-01-E04')));
+    $this->post('/stocks/deliveries', ['to_site_id' => $d['site2'], 'from_warehouse_id' => (string) DB::table('warehouses')->where('code', 'SITE-01-E04')->value('id'),
+        'lines' => [['product_id' => $yogurt, 'quantity' => '1', 'unit' => 'stock']]])->assertSessionHasNoErrors();
+    $id = (string) DB::table('stock_transfers')->where('status', 'to_prepare')->value('id');
+    deliveryPost($id, 'send')->assertSessionHasNoErrors();
+    deliveryAs($d['manager']);
+    $this->get("/stocks/deliveries/{$id}")->assertInertia(fn (Assert $p) => $p->has('delivery.lines', 1)
+        ->where('delivery.lines.0.lot_number', fn ($lot) => str_starts_with((string) $lot, 'LOT-')));
 });
 
 it('interdit l’envoi d’un lot périmé, choisi ou nécessaire pour compléter', function () {

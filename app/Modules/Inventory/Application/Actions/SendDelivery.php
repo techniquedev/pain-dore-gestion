@@ -16,13 +16,18 @@ use App\Modules\Inventory\Domain\DeliveryStatus;
 use App\Modules\Inventory\Domain\MovementType;
 use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Application\Transaction;
+use App\Modules\Shared\Domain\Id;
+use App\Modules\Shared\Domain\Quantity;
+use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
+use stdClass;
 
 /**
  * Étape 2 : le magasinier général envoie exactement les quantités du bon (sinon,
  * il demande une modification). Elles sortent du stock de départ (transfer_out) et
  * le bon passe « En cours de livraison ». Les lots partent par date limite la plus
- * proche, sauf lot choisi par le magasinier (US-23). Une transaction : bon + lignes + mouvements + audit + outbox.
+ * proche, sauf lot choisi par le magasinier (US-23). Chaque ligne est alors découpée par
+ * lot parti, pour que le site réceptionne lot par lot (décision du 18/12/2026). Une transaction : bon + lignes + mouvements + audit + outbox.
  */
 final class SendDelivery
 {
@@ -48,18 +53,16 @@ final class SendDelivery
             $now = now('UTC');
 
             $movements = [];
-            $quantities = [];
             foreach ($lines as $line) {
-                $quantity = (string) $line->requested_quantity;
-                $quantities[] = ['line_id' => (string) $line->id, 'product_id' => (string) $line->product_id, 'sent_quantity' => $quantity];
-                $movements[] = new MovementLine((string) $delivery->from_warehouse_id, (string) $line->product_id, MovementType::TransferOut, $quantity, "Envoi {$delivery->number}",
+                $movements[] = new MovementLine((string) $delivery->from_warehouse_id, (string) $line->product_id, MovementType::TransferOut, (string) $line->requested_quantity, "Envoi {$delivery->number}",
                     firstLot: $this->lots->chosen($lotIds[(string) $line->id] ?? null, (string) $delivery->from_warehouse_id, (string) $line->product_id));
-                DB::table('stock_transfer_lines')->where('id', $line->id)->update([
-                    'sent_quantity' => $quantity, 'version' => (int) $line->version + 1, 'updated_at' => $now,
-                ]);
             }
 
-            $this->movements->handle($actorId, $movements, ['type' => 'transfer', 'id' => $deliveryId], $now, Permissions::DELIVERY_SEND);
+            $result = $this->movements->handle($actorId, $movements, ['type' => 'transfer', 'id' => $deliveryId], $now, Permissions::DELIVERY_SEND);
+            $quantities = [];
+            foreach ($lines as $i => $line) {
+                array_push($quantities, ...$this->split($line, $result->lots[$i] ?? [], $now));
+            }
 
             $next = (int) $delivery->version + 1;
             $values = ['status' => DeliveryStatus::Sent->value, 'sent_by' => $actorId];
@@ -70,5 +73,37 @@ final class SendDelivery
             $this->audit->record($actorId, 'inventory.delivery.sent', 'stock_transfers', $deliveryId, (string) $delivery->site_id, ['status' => $delivery->status], $after);
             $this->outbox->record('inventory.delivery.sent', 'stock_transfers', $deliveryId, $next, $after, (string) $delivery->site_id);
         });
+    }
+
+    /**
+     * Une ligne par lot parti, et une sans lot pour le reste. La ligne du bon garde le premier.
+     *
+     * @param  list<array{lot_number: string, expires_on: string, quantity: string}>  $lots
+     * @return list<array<string, string|null>> lignes envoyées
+     */
+    private function split(stdClass $line, array $lots, DateTimeInterface $now): array
+    {
+        $rest = Quantity::of((string) $line->requested_quantity, 'stock');
+        $parts = [];
+        foreach ($lots as $lot) {
+            $rest = $rest->subtract(Quantity::of($lot['quantity'], 'stock'));
+            $parts[] = [$lot['lot_number'], $lot['expires_on'], $lot['quantity']];
+        }
+        if ($rest->isPositive()) {
+            $parts[] = [null, null, $rest->toDecimal()];
+        }
+        $sent = [];
+        foreach ($parts as $i => [$number, $expiresOn, $quantity]) {
+            $id = $i === 0 ? (string) $line->id : Id::generate();
+            $values = ['requested_quantity' => $quantity, 'sent_quantity' => $quantity, 'lot_number' => $number, 'expires_on' => $expiresOn, 'updated_at' => $now];
+            if ($i === 0) {
+                DB::table('stock_transfer_lines')->where('id', $id)->update($values + ['version' => (int) $line->version + 1]);
+            } else {
+                DB::table('stock_transfer_lines')->insert(['id' => $id, 'version' => 1, 'created_at' => $now] + $values + (array) $line);
+            }
+            $sent[] = ['line_id' => $id, 'product_id' => (string) $line->product_id, 'sent_quantity' => $quantity, 'lot_number' => $number, 'expires_on' => $expiresOn];
+        }
+
+        return $sent;
     }
 }

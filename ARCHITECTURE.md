@@ -89,7 +89,7 @@ Jamais saisis, immuables, jamais réutilisés : `PF-0001`, `MP-0001`, `CAT-0001`
 - **Verrous `FOR UPDATE`** : PostgreSQL les refuse avec un agrégat (`max`, `count`) : on verrouille les lignes puis on calcule en PHP.
 - **Lignes `stock_levels` créées à zéro avant la transaction** : dans la transaction, on ne verrouille ainsi que des lignes existantes. Cela évite les interblocages sur verrou d'intervalle quand plusieurs caisses vendent un produit neuf au même moment.
 - **Table `sync_changes` ajoutée** : c'est le journal `server_seq` du central, décrit dans la section synchro du document mais absent de la liste des tables.
-- **Table `stock_transfer_lines`** (07/12/2026, remplace « pas de table de lignes de transfert ») : un bon garde le demandé, l'envoyé, le reçu, les abîmés, le lot et la DLC. Le stock, lui, ne bouge que par les mouvements `transfer_out` et `transfer_in` (`reference_id` = bon).
+- **Table `stock_transfer_lines`** (07/12/2026, remplace « pas de table de lignes de transfert ») : un bon garde le demandé, l'envoyé, le reçu, les abîmés, le lot et la DLC. Une ligne par article, puis une par lot une fois le bon envoyé (18/12/2026). Le stock, lui, ne bouge que par les mouvements `transfer_out` et `transfer_in` (`reference_id` = bon).
 
 ## Reste à faire, dans l'ordre du découpage
 

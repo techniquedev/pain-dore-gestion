@@ -165,7 +165,7 @@ const DELIVERIES: HelpSection = {
             text: 'À l’envoi, le lot dont la date limite est la plus proche est proposé. Le magasinier général peut en choisir un autre. Un lot périmé ne part pas : il se met au rebut.',
         },
         {
-            text: 'Pour un produit périssable, le numéro de lot et la DLC sont obligatoires. Si plusieurs lots arrivent, indiquez la DLC la plus proche.',
+            text: 'Le lot et la DLC viennent de l’envoi et ne se modifient pas : comptez lot par lot. Pour un article envoyé sans lot, ils sont facultatifs ; remplissez les deux pour que la péremption soit suivie.',
         },
     ],
 };

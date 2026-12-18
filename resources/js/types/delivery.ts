@@ -38,10 +38,10 @@ export interface DeliveryLine {
     sent?: string | null;
     /** Lots du lieu de départ, pour qui prépare l'envoi. */
     lots?: LotOption[];
-    sent_lots?: Pick<LotOption, 'lot_number' | 'expires_on' | 'quantity'>[];
     received?: string | null;
     damaged?: string | null;
     damage_reason?: string | null;
+    /** Après l'envoi, une ligne par lot parti ; null : article envoyé sans lot. */
     lot_number?: string | null;
     expires_on?: string | null;
     has_photo?: boolean;

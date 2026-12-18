@@ -34,8 +34,8 @@ La démo contient déjà des bons, des commandes, des demandes et des alertes. Q
 |---|---|
 | **Aller sur** | `/stocks/deliveries` |
 | **Faire** | 1. Ouvrez le bon « En cours de livraison » **BL-2026-0002**.<br>2. Remplissez la réception, puis **Valider la réception**. |
-| **À saisir** | Nom du livreur = **Koffi**<br>**PF-0001** Pain standard (150 g) = **78** · **PF-0002** Pain standard (100 g) = **50** · **PF-0004** Pain découpé = **20**<br>Pour chaque produit : numéro de lot = **LOT-TEST** · DLC = **après-demain** (obligatoires) |
-| **Vérifier** | Les quantités envoyées ne sont affichées ni avant ni après la réception, et rien ne signale l'écart.<br>Facultatif : avec `agent.site2@paindore.demo`, il n'y a pas de menu Boutique, et `/shop/register` est refusé. |
+| **À saisir** | Nom du livreur = **Koffi**<br>**PF-0001** Pain standard (150 g) = **78** · **PF-0002** Pain standard (100 g) = **50** · **PF-0004** Pain découpé = **20**<br>Numéro de lot et DLC : laissez **vides**. Ces pains sont partis sans lot, les deux champs sont facultatifs. |
+| **Vérifier** | Les quantités envoyées ne sont affichées ni avant ni après la réception, et rien ne signale l'écart. La réception passe sans lot ni DLC.<br>Facultatif, pour voir un lot prérempli : avec `directeur@paindore.demo`, créez un bon de **1** Yaourt vanille pot 125 ml, de SITE-01 « Produits laitiers » vers SITE-02, puis **Valider l'envoi**. Avec `gerant@paindore.demo`, ouvrez ce bon : le lot et la DLC sont remplis et non modifiables, seules les quantités se saisissent. Recevez **1** : aucune alerte.<br>Facultatif : avec `agent.site2@paindore.demo`, il n'y a pas de menu Boutique, et `/shop/register` est refusé. |
 
 | Étape 4 | Compte : **directeur@paindore.demo** |
 |---|---|
@@ -176,7 +176,7 @@ La démo contient déjà des bons, des commandes, des demandes et des alertes. Q
 | Étape | Correction |
 |---|---|
 | 2 | Mise à jour du 18/12 : départ toujours du magasin général, et seuls les emplacements autorisés sont proposés. L'essai refusé vers « Produits laitiers » n'est donc plus possible à l'écran. |
-| 3 | Quantités reçues 78, 50 et 20 au lieu de 18, 10 et 10 (le bon en envoie 80, 50 et 20). Livreur, lot et DLC sont obligatoires. |
+| 3 | Quantités reçues 78, 50 et 20 au lieu de 18, 10 et 10 (le bon en envoie 80, 50 et 20). Le livreur est obligatoire. Mise à jour du 18/12 : lot et DLC viennent de l'envoi, une ligne par lot ; ils sont facultatifs pour un article parti sans lot. |
 | 5, 6 | Le yaourt en stock est « Yaourt vanille pot 125 ml ». « Mes ventes » montre le montant de chaque ligne ; seuls les totaux sont sans montant. |
 | 7 | Étape 7a ajoutée : sans elle, aucun ticket de SITE-02 n'est annulable. |
 | 8 à 13, 15 à 18 | Noms exacts des matières et des boutons, et comment reconnaître ses saisies parmi celles de la démo. |

@@ -47,17 +47,19 @@ function lineColumns(delivery: DeliveryDetail): Column<DeliveryLine>[] {
     ];
     if (has('requested')) columns.push({ key: 'requested', header: 'Demandé', align: 'right', cell: (l) => quantity(l, l.requested) });
     if (has('sent')) columns.push({ key: 'sent', header: 'Envoyé', align: 'right', cell: (l) => quantity(l, l.sent) });
-    if (has('sent_lots')) {
+    if (has('lot_number')) {
         columns.push({
-            key: 'sent_lots',
-            header: 'Lots envoyés',
+            key: 'lot',
+            header: 'Lot / DLC',
             cell: (l) =>
-                l.sent_lots?.map((lot) => (
-                    <span key={`${lot.lot_number}-${lot.expires_on}`} className="block whitespace-nowrap">
-                        {lot.lot_number} : {quantity(l, lot.quantity)}
-                        <span className="text-pd-muted block text-xs">DLC {isoToFr(lot.expires_on)}</span>
+                l.lot_number || l.expires_on ? (
+                    <span>
+                        {l.lot_number ?? '—'}
+                        {l.expires_on && <span className="text-pd-muted block text-xs">DLC {isoToFr(l.expires_on)}</span>}
                     </span>
-                )) ?? '—',
+                ) : (
+                    '—'
+                ),
         });
     }
     if (has('received')) {
@@ -75,19 +77,6 @@ function lineColumns(delivery: DeliveryDetail): Column<DeliveryLine>[] {
                             {quantity(l, l.damaged)}
                             <span className="text-pd-muted block text-xs">{l.damage_reason}</span>
                         </span>
-                    ),
-            },
-            {
-                key: 'lot',
-                header: 'Lot / DLC',
-                cell: (l) =>
-                    l.lot_number || l.expires_on ? (
-                        <span>
-                            {l.lot_number ?? '—'}
-                            {l.expires_on && <span className="text-pd-muted block text-xs">DLC {isoToFr(l.expires_on)}</span>}
-                        </span>
-                    ) : (
-                        '—'
                     ),
             },
             {
@@ -397,7 +386,7 @@ function DecisionPanel({ delivery, onRefuse }: { delivery: DeliveryDetail; onRef
 /** Maintenant à Porto-Novo (UTC+1 toute l'année), au format d'un champ datetime-local. */
 const nowInBenin = () => new Date(Date.now() + 3_600_000).toISOString().slice(0, 16);
 
-/** Agent commercial : réception à l'aveugle, rien n'est prérempli côté quantités. */
+/** Gérant, agent commercial : réception à l'aveugle, une fiche par lot envoyé. Lot et DLC viennent de l'envoi, les quantités restent à saisir. */
 function ReceiveForm({ delivery }: { delivery: DeliveryDetail }) {
     const { data, setData, post, processing, errors } = useForm({
         driver_name: '',
@@ -464,10 +453,10 @@ function ReceiveForm({ delivery }: { delivery: DeliveryDetail }) {
                     const error = (key: string) => formErrors[`lines.${i}.${key}`];
                     const id = (key: string) => `line-${i}-${key}`;
                     const isDamaged = Number(entry.damaged.replace(',', '.')) > 0;
-                    const needsLot = line.is_perishable && Number(entry.received.replace(',', '.')) > 0;
+                    const sentLot = line.lot_number != null;
 
                     return (
-                        <Card key={line.id} title={`${line.sku} · ${line.name}`}>
+                        <Card key={line.id} title={`${line.sku} · ${line.name}${sentLot ? ` · lot ${line.lot_number}` : ''}`}>
                             <p className="text-pd-muted mb-4 text-sm">
                                 À ranger dans : <span className="text-pd-ink font-semibold">{line.location_label}</span>
                             </p>
@@ -510,23 +499,29 @@ function ReceiveForm({ delivery }: { delivery: DeliveryDetail }) {
                                         />
                                     </Field>
                                 )}
-                                {line.is_perishable && (
+                                {(sentLot || line.is_perishable) && (
                                     <>
-                                        <Field id={id('lot')} label="Numéro de lot" error={error('lot_number')}>
+                                        <Field
+                                            id={id('lot')}
+                                            label={sentLot ? 'Numéro de lot' : 'Numéro de lot (facultatif)'}
+                                            error={error('lot_number')}
+                                        >
                                             <Input
                                                 id={id('lot')}
-                                                required={needsLot}
                                                 maxLength={50}
-                                                value={entry.lot_number}
+                                                readOnly={sentLot}
+                                                className={sentLot ? 'bg-muted' : undefined}
+                                                value={line.lot_number ?? entry.lot_number}
                                                 onChange={(e) => setLine(i, { lot_number: e.target.value })}
                                             />
                                         </Field>
-                                        <Field id={id('dlc')} label="DLC" error={error('expires_on')}>
+                                        <Field id={id('dlc')} label={sentLot ? 'DLC' : 'DLC (facultatif)'} error={error('expires_on')}>
                                             <Input
                                                 id={id('dlc')}
                                                 type="date"
-                                                required={needsLot}
-                                                value={entry.expires_on}
+                                                readOnly={sentLot}
+                                                className={sentLot ? 'bg-muted' : undefined}
+                                                value={line.expires_on ?? entry.expires_on}
                                                 onChange={(e) => setLine(i, { expires_on: e.target.value })}
                                             />
                                         </Field>

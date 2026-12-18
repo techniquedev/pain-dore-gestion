@@ -89,10 +89,10 @@ final class DeliveryRules
         return $delivery;
     }
 
-    /** @return list<stdClass> lignes du bon, dans l'ordre de saisie */
+    /** @return list<stdClass> lignes du bon, dans l'ordre de saisie ; une fois envoyé, une par lot, par date limite */
     public function lines(string $deliveryId): array
     {
-        return array_values(DB::table('stock_transfer_lines')->where('transfer_id', $deliveryId)->orderBy('position')->get()->all());
+        return array_values(DB::table('stock_transfer_lines')->where('transfer_id', $deliveryId)->orderBy('position')->orderBy('expires_on')->get()->all());
     }
 
     /** @return list<stdClass> lignes sans les articles retirés (quantité demandée à 0) */

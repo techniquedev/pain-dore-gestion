@@ -9,7 +9,6 @@ use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Inventory\Application\Data\MovementLine;
 use App\Modules\Inventory\Application\DeliveryJournal;
 use App\Modules\Inventory\Application\DeliveryRules;
-use App\Modules\Inventory\Application\StockLots;
 use App\Modules\Inventory\Domain\DeliveryEventType;
 use App\Modules\Inventory\Domain\DeliveryStatus;
 use App\Modules\Inventory\Domain\MovementType;
@@ -28,7 +27,6 @@ final class CancelDelivery
         private readonly RecordStockMovement $movements,
         private readonly DeliveryRules $rules,
         private readonly DeliveryJournal $journal,
-        private readonly StockLots $lots,
     ) {}
 
     public function handle(string $actorId, string $deliveryId, string $reason, ?int $version = null): void
@@ -41,11 +39,11 @@ final class CancelDelivery
             $delivery = $this->rules->lock($deliveryId, [DeliveryStatus::ToPrepare, DeliveryStatus::Sent], $version);
             if ($delivery->status === DeliveryStatus::Sent->value) {
                 $movements = [];
-                $lots = $this->lots->sent($deliveryId);
                 foreach ($this->rules->lines($deliveryId) as $line) {
                     if (Decimal::compare((string) ($line->sent_quantity ?? '0'), '0') > 0) {
                         $movements[] = new MovementLine((string) $delivery->from_warehouse_id, (string) $line->product_id, MovementType::TransferIn,
-                            (string) $line->sent_quantity, "Annulation {$delivery->number}", lots: $lots[(string) $line->product_id] ?? []);
+                            (string) $line->sent_quantity, "Annulation {$delivery->number}", lots: $line->lot_number === null ? []
+                                : [['lot_number' => (string) $line->lot_number, 'expires_on' => (string) $line->expires_on, 'quantity' => (string) $line->sent_quantity]]);
                     }
                 }
                 $this->movements->handle($actorId, $movements, ['type' => 'transfer', 'id' => $deliveryId], now('UTC'), Permissions::DELIVERY_CREATE);

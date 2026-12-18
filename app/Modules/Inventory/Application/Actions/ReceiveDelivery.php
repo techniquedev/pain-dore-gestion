@@ -32,6 +32,9 @@ use stdClass;
  * sortent aussitôt en « Perte à réception », pour que la perte soit au journal
  * sans fausser le stock.
  *
+ * Une ligne par lot envoyé : son lot et sa DLC viennent de l'envoi et ne se modifient pas. Ils restent
+ * facultatifs pour un article parti sans lot (décision du 18/12/2026).
+ *
  * Écart = envoyé - reçu (abîmés inclus dans le reçu) : positif, il manque ; négatif, il y a un surplus.
  * Tout écart ou article abîmé ouvre une alerte pour la direction. L'Action ne rend rien et ses messages ne
  * citent jamais les quantités envoyées : l'agent n'apprend pas s'il y a un écart.
@@ -85,12 +88,13 @@ final class ReceiveDelivery
             foreach ($sentLines as [$line, $sent]) {
                 $warehouse = (string) $line->to_warehouse_id;
                 $info = $infos[(string) $line->product_id] ?? throw new BusinessRuleViolation('Produit introuvable.');
-                $entry = $data->lines[(string) $line->id] ?? throw new BusinessRuleViolation("Quantité reçue manquante pour {$info->name} (0 si rien reçu).");
+                $label = $line->lot_number === null ? '' : ", lot {$line->lot_number}";
+                $entry = $data->lines[(string) $line->id] ?? throw new BusinessRuleViolation("Quantité reçue manquante pour {$info->name}{$label} (0 si rien reçu).");
                 [$received, $damaged, $reason] = $this->quantities($entry, $info);
                 $values = [
                     'received_quantity' => $received->toDecimal(), 'damaged_quantity' => $damaged->toDecimal(),
                     'damage_reason' => $reason, 'photo_path' => $entry->photoPath,
-                ] + ($trace = $this->traceability($entry, $info, $received));
+                ] + ($trace = $this->traceability($line, $entry, $info, $received));
                 // Pain : lot et DLC restent sur le bon, mais sa péremption n'est pas suivie en stock (décision du 08/12/2026).
                 $lot = $info->productionLine === 'bakery' || $trace['lot_number'] === null || $trace['expires_on'] === null ? null : ['lot_number' => $trace['lot_number'], 'expires_on' => $trace['expires_on']];
                 $lots = fn (Quantity $quantity) => $lot === null ? [] : [$lot + ['quantity' => $quantity->toDecimal()]];
@@ -103,13 +107,13 @@ final class ReceiveDelivery
                 }
                 if ($damaged->isPositive()) {
                     $movements[] = new MovementLine($warehouse, $info->id, MovementType::TransferIn, $damaged->toDecimal(), "Réception {$delivery->number}, abîmés", lots: $lots($damaged));
-                    $movements[] = new MovementLine($warehouse, $info->id, MovementType::Out, $damaged->toDecimal(), "Perte à réception : {$reason}", firstLot: $lot, scrap: true);
-                    $damages[] = sprintf('%s : envoyé %s, reçu %s, dont abîmés %s (%s)', $info->title(), StockUnits::display($sent, $info),
+                    $movements[] = new MovementLine($warehouse, $info->id, MovementType::Out, $damaged->toDecimal(), "Perte à réception : {$reason}", firstLot: $lot, scrap: true, withoutLot: $lot === null);
+                    $damages[] = sprintf('%s : envoyé %s, reçu %s, dont abîmés %s (%s)', $info->title().$label, StockUnits::display($sent, $info),
                         StockUnits::display($received, $info), StockUnits::display($damaged, $info), $reason);
                 }
                 $gap = $sent->subtract($received);
                 if (! $gap->isZero()) {
-                    $gaps[] = sprintf('%s : envoyé %s, reçu %s, écart %s (%s)', $info->title(), StockUnits::display($sent, $info),
+                    $gaps[] = sprintf('%s : envoyé %s, reçu %s, écart %s (%s)', $info->title().$label, StockUnits::display($sent, $info),
                         StockUnits::display($received, $info), StockUnits::display($gap->isNegative() ? $gap->negate() : $gap, $info),
                         $gap->isNegative() ? 'surplus' : 'manquant');
                 }
@@ -158,18 +162,17 @@ final class ReceiveDelivery
         return [$received, $damaged, $reason];
     }
 
-    /** @return array{lot_number: string|null, expires_on: string|null} obligatoires pour un périssable reçu */
-    private function traceability(ReceptionLine $entry, ProductStockInfo $info, Quantity $received): array
+    /** @return array{lot_number: string|null, expires_on: string|null} ceux de l'envoi ; sinon, saisie facultative pour un périssable reçu */
+    private function traceability(stdClass $line, ReceptionLine $entry, ProductStockInfo $info, Quantity $received): array
     {
+        if ($line->lot_number !== null) {
+            return ['lot_number' => (string) $line->lot_number, 'expires_on' => (string) $line->expires_on];
+        }
         if (! $info->isPerishable || ! $received->isPositive()) {
             return ['lot_number' => null, 'expires_on' => null];
         }
-        $lot = self::optional($entry->lotNumber, 50);
-        if ($lot === null || $entry->expiresOn === null) {
-            throw new BusinessRuleViolation("{$info->name} est périssable : indiquer le lot et la DLC.");
-        }
 
-        return ['lot_number' => $lot, 'expires_on' => $entry->expiresOn];
+        return ['lot_number' => self::optional($entry->lotNumber, 50), 'expires_on' => $entry->expiresOn];
     }
 
     /**

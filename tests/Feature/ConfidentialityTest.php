@@ -206,6 +206,7 @@ it('réserve un bon en cours à la direction, au magasinier général, à l’ag
     // Agent destinataire : les articles, aucune quantité, aucun détail dans l'historique.
     $bon = propsFor('agent.site2@paindore.demo', "/stocks/deliveries/{$sent->id}")['delivery'];
     expect($bon['lines'])->toHaveCount(3)
+        ->and($bon['lines'][0])->toHaveKeys(['lot_number', 'expires_on'])      // connus à l'envoi, sans quantité
         ->and(forbiddenKeys($bon, ['requested', 'sent', 'received', 'damaged', 'gap', 'changes', 'before', 'after', 'reason', 'comment']))->toBe([]);
     $this->actingAs(User::query()->where('email', 'agent.site3@paindore.demo')->firstOrFail())->get("/stocks/deliveries/{$sent->id}")->assertNotFound();
     $bon = propsFor('gerant@paindore.demo', "/stocks/deliveries/{$sent->id}")['delivery'];

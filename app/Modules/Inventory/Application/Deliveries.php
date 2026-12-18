@@ -22,8 +22,9 @@ use stdClass;
 /**
  * Lecture des bons de livraison. Aucun montant, et chaque quantité n'est présente
  * dans la réponse que si le lecteur y a droit (décisions du 07/12/2026) :
- * - demandé, envoyé et lots envoyés : inventory.delivery.view_sent (magasinier général, direction) ;
- * - reçu, abîmés, lot, photo : après réception, le gérant et les agents du site, et la direction ;
+ * - lots et DLC envoyés : tous les lecteurs du bon, sans leur quantité (une ligne par lot) ;
+ * - demandé, envoyé : inventory.delivery.view_sent (magasinier général, direction) ;
+ * - reçu, abîmés, lot saisi à la réception, photo : après réception, le gérant et les agents du site, et la direction ;
  * - écart : inventory.alert.manage (direction) ;
  * - historique : sans view_sent, seulement création, envoi et réception (les demandes
  *   de modification révéleraient les quantités envoyées).
@@ -59,7 +60,7 @@ final class Deliveries
         $rows = $this->visible($userId)->where('t.status', $status)->orderByDesc('t.created_at')->orderByDesc('t.number')->limit(200)->get(self::COLUMNS);
         $counts = DB::table('stock_transfer_lines')->whereIn('transfer_id', $rows->pluck('id')->all())->where('requested_quantity', '>', 0)
             ->where(fn ($q) => $q->whereNull('sent_quantity')->orWhere('sent_quantity', '>', 0))
-            ->selectRaw('transfer_id, count(*) as lines')->groupBy('transfer_id')->pluck('lines', 'transfer_id');
+            ->selectRaw('transfer_id, count(DISTINCT product_id) as lines')->groupBy('transfer_id')->pluck('lines', 'transfer_id');
         $sites = $this->siteNames();
 
         return array_values($rows->map(fn (stdClass $t) => $this->header($t, $sites) + ['lines_count' => (int) ($counts[$t->id] ?? 0)])->all());
@@ -106,7 +107,8 @@ final class Deliveries
 
         // Lots du magasin de départ, pour qui prépare l'envoi : la date limite la plus proche d'abord.
         $available = $send ? $this->lots->available([(string) $t->from_warehouse_id])[(string) $t->from_warehouse_id] ?? [] : [];
-        $sentLots = $viewSent && $t->sent_at !== null ? $this->lots->sent($deliveryId) : [];
+        // Lot saisi à la réception d'un article parti sans lot : réservé à qui voit la réception.
+        $sentLots = $received && ! $viewReceived ? $this->lots->sent($deliveryId) : [];
 
         return $this->header($t, $this->siteNames()) + [
             'version' => (int) $t->version,
@@ -116,7 +118,7 @@ final class Deliveries
             'received_by' => $names[(string) $t->received_by] ?? null,
             'driver_name' => $t->driver_name,
             'vehicle_plate' => $t->vehicle_plate,
-            'lines' => array_values($lines->map(function (stdClass $l) use ($infos, $viewSent, $viewReceived, $viewGap, $received, $send, $available, $sentLots) {
+            'lines' => array_values($lines->map(function (stdClass $l) use ($infos, $viewSent, $viewReceived, $viewGap, $received, $send, $t, $available, $sentLots) {
                 $row = $this->article($l, $infos[(string) $l->product_id] ?? null);
                 if ($viewSent) {
                     $row += ['requested' => Decimal::trim((string) $l->requested_quantity), 'sent' => self::quantity($l->sent_quantity)];
@@ -124,13 +126,15 @@ final class Deliveries
                 if ($send) {
                     $row += ['lots' => $available[(string) $l->product_id] ?? []];
                 }
-                if (isset($sentLots[(string) $l->product_id])) {
-                    $row += ['sent_lots' => array_map(fn (array $lot) => ['quantity' => Decimal::trim($lot['quantity'])] + $lot, $sentLots[(string) $l->product_id])];
+                if ($t->sent_at !== null) {
+                    $known = ! $received || $viewReceived || array_filter($sentLots[(string) $l->product_id] ?? [],
+                        fn (array $lot) => $lot['lot_number'] === $l->lot_number && $lot['expires_on'] === $l->expires_on) !== [];
+                    $row += ['lot_number' => $known ? $l->lot_number : null, 'expires_on' => $known ? $l->expires_on : null];
                 }
                 if ($received && $viewReceived) {
                     $row += [
                         'received' => self::quantity($l->received_quantity), 'damaged' => self::quantity($l->damaged_quantity),
-                        'damage_reason' => $l->damage_reason, 'lot_number' => $l->lot_number, 'expires_on' => $l->expires_on,
+                        'damage_reason' => $l->damage_reason,
                         'has_photo' => $l->photo_path !== null,
                     ];
                 }
@@ -170,7 +174,7 @@ final class Deliveries
         $infos = $this->infos($lines);
 
         return array_intersect_key($this->header($t, $this->siteNames()), array_flip(['number', 'sent_at', 'from', 'to'])) + [
-            'articles' => array_values($lines->map(fn (stdClass $l) => [
+            'articles' => array_values($lines->unique('product_id')->map(fn (stdClass $l) => [
                 'sku' => $infos[(string) $l->product_id]->sku ?? '', 'name' => $infos[(string) $l->product_id]->name ?? 'Produit inconnu',
                 'location' => (string) $l->to_name,
             ])->all()),
@@ -281,7 +285,7 @@ final class Deliveries
         return DB::table('stock_transfer_lines as l')->join('warehouses as w', 'w.id', '=', 'l.to_warehouse_id')
             ->where('l.transfer_id', $t->id)->where('l.requested_quantity', '>', 0)
             ->when($t->sent_at !== null, fn (Builder $q) => $q->where('l.sent_quantity', '>', 0))
-            ->orderBy('l.position')->get(['l.*', 'w.type as to_type', 'w.name as to_name']);
+            ->orderBy('l.position')->orderBy('l.expires_on')->get(['l.*', 'w.type as to_type', 'w.name as to_name']);
     }
 
     /**

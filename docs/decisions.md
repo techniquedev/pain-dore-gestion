@@ -381,3 +381,16 @@ Cette section l'emporte sur la précédente pour le traitement des alertes de pr
 - **Précision ajoutée** : l'archivage est refusé tant qu'il reste du stock, ou un bon, une demande, un lot, une réception ou une commande en cours, car un article archivé ne peut plus bouger. Le message dit ce qui bloque.
 - Une réactivation est refusée si un article actif porte le même nom et le même format.
 - Chaque module déclare ce qu'il sait d'un article par le contrat `ProductUsage` ; les clés étrangères restent le dernier filet. Un test échoue si une nouvelle table cite un article sans être déclarée.
+
+## 18/12/2026 : réception d'un bon lot par lot, lot et DLC repris de l'envoi
+
+**Demandé.** Cette section l'emporte sur « Lot et DLC sont obligatoires pour un périssable reçu » (07/12/2026).
+
+- **Une ligne par lot envoyé.** À l'envoi, la ligne d'un article est découpée selon les lots réellement sortis du stock. Le site voit le numéro de lot et la DLC, préremplis et non modifiables ; le serveur ignore toute autre valeur. Il saisit les quantités reçues, les abîmés et le livreur.
+- **Toujours à l'aveugle** : les quantités envoyées, au total comme par lot, ne sont pas dans la réponse du serveur. Le site apprend seulement quels lots arrivent.
+- **Article parti sans lot** (stock sans lot, dont le pain) : une ligne sans lot, où lot et DLC restent facultatifs pour un périssable. La péremption n'est suivie en stock que si les deux sont saisis. Un article parti en partie avec lot et en partie sans a les deux lignes.
+- **Écart et abîmés par lot** : l'alerte cite le lot. Deux lots inversés au comptage donnent donc deux écarts, même si le total est juste.
+- Un lot saisi à la réception reste réservé au site et à la direction ; les lots envoyés sont visibles de tous ceux qui voient le bon. Le bon du livreur garde une ligne par article.
+- **Réception de la production** (`/production/arrivals`) : inchangée. Elle ne demande ni lot ni DLC, qui viennent déjà du lot de production.
+
+**Migration** `delivery_lines_per_lot` : les bons en cours de livraison sont découpés d'après leurs lots sortis ; les bons déjà reçus ne changent pas.
