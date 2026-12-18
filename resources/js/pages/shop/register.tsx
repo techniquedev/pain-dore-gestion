@@ -93,7 +93,7 @@ export default function Register({ session, sites, products, operators, denomina
                         )}
                     </p>
                     <Button asChild>
-                        <a href={route('shop.sales.show', lastSale.id)} target="_blank" rel="noreferrer">
+                        <a href={route('shop.sales.print', lastSale.id)} target="_blank" rel="noreferrer">
                             <Printer className="size-4" /> Imprimer le ticket
                         </a>
                     </Button>

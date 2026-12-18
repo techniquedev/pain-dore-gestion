@@ -28,6 +28,8 @@ export interface Sale {
     cancelled_by: string | null;
     cancel_reason: string | null;
     can_cancel: boolean;
+    /** Pourquoi l'annulation n'est pas possible ; null si elle l'est. */
+    cancel_block: string | null;
 }
 
 export interface SaleDetail extends Sale {

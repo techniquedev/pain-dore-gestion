@@ -82,25 +82,40 @@ final class SalesHistory
         $sites = array_column($this->sites->all(), null, 'id');
         $iso = fn (?string $date) => $date === null ? null : CarbonImmutable::parse($date, 'UTC')->toIso8601ZuluString();
 
-        return array_map(fn (stdClass $s) => [
-            'id' => (string) $s->id,
-            'number' => (string) $s->number,
-            'status' => (string) $s->status,
-            'sold_at' => $iso((string) $s->sold_at),
-            'site' => isset($sites[$s->site_id]) ? "{$sites[$s->site_id]['code']} · {$sites[$s->site_id]['name']}" : '',
-            'site_address' => $sites[$s->site_id]['address'] ?? null,
-            'cashier' => $names[(string) $s->cashier_id] ?? null,
-            'total_amount' => (int) $s->total_amount,
-            'payment' => PaymentMethod::from((string) $s->payment_method)->label(),
-            'cash_received' => $s->cash_received === null ? null : (int) $s->cash_received,
-            'cash_change' => $s->cash_change === null ? null : (int) $s->cash_change,
-            'mobile_operator' => $s->mobile_operator === null ? null : MobileOperator::from((string) $s->mobile_operator)->label(),
-            'mobile_reference' => $s->mobile_reference,
-            'cancelled_at' => $iso($s->cancelled_at),
-            'cancelled_by' => $names[(string) $s->cancelled_by] ?? null,
-            'cancel_reason' => $s->cancel_reason,
-            'can_cancel' => $s->status === 'completed' && $s->session_status === 'open'
-                && $this->authorizer->allows($userId, Permissions::SALE_CANCEL, (string) $s->site_id),
-        ], $sales);
+        return array_map(function (stdClass $s) use ($userId, $names, $sites, $iso) {
+            $block = $this->cancelBlock($userId, $s);
+
+            return [
+                'id' => (string) $s->id,
+                'number' => (string) $s->number,
+                'status' => (string) $s->status,
+                'sold_at' => $iso((string) $s->sold_at),
+                'site' => isset($sites[$s->site_id]) ? "{$sites[$s->site_id]['code']} · {$sites[$s->site_id]['name']}" : '',
+                'site_address' => $sites[$s->site_id]['address'] ?? null,
+                'cashier' => $names[(string) $s->cashier_id] ?? null,
+                'total_amount' => (int) $s->total_amount,
+                'payment' => PaymentMethod::from((string) $s->payment_method)->label(),
+                'cash_received' => $s->cash_received === null ? null : (int) $s->cash_received,
+                'cash_change' => $s->cash_change === null ? null : (int) $s->cash_change,
+                'mobile_operator' => $s->mobile_operator === null ? null : MobileOperator::from((string) $s->mobile_operator)->label(),
+                'mobile_reference' => $s->mobile_reference,
+                'cancelled_at' => $iso($s->cancelled_at),
+                'cancelled_by' => $names[(string) $s->cancelled_by] ?? null,
+                'cancel_reason' => $s->cancel_reason,
+                'can_cancel' => $block === null,
+                'cancel_block' => $block,
+            ];
+        }, $sales);
+    }
+
+    /** Pourquoi l'utilisateur ne peut pas annuler ce ticket ; null s'il le peut. Mêmes règles que CancelSale. */
+    private function cancelBlock(string $userId, stdClass $sale): ?string
+    {
+        return match (true) {
+            $sale->status !== 'completed' => 'Ticket déjà annulé.',
+            ! $this->authorizer->allows($userId, Permissions::SALE_CANCEL, (string) $sale->site_id) => 'Annulation réservée au gérant du site et à la direction.',
+            $sale->session_status !== 'open' => 'Caisse clôturée : annulation impossible.',
+            default => null,
+        };
     }
 }

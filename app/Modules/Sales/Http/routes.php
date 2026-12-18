@@ -16,6 +16,7 @@ Route::middleware(['web', 'auth'])->prefix('shop')->name('shop.')->group(functio
 
     Route::get('sales', [SaleController::class, 'index'])->name('sales.index');
     Route::get('sales/{sale}', [SaleController::class, 'show'])->whereUuid('sale')->name('sales.show');
+    Route::get('sales/{sale}/print', [SaleController::class, 'print'])->whereUuid('sale')->name('sales.print');
     Route::post('sales/{sale}/cancel', [SaleController::class, 'cancel'])->whereUuid('sale')->name('sales.cancel');
 
     Route::get('my-sales', [SaleController::class, 'products'])->name('my-sales');

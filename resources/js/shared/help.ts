@@ -451,6 +451,7 @@ export const HELP_BY_PAGE: Record<string, HelpSection[]> = {
     'alerts/index': [ALERTS],
     'shop/register': [REGISTER],
     'shop/sales': [TICKETS],
+    'shop/sale': [TICKETS],
     'shop/my-sales': [MY_SALES],
     'shop/sessions': [CASH_SESSIONS],
     'shop/handovers': [HANDOVERS],

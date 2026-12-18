@@ -9,7 +9,7 @@ import { NativeSelect } from '@/shared/form';
 import { formatDateTime, formatFcfa, formatQuantity } from '@/shared/format';
 import { PageHeader } from '@/shared/page-header';
 import { type SoldLine } from '@/types/sales';
-import { router } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { type ReactNode } from 'react';
 
 interface Filters {
@@ -71,14 +71,12 @@ export default function MySales({ history, totals, filters, products, sellers }:
             key: 'number',
             header: 'Ticket',
             cell: (l) => (
-                <a
+                <Link
                     href={route('shop.sales.show', l.sale_id)}
-                    target="_blank"
-                    rel="noreferrer"
                     className="text-pd-accent hover:text-pd-accent-strong font-semibold whitespace-nowrap"
                 >
                     {l.number}
-                </a>
+                </Link>
             ),
         },
         {

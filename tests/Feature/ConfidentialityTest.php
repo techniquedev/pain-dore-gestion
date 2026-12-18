@@ -62,12 +62,12 @@ it('réserve les montants en FCFA à la direction, sur tous les écrans', functi
         'achats@paindore.demo' => $stocks,
         'gerant@paindore.demo' => [...$stocks, ...$products, '/admin/recipes/REC-0001', '/stocks/deliveries', '/stocks/issues', '/production/arrivals', '/production/dairy-requests'],
         'agent.site2@paindore.demo' => [...$stocks, '/stocks/deliveries', '/stocks/deliveries/'.DB::table('stock_transfers')->where('status', 'sent')->value('id')],
-        'gerant.site1@paindore.demo' => ['/production', $batch, '/stocks/shelf', '/shop/sales', '/shop/my-sales', $ticket, '/shop/sessions', '/shop/handovers'],
+        'gerant.site1@paindore.demo' => ['/production', $batch, '/stocks/shelf', '/shop/sales', '/shop/my-sales', $ticket, "{$ticket}/print", '/shop/sessions', '/shop/handovers'],
         'boulanger@paindore.demo' => ['/home', '/production/materials', '/production/todo', '/production/kneading', '/production/my-batches', '/production/stock', '/production/scraps', '/production/yields', $batch],
         'enfourneur@paindore.demo' => ['/home', '/production/oven', '/production/dispatch', '/production/my-batches', '/production/scraps', $batch],
         'responsable.production@paindore.demo' => ['/home', '/production', '/production/targets', '/production/orders', '/production/requests', '/alerts', $batch],
         // La caisse montre prix et totaux des tickets, jamais le chiffre d'affaires ; l'attendu, voir l'exception plus bas.
-        'caissiere.site1@paindore.demo' => ['/home', '/production/orders', '/shop/register', '/shop/sales', '/shop/my-sales', $ticket, '/shop/sessions', '/shop/handovers'],
+        'caissiere.site1@paindore.demo' => ['/home', '/production/orders', '/shop/register', '/shop/sales', '/shop/my-sales', $ticket, "{$ticket}/print", '/shop/sessions', '/shop/handovers'],
         'patissiere@paindore.demo' => ['/home', '/production/materials', '/production/todo', '/production/run', '/production/dispatch', '/production/expiries', '/production/scraps', '/production/stock'],
         'laitier@paindore.demo' => ['/home', '/production/dairy-requests', '/production/materials', '/production/run', '/production/dispatch', '/production/expiries', '/production/scraps', '/production/stock'],
     ];

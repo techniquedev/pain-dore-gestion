@@ -1,21 +1,20 @@
 import { SCREEN_ICONS } from '@/components/app/navigation';
-import { FormError } from '@/components/delivery/form-error';
+import { CancelSaleDialog } from '@/components/shop/cancel-sale-dialog';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
 import { Badge } from '@/shared/badge';
 import { type Column, DataTable } from '@/shared/data-table';
 import { EmptyState } from '@/shared/empty-state';
-import { Field, NativeSelect } from '@/shared/form';
+import { NativeSelect } from '@/shared/form';
 import { formatDateTime, formatFcfa } from '@/shared/format';
-import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
+import { OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { type Sale } from '@/types/sales';
 import { type SiteOption } from '@/types/stock';
-import { router, useForm } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { Receipt } from 'lucide-react';
-import { type FormEventHandler, useState } from 'react';
+import { useState } from 'react';
 
 interface Filters {
     date: string;
@@ -30,7 +29,7 @@ interface Props {
     sites: SiteOption[];
 }
 
-/** Boutique › Tickets : liste du jour, réimpression, annulation par le gérant ou la direction. */
+/** Boutique › Tickets : liste du jour, accès à la fiche, annulation par le gérant ou la direction. */
 export default function Sales({ history, filters, sites }: Props) {
     const [number, setNumber] = useState(filters.number);
     const [cancelling, setCancelling] = useState<Sale | null>(null);
@@ -49,14 +48,12 @@ export default function Sales({ history, filters, sites }: Props) {
             header: 'Ticket',
             cell: (s) => (
                 <span>
-                    <a
+                    <Link
                         href={route('shop.sales.show', s.id)}
-                        target="_blank"
-                        rel="noreferrer"
                         className="text-pd-accent hover:text-pd-accent-strong font-semibold whitespace-nowrap"
                     >
                         {s.number}
-                    </a>
+                    </Link>
                     <span className="text-pd-muted block text-xs tabular-nums">{formatDateTime(s.sold_at)}</span>
                 </span>
             ),
@@ -105,16 +102,24 @@ export default function Sales({ history, filters, sites }: Props) {
         },
         {
             key: 'actions',
-            header: <span className="sr-only">Actions</span>,
+            header: 'Actions',
             align: 'right',
-            cell: (s) =>
-                s.can_cancel && (
-                    <OnlineOnly>
-                        <Button size="sm" variant="outline" onClick={() => setCancelling(s)}>
-                            Annuler le ticket
-                        </Button>
-                    </OnlineOnly>
-                ),
+            cell: (s) => (
+                <span className="flex justify-end gap-2">
+                    <Button size="sm" variant="outline" asChild>
+                        <Link href={route('shop.sales.show', s.id)} aria-label={`Voir le ticket ${s.number}`}>
+                            Voir
+                        </Link>
+                    </Button>
+                    {s.can_cancel && (
+                        <OnlineOnly>
+                            <Button size="sm" variant="outline" aria-label={`Annuler le ticket ${s.number}`} onClick={() => setCancelling(s)}>
+                                Annuler
+                            </Button>
+                        </OnlineOnly>
+                    )}
+                </span>
+            ),
         },
     ];
 
@@ -190,54 +195,7 @@ export default function Sales({ history, filters, sites }: Props) {
                     </Button>
                 </div>
             )}
-            {cancelling && <CancelDialog sale={cancelling} onClose={() => setCancelling(null)} />}
+            {cancelling && <CancelSaleDialog sale={cancelling} onClose={() => setCancelling(null)} />}
         </AppLayout>
-    );
-}
-
-function CancelDialog({ sale, onClose }: { sale: Sale; onClose: () => void }) {
-    const { data, setData, post, processing, errors } = useForm({ reason: '' });
-    const formErrors = errors as Partial<Record<'reason' | 'action', string>>;
-
-    const submit: FormEventHandler = (e) => {
-        e.preventDefault();
-        post(route('shop.sales.cancel', sale.id), { preserveScroll: true, onSuccess: onClose });
-    };
-
-    return (
-        <Dialog open onOpenChange={(open) => !open && onClose()}>
-            <DialogContent>
-                <form onSubmit={submit} className="grid gap-5">
-                    <DialogHeader>
-                        <DialogTitle>Annuler le ticket {sale.number}</DialogTitle>
-                        <DialogDescription>
-                            Les articles reviennent en stock. Le client doit être remboursé de {formatFcfa(sale.total_amount)} ({sale.payment}).
-                        </DialogDescription>
-                    </DialogHeader>
-                    <OnlineFieldset>
-                        <FormError>{formErrors.action}</FormError>
-                        <Field id="cancel-reason" label="Motif" error={formErrors.reason}>
-                            <Input
-                                id="cancel-reason"
-                                required
-                                maxLength={500}
-                                value={data.reason}
-                                onChange={(e) => setData('reason', e.target.value)}
-                            />
-                        </Field>
-                    </OnlineFieldset>
-                    <DialogFooter className="gap-2">
-                        <Button type="button" variant="outline" onClick={onClose}>
-                            Garder le ticket
-                        </Button>
-                        <OnlineOnly>
-                            <Button type="submit" disabled={processing}>
-                                Annuler le ticket
-                            </Button>
-                        </OnlineOnly>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
     );
 }

@@ -68,9 +68,9 @@ La démo contient déjà des bons, des commandes, des demandes et des alertes. Q
 | Étape 7b | Compte : **gerant@paindore.demo** |
 |---|---|
 | **Aller sur** | `/shop/my-sales` |
-| **Faire** | 1. Filtrez par vendeur : **Boutiquier Boutique A (démo)**.<br>2. Sur `/shop/sales`, cliquez sur **Annuler le ticket** pour celui de l'étape 7a, confirmez, puis revenez sur « Mes ventes ». |
+| **Faire** | 1. Filtrez par vendeur : **Boutiquier Boutique A (démo)**.<br>2. Sur `/shop/sales`, cliquez sur le numéro du ticket de l'étape 7a (ou sur **Voir**) : sa fiche s'ouvre dans le même onglet.<br>3. Cliquez sur **Imprimer le ticket** : la version 80 mm s'ouvre dans un nouvel onglet. Fermez-le.<br>4. Sur la fiche, cliquez sur **Annuler le ticket**, saisissez le motif et confirmez. Le bouton **Annuler** de la liste fait la même chose.<br>5. Revenez à la liste et ouvrez l'autre ticket (12 croissants), puis retournez sur « Mes ventes ». |
 | **À saisir** | Motif = **Erreur de saisie** |
-| **Vérifier** | Les 2 lignes du ticket annulé sont barrées, avec le motif, et ne comptent pas dans les totaux.<br>L'autre ticket (12 croissants) n'a pas de bouton d'annulation : sa caisse est clôturée. |
+| **Vérifier** | La fiche montre numéro, date et heure, site, vendeur, lignes, paiement et état **Valide**. Après l'annulation : état **Annulé**, avec le motif, qui et quand.<br>Sur « Mes ventes », les 2 lignes du ticket annulé sont barrées, avec le motif, et ne comptent pas dans les totaux.<br>L'autre ticket (12 croissants) n'a pas de bouton **Annuler** dans la liste. Sur sa fiche, le bouton est grisé, avec « Caisse clôturée : annulation impossible ». |
 
 ## Bloc 3 : production
 

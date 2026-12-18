@@ -41,7 +41,10 @@ it('vend en espèces : prix du catalogue, monnaie à rendre, stock en baisse, ti
 
     $this->get('/shop/register')->assertInertia(fn (Assert $page) => $page->component('shop/register')
         ->where('lastSale.cash_change', 550)->where('products.0.stock', 7)->where('products.0.unit_price', 150));
-    $this->get("/shop/sales/{$sale->id}")->assertInertia(fn (Assert $page) => $page->component('shop/ticket')->where('sale.lines.0.line_total', 450));
+    $this->get("/shop/sales/{$sale->id}")->assertInertia(fn (Assert $page) => $page->component('shop/sale')
+        ->where('sale.lines.0', ['name' => DB::table('sale_lines')->value('name'), 'quantity' => 3, 'unit_price' => 150, 'line_total' => 450])
+        ->where('sale.status', 'completed')->where('sale.cash_received', 1000)->has('sale.cashier')->has('sale.site'));
+    $this->get("/shop/sales/{$sale->id}/print")->assertInertia(fn (Assert $page) => $page->component('shop/ticket')->where('sale.lines.0.line_total', 450));
 });
 
 it('ne fait jamais passer le stock sous zéro, même si le produit l’autorise', function () {
@@ -260,6 +263,32 @@ it('fige une caisse clôturée et n’ouvre aucune alerte quand le compte est ju
     $this->post('/shop/register/open', ['site_id' => saleSite(), 'opening_amount' => 0])->assertSessionHasNoErrors();
 });
 
+it('dit sur la fiche d’un ticket pourquoi il ne peut pas être annulé', function () {
+    shelve('PF-0001', '20');
+    openRegister();
+    [$cancelled, $closed] = [sellCash('PF-0001', 2, 300), sellCash('PF-0001', 1, 150)];
+    $expect = function (string $name, string $sale, ?string $block) {
+        saleAs($name);
+        $this->get("/shop/sales/{$sale}")->assertInertia(fn (Assert $page) => $page->component('shop/sale')
+            ->where('sale.can_cancel', $block === null)->where('sale.cancel_block', $block));
+    };
+    $reserved = 'Annulation réservée au gérant du site et à la direction.';
+
+    $expect('caissiere', $cancelled, $reserved);
+    $expect('directeur', $cancelled, null);
+    $expect('gerant', $cancelled, null);
+    $this->from("/shop/sales/{$cancelled}")->post("/shop/sales/{$cancelled}/cancel", ['reason' => 'Client parti'])->assertRedirect("/shop/sales/{$cancelled}");
+    $expect('gerant', $cancelled, 'Ticket déjà annulé.');
+    $this->get("/shop/sales/{$cancelled}")->assertInertia(fn (Assert $page) => $page->where('sale.cancel_reason', 'Client parti')
+        ->where('sale.cancelled_by', DB::table('users')->where('id', saleUser('gerant'))->value('name'))->whereNot('sale.cancelled_at', null));
+
+    saleAs('caissiere');
+    $this->post('/shop/register/close', ['counts' => ['10000' => 1, '100' => 1, '50' => 1]])->assertSessionHasNoErrors();
+    $expect('gerant', $closed, 'Caisse clôturée : annulation impossible.');
+    $expect('directeur', $closed, 'Caisse clôturée : annulation impossible.');
+    $expect('caissiere', $closed, $reserved);
+});
+
 it('laisse vendre le boutiquier et la caissière, sur leur site seulement', function () {
     shelve('PF-0001', '20');
     openRegister('boutiquier');
@@ -281,7 +310,9 @@ it('laisse vendre le boutiquier et la caissière, sur leur site seulement', func
     foreach (['boutiquier' => 1, 'caissiere' => 1, 'caissiere.site3' => 0, 'gerant' => 2, 'gerant.site1' => 0, 'directeur' => 2] as $name => $count) {
         saleAs($name);
         $this->get('/shop/sales')->assertInertia(fn (Assert $page) => $page->has('history.rows', $count));
-        $this->get("/shop/sales/{$sale}")->assertStatus(in_array($name, ['boutiquier', 'gerant', 'directeur'], true) ? 200 : 404);
+        foreach (["/shop/sales/{$sale}", "/shop/sales/{$sale}/print"] as $url) {
+            $this->get($url)->assertStatus(in_array($name, ['boutiquier', 'gerant', 'directeur'], true) ? 200 : 404);
+        }
     }
     saleAs('gerant');
     $this->get('/shop/sales?date=2026-01-01&number=000002')->assertInertia(fn (Assert $page) => $page->has('history.rows', 1)->where('history.rows.0.can_cancel', true));
@@ -295,7 +326,7 @@ it('refuse toute la caisse à l’agent commercial, même avec une session rest�
     $session = (string) DB::table('cash_sessions')->value('id');
 
     saleAs('agent.site2');
-    foreach (['/shop/register', '/shop/sales', "/shop/sales/{$sale}", '/shop/sessions', "/shop/sessions/{$session}/report", '/shop/handovers'] as $url) {
+    foreach (['/shop/register', '/shop/sales', "/shop/sales/{$sale}", "/shop/sales/{$sale}/print", '/shop/sessions', "/shop/sessions/{$session}/report", '/shop/handovers'] as $url) {
         $this->get($url)->assertForbidden();
     }
     $this->post('/shop/register/open', ['site_id' => saleSite(), 'opening_amount' => 0])->assertForbidden();

@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Tickets : liste, impression, annulation ; « Mes ventes » : produits vendus. */
+/** Tickets : liste, fiche, impression, annulation ; « Mes ventes » : produits vendus. */
 final class SaleController extends Controller
 {
     public function index(Request $request, SalesHistory $history, SalesAccess $access): Response
@@ -62,11 +62,16 @@ final class SaleController extends Controller
         ]);
     }
 
+    /** Fiche d'un ticket, dans l'application. */
     public function show(Request $request, string $sale, SalesHistory $history): Response
     {
-        $this->authorizeAny([Permissions::SALE_CREATE, Permissions::SALE_VIEW]);
+        return $this->ticket('shop/sale', $request, $sale, $history);
+    }
 
-        return Inertia::render('shop/ticket', ['sale' => $history->find($this->currentUser($request)->id, $sale) ?? abort(404)]);
+    /** Ticket de 80 mm, à imprimer. */
+    public function print(Request $request, string $sale, SalesHistory $history): Response
+    {
+        return $this->ticket('shop/ticket', $request, $sale, $history);
     }
 
     public function cancel(Request $request, string $sale, CancelSale $action): RedirectResponse
@@ -76,6 +81,13 @@ final class SaleController extends Controller
         $number = $action->handle($this->currentUser($request)->id, $sale, (string) $data['reason']);
 
         return back()->with('success', "Ticket {$number} annulé : les articles sont revenus en stock.");
+    }
+
+    private function ticket(string $page, Request $request, string $sale, SalesHistory $history): Response
+    {
+        $this->authorizeAny([Permissions::SALE_CREATE, Permissions::SALE_VIEW]);
+
+        return Inertia::render($page, ['sale' => $history->find($this->currentUser($request)->id, $sale) ?? abort(404)]);
     }
 
     /** @param list<string> $permissions */
