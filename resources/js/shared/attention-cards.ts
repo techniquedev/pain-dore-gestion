@@ -151,7 +151,7 @@ export function requestsCard(count: number): ActionCardData | null {
     };
 }
 
-/** Responsable de production : alertes de production ouvertes, tous sites. */
+/** Responsable de production : alertes de production ouvertes sur son site. */
 export function productionAlertsCard(count: number): ActionCardData | null {
     if (count <= 0) return null;
 

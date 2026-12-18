@@ -394,3 +394,19 @@ Cette section l'emporte sur la précédente pour le traitement des alertes de pr
 - **Réception de la production** (`/production/arrivals`) : inchangée. Elle ne demande ni lot ni DLC, qui viennent déjà du lot de production.
 
 **Migration** `delivery_lines_per_lot` : les bons en cours de livraison sont découpés d'après leurs lots sortis ; les bons déjà reçus ne changent pas.
+
+## 18/12/2026 : un responsable de production par site
+
+**Demandé.** Cette section l'emporte sur celles du 17/12/2026 qui donnaient au responsable de production tous les sites de production.
+
+- **Boulangerie et pâtisserie** : chaque site de production a son propre responsable de production (`production_manager`). Le site de son compte fixe ce qu'il voit et gère : lots et rendements, objectifs, demandes de matières (ateliers de ce site seulement), commandes, alertes de production. Le serveur refuse tout autre site, y compris pour déplacer une commande d'un site à l'autre.
+- **Direction** : elle voit et gère tous les sites, comme avant.
+- **Caissière** : inchangé. En l'absence du responsable, elle saisit une commande pour tout site de production.
+- **Produits laitiers** : toujours un seul producteur pour tous les sites. Les matières de son atelier sont demandées par le responsable du site de l'atelier, ou par la direction.
+- **Alertes** : une alerte de production va à la direction et au responsable du site de l'alerte. Pour un écart de réception (`dispatch_gap`), laitier ou non, c'est le **site qui reçoit**. S'il n'a pas de responsable (SITE-03), la direction seule la reçoit. Quand le lot vient d'un autre site, le responsable traite l'alerte sans pouvoir ouvrir la fiche du lot.
+- **Demande de matières** : la demande et son bon affichent « Depuis : Magasin général (SITE-01) » et « Vers : atelier · site ». Le bon d'une demande part toujours du magasin général vers l'atelier demandé ; le serveur le contrôle.
+- **Sortie sans demande** : le gérant peut toujours servir l'atelier de son site depuis un emplacement de ce site. Ce circuit n'a pas été retiré. **À confirmer par la cliente.**
+
+**Droits** : la permission `production.batch.view_all_sites` est supprimée (migration `production_manager_per_site`). Un compte existant garde seulement le site auquel il est rattaché : créer un compte pour chaque autre site de production.
+
+**Démo** : `responsable.production` (SITE-01) et `responsable.production.site2` (SITE-02).

@@ -66,6 +66,7 @@ it('réserve les montants en FCFA à la direction, sur tous les écrans', functi
         'boulanger@paindore.demo' => ['/home', '/production/materials', '/production/todo', '/production/kneading', '/production/my-batches', '/production/stock', '/production/scraps', '/production/yields', $batch],
         'enfourneur@paindore.demo' => ['/home', '/production/oven', '/production/dispatch', '/production/my-batches', '/production/scraps', $batch],
         'responsable.production@paindore.demo' => ['/home', '/production', '/production/targets', '/production/orders', '/production/requests', '/alerts', $batch],
+        'responsable.production.site2@paindore.demo' => ['/home', '/production', '/production/targets', '/production/orders', '/production/requests', '/alerts'],
         // La caisse montre prix et totaux des tickets, jamais le chiffre d'affaires ; l'attendu, voir l'exception plus bas.
         'caissiere.site1@paindore.demo' => ['/home', '/production/orders', '/shop/register', '/shop/sales', '/shop/my-sales', $ticket, "{$ticket}/print", '/shop/sessions', '/shop/handovers'],
         'patissiere@paindore.demo' => ['/home', '/production/materials', '/production/todo', '/production/run', '/production/dispatch', '/production/expiries', '/production/scraps', '/production/stock'],
@@ -264,10 +265,14 @@ it('réserve les écarts et les alertes à la direction, sauf les péremptions e
         $this->actingAs(User::query()->where('email', "{$name}@paindore.demo")->firstOrFail())->get('/alerts')->assertForbidden();
     }
     expect(propsFor('directeur@paindore.demo', '/alerts')['alerts'])->toHaveCount(7);
-    // Le responsable de production : il lit et traite la production de tous les sites, ni livraisons ni caisse.
+    // Le responsable de production : il lit et traite la production de son site, ni livraisons ni caisse. L'écart de pain compté par SITE-03, sans production, reste à la direction.
+    $gap = propsFor('responsable.production.site2@paindore.demo', '/alerts')['alerts'];
+    expect($gap)->toHaveCount(1)->and($gap[0]['detail'])->toContain('80 envoyés, 78 reçus')->and($gap[0]['site'])->toStartWith('SITE-02');
     $production = propsFor('responsable.production@paindore.demo', '/alerts')['alerts'];
-    expect(array_column($production, 'subject_type'))->toBe(array_fill(0, 5, 'production_batch'));
+    expect(array_column($production, 'subject_type'))->toBe(array_fill(0, 3, 'production_batch'))
+        ->and(array_unique(array_column($production, 'site')))->toBe(['SITE-01 · Unité de production et magasin général']);
     expect(array_unique(array_column($production, 'can_handle')))->toBe([true]);
+    $this->post("/alerts/{$gap[0]['id']}/take")->assertForbidden();
     foreach (DB::table('alerts')->whereIn('type', ['gap', 'handover_gap'])->pluck('id') as $reserved) {
         $this->post("/alerts/{$reserved}/take")->assertForbidden();
         $this->post("/alerts/{$reserved}/close", ['comment' => 'Vu'])->assertForbidden();
@@ -292,7 +297,7 @@ it('cache au gérant les quantités livrées par le producteur laitier, et ne lu
     expect(array_unique(array_column(propsFor('laitier@paindore.demo', $url)['requests'], 'status')))->toEqualCanonicalizing(['approved', 'done'])
         ->and(propsFor('directeur@paindore.demo', $url)['requests'])->toHaveCount(4)
         ->and(allKeys(propsFor('directeur@paindore.demo', $url)))->toContain('delivered');
-    foreach (['responsable.production', 'patissiere', 'agent.site2', 'magasinier.central', 'caissiere'] as $name) {
+    foreach (['responsable.production', 'responsable.production.site2', 'patissiere', 'agent.site2', 'magasinier.central', 'caissiere'] as $name) {
         $this->actingAs(User::query()->where('email', "{$name}@paindore.demo")->firstOrFail())->get($url)->assertForbidden();
     }
 });

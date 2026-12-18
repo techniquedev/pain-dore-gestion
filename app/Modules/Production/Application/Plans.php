@@ -27,13 +27,19 @@ final class Plans
         private readonly ProductionBook $book,
     ) {}
 
+    /** @return list<array<string, mixed>> objectifs des sites que l'utilisateur pilote */
+    public function targets(string $userId, string $day): array
+    {
+        return $this->day($day, array_map(fn (array $s) => $s['lines'], $this->sites($userId, Permissions::TARGET_MANAGE)));
+    }
+
     /**
      * Par site de production et par produit : objectif, réel (pièces conformes du jour), écart, en cours, commandé.
      *
-     * @param  array<string, list<string>>|null  $only  site => lignes ; null : tous les sites, toutes leurs lignes
+     * @param  array<string, list<string>>  $only  site => lignes
      * @return list<array<string, mixed>>
      */
-    public function day(string $day, ?array $only = null): array
+    private function day(string $day, array $only): array
     {
         $finished = $this->products->finishedProducts();
         $targets = $this->sums(DB::table('production_targets')->where('target_on', $day), 'site_id', 'quantity');
@@ -45,7 +51,7 @@ final class Plans
 
         $result = [];
         foreach ($this->book->productionSites() as $site) {
-            $lines = $only === null ? $site['lines'] : array_values(array_intersect($site['lines'], $only[$site['id']] ?? []));
+            $lines = array_values(array_intersect($site['lines'], $only[$site['id']] ?? []));
             if ($lines === []) {
                 continue;
             }
@@ -68,22 +74,26 @@ final class Plans
         return $result;
     }
 
-    /** @return list<array<string, mixed>> commandes : toutes pour qui les gère, sinon celles que l'utilisateur a saisies */
+    /** @return list<array<string, mixed>> commandes des sites que l'utilisateur gère, et, pour une caissière, celles qu'elle a saisies */
     public function orders(string $userId): array
     {
-        $all = $this->authorizer->holdsAnywhere($userId, Permissions::ORDER_MANAGE);
+        $managed = $this->book->sitesWith($userId, Permissions::ORDER_MANAGE);
+        $creates = $this->authorizer->holdsAnywhere($userId, Permissions::ORDER_CREATE);
 
-        return $this->rows(DB::table('production_orders as o')->when(! $all, fn (Builder $q) => $q->where('o.created_by', $userId))
+        return $this->rows(DB::table('production_orders as o')
+            ->when(! $this->authorizer->allows($userId, Permissions::ALL_SITES), fn (Builder $q) => $q->where(fn (Builder $w) => $w->whereIn('o.site_id', $managed)
+                ->when($creates, fn (Builder $c) => $c->orWhere('o.created_by', $userId))))
             ->orderByRaw("CASE WHEN o.status = 'open' THEN 0 WHEN o.status = 'ready' THEN 1 ELSE 2 END")->orderBy('o.deliver_on'));
     }
 
     /** @return array{sites: list<array{id: string, label: string, lines: list<string>}>, products: list<array{id: string, title: string, line: string}>} */
-    public function orderForm(): array
+    public function orderForm(string $userId): array
     {
         $lines = array_column(ProductionLine::planned(), 'value');
 
         return [
-            'sites' => array_values($this->book->productionSites()),
+            // La caissière choisit tout site de production ; le responsable, le sien.
+            'sites' => array_values($this->authorizer->holdsAnywhere($userId, Permissions::ORDER_CREATE) ? $this->book->productionSites() : $this->sites($userId, Permissions::ORDER_MANAGE)),
             'products' => array_values(array_map(fn (ProductStockInfo $p) => ['id' => $p->id, 'title' => $p->title(), 'line' => (string) $p->productionLine],
                 array_filter($this->products->finishedProducts(), fn (ProductStockInfo $p) => in_array($p->productionLine, $lines, true)))),
         ];
@@ -114,6 +124,12 @@ final class Plans
     public function openOrderCount(string $userId): int
     {
         return $this->openOrders($this->scope($userId))->count();
+    }
+
+    /** @return array<string, array{id: string, label: string, lines: list<string>}> sites de production où l'utilisateur a ce droit */
+    private function sites(string $userId, string $permission): array
+    {
+        return array_intersect_key($this->book->productionSites(), array_flip($this->book->sitesWith($userId, $permission)));
     }
 
     /** @return array<string, list<string>> site => lignes opérées par l'utilisateur */

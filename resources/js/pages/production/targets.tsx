@@ -15,7 +15,7 @@ import { type PlanSite } from '@/types/production';
 import { router, useForm } from '@inertiajs/react';
 import { type FormEventHandler } from 'react';
 
-/** Responsable de production : objectif par site et par produit, comparé aux pièces conformes du jour. */
+/** Responsable de production (son site) ou direction (tous) : objectif par site et par produit, comparé aux pièces conformes du jour. */
 export default function Targets({ day, today, sites }: { day: string; today: string; sites: PlanSite[] }) {
     return (
         <AppLayout title="Objectifs du jour">

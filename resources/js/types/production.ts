@@ -21,6 +21,8 @@ export interface Issue {
     from: string;
     workshop: string;
     workshop_code: string;
+    /** Site de l'atelier. */
+    site: string;
     created_at: string;
     created_by: string | null;
     decided_at: string | null;
@@ -197,6 +199,8 @@ export interface MaterialRequest {
     number: string;
     status: 'requested' | 'prepared' | 'received' | 'cancelled';
     status_label: string;
+    /** Lieu de départ : « Magasin général (SITE-01) ». */
+    from: string;
     workshop: string;
     workshop_id: string;
     site: string;

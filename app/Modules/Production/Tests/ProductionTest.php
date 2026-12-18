@@ -410,7 +410,8 @@ it('ouvre chaque écran au bon rôle, sans montant ni alerte pour les opérateur
     $allowed = [
         'boulanger' => $baker, 'patissiere' => ['/production/materials', ...$pastry], 'magasinier.central' => ['/stocks/issues'],
         'directeur' => [...$manager, '/stocks/issues'], 'gerant.site1' => [...$view, '/stocks/issues', '/production/arrivals'],
-        'caissiere' => ['/production/orders'], 'achats' => [], 'enfourneur' => $oven, 'responsable.production' => $manager, 'agent.site3' => ['/production/arrivals'],
+        'caissiere' => ['/production/orders'], 'achats' => [], 'enfourneur' => $oven, 'responsable.production' => $manager,
+        'responsable.production.site2' => array_values(array_diff($manager, ["/production/batches/{$batch}"])), 'agent.site3' => ['/production/arrivals'],
         'gerant' => ['/production', '/stocks/issues', '/production/arrivals'],                                                 // autre site
     ];
     $forbidden = [...MoneyGuard::FIELDS, 'amount', 'low_yield', 'high_scrap', 'minimum', 'expected', 'alerts', 'thresholds'];
@@ -424,7 +425,7 @@ it('ouvre chaque écran au bon rôle, sans montant ni alerte pour les opérateur
                 continue;
             }
             $response->assertOk();
-            // Le responsable de production lit les dépassements de seuil.
+            // Le responsable de production lit les dépassements de seuil de son site ; celui de SITE-02 n'en reçoit aucun ici.
             if (! in_array($name, ['directeur', 'responsable.production'], true)) {
                 $response->assertInertia(function (Assert $page) use ($forbidden, $name, $url) {
                     $props = array_filter($page->toArray()['props'], fn ($v) => $v !== null);
@@ -450,7 +451,7 @@ it('réserve les photos de rebut à qui voit le lot', function () {
     prodBake($batch, [['id' => prodLine($batch), 'good' => 399, 'scraps' => [prodScrap(1)]]]);
     $url = "/production/batches/{$batch}/scraps/".DB::table('production_scraps')->value('id').'/photo';
 
-    foreach (['boulanger' => 200, 'directeur' => 200, 'gerant.site1' => 200, 'enfourneur' => 200, 'responsable.production' => 200, 'gerant' => 404, 'patissiere' => 404, 'caissiere' => 404] as $name => $status) {
+    foreach (['boulanger' => 200, 'directeur' => 200, 'gerant.site1' => 200, 'enfourneur' => 200, 'responsable.production' => 200, 'responsable.production.site2' => 404, 'gerant' => 404, 'patissiere' => 404, 'caissiere' => 404] as $name => $status) {
         prodAs($name);
         $this->get($url)->assertStatus($status);
     }

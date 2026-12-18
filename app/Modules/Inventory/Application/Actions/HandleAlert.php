@@ -14,7 +14,7 @@ use App\Modules\Shared\Domain\BusinessRuleViolation;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 
-/** Traitement d'une alerte : prise en charge, puis clôture avec un commentaire. La direction les traite toutes, le responsable de production celles de production. */
+/** Traitement d'une alerte : prise en charge, puis clôture avec un commentaire. La direction les traite toutes, le responsable de production celles de production de ses sites. */
 final class HandleAlert
 {
     public function __construct(
@@ -50,8 +50,8 @@ final class HandleAlert
         Transaction::run(function () use ($actorId, $alertId, $to, $from, $extra) {
             $alert = DB::table('alerts')->where('id', $alertId)->lockForUpdate()->first()
                 ?? throw new BusinessRuleViolation('Alerte inconnue.');
-            if (! $this->alerts->canHandle($actorId, (string) $alert->type)) {
-                throw new AuthorizationException('Permission refusée : cette alerte est réservée à la direction.');
+            if (! $this->alerts->canHandle($actorId, (string) $alert->type, (string) $alert->site_id)) {
+                throw new AuthorizationException('Permission refusée : cette alerte ne relève pas de vos sites ou est réservée à la direction.');
             }
             $status = AlertStatus::from((string) $alert->status);
             if (! in_array($status, $from, true)) {

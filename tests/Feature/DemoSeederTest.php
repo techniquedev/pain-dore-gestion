@@ -21,7 +21,7 @@ it('crée le jeu de démonstration et reste idempotent', function () {
     $this->seed(DemoSeeder::class);
 
     expect($first)->toBe([
-        'sites' => 4, 'users' => 20, 'user_site_roles' => 20, 'units' => 16, 'product_categories' => 6,
+        'sites' => 4, 'users' => 21, 'user_site_roles' => 21, 'units' => 16, 'product_categories' => 6,
         'products' => 28, 'product_prices' => 30, 'warehouses' => 15, 'stock_transfers' => 2, 'alerts' => 7,
         'material_requests' => 8, 'workshop_issues' => 7, 'production_batches' => 8, 'production_scraps' => 6,
         'production_dispatches' => 11, 'production_targets' => 8, 'production_orders' => 2, 'dairy_requests' => 4, 'stock_movements' => 193,
@@ -114,6 +114,9 @@ it('prépare trois jours de production sur SITE-01 et une journée sur SITE-02, 
         // Un envoi attend SITE-01 ; les deux sites de production ont leur enfourneur.
         ->and(DB::table('production_dispatches')->where('status', 'sent')->count())->toBe(1)
         ->and(DB::table('users')->where('email', 'like', 'enfourneur%')->count())->toBe(2)
+        // Chaque site de production a son responsable, seul auteur des demandes de son site.
+        ->and(DB::table('material_requests as r')->join('sites as s', 's.id', '=', 'r.site_id')->join('users as u', 'u.id', '=', 'r.created_by')->orderBy('s.code')->distinct()->pluck('u.email', 's.code')->all())
+        ->toBe(['SITE-01' => 'responsable.production@paindore.demo', 'SITE-02' => 'responsable.production.site2@paindore.demo'])
         ->and(now()->diffInMinutes(Carbon\Carbon::createFromTimestamp(time()), true))->toBeLessThan(1);      // horloge rendue
 });
 

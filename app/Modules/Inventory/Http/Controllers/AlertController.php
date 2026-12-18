@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Pilotage › Alertes : la direction les voit et les traite toutes ; le gérant lit les péremptions et les écarts de fond de ses sites, le responsable de production lit et traite les alertes de production. */
+/** Pilotage › Alertes : la direction les voit et les traite toutes ; le gérant lit les péremptions et les écarts de fond de ses sites, le responsable de production lit et traite les alertes de production de son site. */
 final class AlertController extends Controller
 {
     public function index(Request $request, Alerts $alerts): Response
@@ -45,7 +45,7 @@ final class AlertController extends Controller
         return back()->with('success', 'Alerte close.');
     }
 
-    /** Le type de l'alerte est contrôlé par l'Action : hors direction, celles de production seulement. */
+    /** Le type et le site de l'alerte sont contrôlés par l'Action : hors direction, celles de production de ses sites seulement. */
     private function authorizeHandling(): void
     {
         abort_unless(Gate::any([Permissions::ALERT_MANAGE, Permissions::PRODUCTION_ALERT_MANAGE]), 403);

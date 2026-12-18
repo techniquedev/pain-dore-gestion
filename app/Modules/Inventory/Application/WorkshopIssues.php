@@ -118,11 +118,12 @@ final class WorkshopIssues
             ->whereIn("i.{$column}", $ids)
             ->orderByRaw("CASE WHEN i.status = 'issued' THEN 0 ELSE 1 END")->orderByDesc('i.created_at')->orderByDesc('i.number')->limit(200)
             ->leftJoin('material_requests as r', 'r.id', '=', 'i.request_id')
-            ->get(['i.*', 'f.name as from_name', 'w.name as workshop_name', 'w.code as workshop_code', 'w.type as workshop_type', 'r.number as request_number']);
+            ->get(['i.*', 'f.name as from_name', 'f.site_id as from_site', 'w.name as workshop_name', 'w.site_id as workshop_site', 'w.code as workshop_code', 'w.type as workshop_type', 'r.number as request_number']);
         $lines = DB::table('workshop_issue_lines as l')->leftJoin('stock_lots as s', 's.id', '=', 'l.lot_id')
             ->whereIn('l.issue_id', $rows->pluck('id')->all())->orderBy('l.position')->get(['l.*', 's.lot_number', 's.expires_on']);
         $infos = $this->products->stockInfos(array_values($lines->map(fn (stdClass $l) => (string) $l->product_id)->unique()->all()));
         $names = $this->accounts->names(array_values($rows->pluck('created_by')->merge($rows->pluck('decided_by'))->filter()->map(fn ($id) => (string) $id)->unique()->all()));
+        $sites = array_column($this->sites->all(), null, 'id');
         $iso = fn (string $at) => CarbonImmutable::parse($at, 'UTC')->toIso8601ZuluString();
 
         return array_values($rows->map(fn (stdClass $i) => [
@@ -130,9 +131,10 @@ final class WorkshopIssues
             'number' => (string) $i->number,
             'status' => (string) $i->status,
             'status_label' => IssueStatus::from((string) $i->status)->label(),
-            'from' => (string) $i->from_name,
+            'from' => $i->from_name.(isset($sites[(string) $i->from_site]) ? " ({$sites[(string) $i->from_site]['code']})" : ''),
             'workshop' => (string) $i->workshop_name,
             'workshop_code' => (string) $i->workshop_code,
+            'site' => isset($sites[(string) $i->workshop_site]) ? "{$sites[(string) $i->workshop_site]['code']} · {$sites[(string) $i->workshop_site]['name']}" : '',
             'created_at' => $iso((string) $i->created_at),
             'created_by' => $names[(string) $i->created_by] ?? null,
             'decided_at' => $i->decided_at === null ? null : $iso((string) $i->decided_at),

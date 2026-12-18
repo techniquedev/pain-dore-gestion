@@ -9,6 +9,7 @@ use App\Modules\Identity\Application\Authorizer;
 use App\Modules\Identity\Application\Sites;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Inventory\Domain\AlertStatus;
+use App\Modules\Shared\Application\Contracts\BatchAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +19,7 @@ use stdClass;
  * Lecture des alertes. list() et openCount() sont réservées à la direction : l'appelant
  * vérifie inventory.alert.manage. Le gérant ne lit que les péremptions et les écarts de fond à
  * l'ouverture des caisses de ses sites ; le responsable de production lit et traite
- * les alertes de production de tous les sites (inventory.alert.manage_production).
+ * les alertes de production de ses sites (inventory.alert.manage_production).
  */
 final class Alerts
 {
@@ -33,7 +34,7 @@ final class Alerts
         'dough_gap' => 'Pâtons non retrouvés', 'dispatch_gap' => 'Écart sur la production reçue',
     ];
 
-    /** Lues et traitées par le responsable de production, pour tous les sites. */
+    /** Lues et traitées par le responsable de production du site de l'alerte ; pour un écart de réception, le site qui reçoit. */
     private const PRODUCTION = ['low_yield', 'scrap_rate', 'recipe_gap', 'consumption_gap', 'unissued_consumption', 'dough_gap', 'dispatch_gap'];
 
     private const EXPIRY = ['expiry_j2', 'expiry_j1'];
@@ -42,7 +43,7 @@ final class Alerts
 
     private const SEVERITIES = ['high' => 'Élevée', 'medium' => 'Moyenne'];
 
-    public function __construct(private readonly Sites $sites, private readonly Accounts $accounts, private readonly Authorizer $authorizer) {}
+    public function __construct(private readonly Sites $sites, private readonly Accounts $accounts, private readonly Authorizer $authorizer, private readonly BatchAccess $batches) {}
 
     public function openCount(?string $siteId = null): int
     {
@@ -59,9 +60,8 @@ final class Alerts
     }
 
     /**
-     * Alertes hors direction : péremptions (inventory.expiry.view) et écarts de fond (sales.session.close_other) de ses
-     * sites, production de tous les sites (inventory.alert.view_production). Seules
-     * ces dernières se traitent, avec inventory.alert.manage_production.
+     * Alertes hors direction, de ses sites : péremptions (inventory.expiry.view), écarts de fond
+     * (sales.session.close_other) et production (inventory.alert.view_production). Seules ces dernières se traitent, avec inventory.alert.manage_production.
      *
      * @return list<array<string, mixed>>
      */
@@ -70,14 +70,14 @@ final class Alerts
         return $this->rows(DB::table('alerts as a')->where(fn (Builder $q) => $q
             ->where(fn (Builder $q) => $q->whereIn('a.type', self::EXPIRY)->whereIn('a.site_id', $this->siteIds($userId, Permissions::EXPIRY_VIEW)))
             ->orWhere(fn (Builder $q) => $q->where('a.type', self::OPENING)->whereIn('a.site_id', $this->siteIds($userId, Permissions::SESSION_CLOSE)))
-            ->when($this->readsProduction($userId), fn (Builder $q) => $q->orWhereIn('a.type', self::PRODUCTION))), 200, $userId);
+            ->orWhere(fn (Builder $q) => $q->whereIn('a.type', self::PRODUCTION)->whereIn('a.site_id', $this->siteIds($userId, Permissions::PRODUCTION_ALERT_VIEW)))), 200, $userId);
     }
 
-    /** La direction traite toutes les alertes ; le responsable de production, celles de production. */
-    public function canHandle(string $userId, string $type): bool
+    /** La direction traite toutes les alertes ; le responsable de production, celles de production de ses sites. */
+    public function canHandle(string $userId, string $type, string $siteId): bool
     {
         return $this->authorizer->allows($userId, Permissions::ALERT_MANAGE)
-            || (in_array($type, self::PRODUCTION, true) && $this->authorizer->holdsAnywhere($userId, Permissions::PRODUCTION_ALERT_MANAGE));
+            || (in_array($type, self::PRODUCTION, true) && $this->authorizer->allows($userId, Permissions::PRODUCTION_ALERT_MANAGE, $siteId));
     }
 
     public function openExpiries(string $userId): int
@@ -93,12 +93,8 @@ final class Alerts
 
     public function openProduction(string $userId): int
     {
-        return $this->readsProduction($userId) ? DB::table('alerts')->whereIn('type', self::PRODUCTION)->where('status', '<>', AlertStatus::Closed->value)->count() : 0;
-    }
-
-    private function readsProduction(string $userId): bool
-    {
-        return $this->authorizer->holdsAnywhere($userId, Permissions::PRODUCTION_ALERT_VIEW);
+        return DB::table('alerts')->whereIn('type', self::PRODUCTION)->where('status', '<>', AlertStatus::Closed->value)
+            ->whereIn('site_id', $this->siteIds($userId, Permissions::PRODUCTION_ALERT_VIEW))->count();
     }
 
     private function expiryQuery(string $userId): Builder
@@ -121,6 +117,8 @@ final class Alerts
         $rows = $query->orderByDesc('a.created_at')->orderByDesc('a.number')->limit($limit)->get();
         $names = $this->accounts->names(array_values(array_unique($rows->pluck('handled_by')->filter()->map(fn ($id) => (string) $id)->all())));
         $sites = array_column($this->sites->all(), null, 'id');
+        // Un envoi reçu d'un autre site : l'alerte se lit, la fiche du lot reste à ce site.
+        $batches = $readerId === null ? [] : $this->batches->readable($readerId, array_values(array_unique($rows->where('subject_type', 'production_batch')->map(fn (stdClass $a) => (string) $a->subject_id)->all())));
 
         return array_values($rows->map(fn (stdClass $a) => [
             'id' => (string) $a->id,
@@ -133,9 +131,10 @@ final class Alerts
             'subject_type' => (string) $a->subject_type,   // transfer, production_batch, workshop_day, stock_lot, cash_session ou cash_remittance
             'subject_id' => (string) $a->subject_id,
             'subject_number' => (string) $a->subject_number,
+            'can_open' => $readerId === null || $a->subject_type !== 'production_batch' || in_array((string) $a->subject_id, $batches, true),
             'site' => isset($sites[$a->site_id]) ? "{$sites[$a->site_id]['code']} · {$sites[$a->site_id]['name']}" : '',
             'detail' => (string) $a->detail,
-            'can_handle' => $a->status !== AlertStatus::Closed->value && ($readerId === null || $this->canHandle($readerId, (string) $a->type)),
+            'can_handle' => $a->status !== AlertStatus::Closed->value && ($readerId === null || $this->canHandle($readerId, (string) $a->type, (string) $a->site_id)),
             'closing_comment' => $a->closing_comment,
             'handled_by' => $names[(string) $a->handled_by] ?? null,
             'created_at' => CarbonImmutable::parse((string) $a->created_at, 'UTC')->toIso8601ZuluString(),

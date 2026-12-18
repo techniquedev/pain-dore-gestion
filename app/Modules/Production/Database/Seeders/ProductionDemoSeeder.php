@@ -36,8 +36,8 @@ use Illuminate\Support\Facades\Storage;
 
 /**
  * Circuit de production des deux sites de production de la démonstration (décision du 17/12/2026), joué par les
- * Actions avec les comptes de démonstration, à leur date : demande du responsable de production, bon du magasinier
- * général, pâtons du boulanger, four et répartition de l'enfourneur, réception par les sites.
+ * Actions avec les comptes de démonstration, à leur date : demande du responsable de production du site, bon du
+ * magasinier général, pâtons du boulanger, four et répartition de l'enfourneur, réception par les sites.
  * SITE-01, un bon de 3 jours pour la boulangerie :
  * - J-3 : pétrissée normale, pains répartis entre SITE-01 et SITE-02 ;
  * - J-2 : pétrissée sous 400 EPS par sac (alerte) ; SITE-03 compte 5 pains de moins (alerte) ;
@@ -98,7 +98,7 @@ final class ProductionDemoSeeder extends Seeder
 
     public function run(): void
     {
-        foreach (['directeur', 'responsable.production', 'magasinier.central', 'boulanger', 'enfourneur', 'patissiere', 'boulanger.site2', 'enfourneur.site2',
+        foreach (['directeur', 'responsable.production', 'responsable.production.site2', 'magasinier.central', 'boulanger', 'enfourneur', 'patissiere', 'boulanger.site2', 'enfourneur.site2',
             'patissiere.site2', 'laitier', 'gerant', 'gerant.site1', 'agent.site3', 'caissiere'] as $account) {
             $id = $this->accounts->idByEmail("{$account}@paindore.demo");
             if ($id === null) {
@@ -171,7 +171,7 @@ final class ProductionDemoSeeder extends Seeder
                 $this->toOven('enfourneur', $batch);
                 $this->prepared(self::BAKERY, self::DOUGH);
 
-                // SITE-02 : mêmes étapes, sous le même responsable de production et le même magasinier général.
+                // SITE-02 : mêmes étapes, avec son propre responsable de production et le même magasinier général.
                 $this->issued('boulanger.site2', 'SITE-02/workshop_bakery', self::DOUGH);
                 $batch = $this->kneading('boulanger.site2', ['PF-0001' => 800, 'PF-0002' => 450], workshop: 'SITE-02/workshop_bakery');
                 $this->dough->hand($this->users['boulanger.site2'], $batch);
@@ -191,6 +191,12 @@ final class ProductionDemoSeeder extends Seeder
         } finally {
             Date::setTestNow($frozen);
         }
+    }
+
+    /** Responsable de production du site. */
+    private function planner(string $site): string
+    {
+        return $this->users[$site === 'SITE-02' ? 'responsable.production.site2' : 'responsable.production'];
     }
 
     private function site(string $code): string
@@ -226,7 +232,7 @@ final class ProductionDemoSeeder extends Seeder
     }
 
     /**
-     * Demande du responsable de production, en quantités d'un jour.
+     * Demande du responsable de production du site, en quantités d'un jour.
      *
      * @param  array<string, string>  $daily
      */
@@ -234,7 +240,7 @@ final class ProductionDemoSeeder extends Seeder
     {
         $today = CarbonImmutable::now((string) config('pain_dore.timezone_display', 'Africa/Porto-Novo'))->format('Y-m-d');
 
-        return $this->request->handle($this->users['responsable.production'], $this->warehouses[$workshop], $today, $days, $this->lines($daily, $days))['id'];
+        return $this->request->handle($this->planner(substr($workshop, 0, 7)), $this->warehouses[$workshop], $today, $days, $this->lines($daily, $days))['id'];
     }
 
     /**
@@ -258,7 +264,7 @@ final class ProductionDemoSeeder extends Seeder
     private function goals(string $site, array $quantities): void
     {
         $today = CarbonImmutable::now((string) config('pain_dore.timezone_display', 'Africa/Porto-Novo'))->format('Y-m-d');
-        $this->targets->handle($this->users['responsable.production'], $this->site($site), $today, $this->pieces($quantities));
+        $this->targets->handle($this->planner($site), $this->site($site), $today, $this->pieces($quantities));
     }
 
     /**

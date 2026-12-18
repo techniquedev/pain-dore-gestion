@@ -98,6 +98,8 @@ export interface AlertRow {
     subject_type: 'transfer' | 'production_batch' | 'workshop_day' | 'stock_lot' | 'cash_session' | 'cash_remittance';
     subject_id: string;
     subject_number: string;
+    /** Faux pour un lot fabriqué sur un autre site que ceux du lecteur. */
+    can_open: boolean;
     site: string;
     detail: string;
     /** Ouverte, et de celles que l'utilisateur peut traiter. */

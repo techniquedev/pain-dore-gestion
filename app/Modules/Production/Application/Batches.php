@@ -12,6 +12,7 @@ use App\Modules\Production\Domain\BatchStatus;
 use App\Modules\Production\Domain\Gap;
 use App\Modules\Production\Domain\ProductionLine;
 use App\Modules\Production\Domain\ScrapReason;
+use App\Modules\Shared\Application\Contracts\BatchAccess;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
 use App\Modules\Shared\Domain\Decimal;
 use Carbon\CarbonImmutable;
@@ -21,9 +22,9 @@ use stdClass;
 
 /**
  * Lecture des lots. Aucun montant. Les dépassements de seuil (« low_yield »,
- * « high_scrap ») ne sont envoyés qu'à qui lit les alertes de production : direction, responsable de production.
+ * « high_scrap ») ne sont envoyés qu'à qui lit les alertes de production du site : direction, responsable de production.
  */
-final class Batches
+final class Batches implements BatchAccess
 {
     public function __construct(
         private readonly Authorizer $authorizer,
@@ -199,7 +200,7 @@ final class Batches
         $run = DB::table('production_runs')->where('id', $batch->run_id)->first();
         $inputs = DB::table('production_run_inputs')->where('run_id', $batch->run_id)->orderBy('id')->get();
         $infos = $this->products->stockInfos(array_values($inputs->map(fn (stdClass $i) => (string) $i->product_id)->all()));
-        $director = $this->readsAlerts($userId);
+        $director = $this->readsAlerts($userId, (string) $batch->site_id);
         $scraps = DB::table('production_scraps as s')->join('production_batch_lines as l', 'l.id', '=', 's.batch_line_id')
             ->where('l.batch_id', $batchId)->orderBy('s.id')->get(['s.*']);
 
@@ -227,10 +228,10 @@ final class Batches
         ];
     }
 
-    /** Seuils dépassés et théorique : direction et responsable de production. */
-    private function readsAlerts(string $userId): bool
+    /** Seuils dépassés et théorique : direction et responsable de production du site. */
+    private function readsAlerts(string $userId, string $siteId): bool
     {
-        return $this->authorizer->allows($userId, Permissions::ALERT_MANAGE) || $this->authorizer->holdsAnywhere($userId, Permissions::PRODUCTION_ALERT_VIEW);
+        return $this->authorizer->allows($userId, Permissions::ALERT_MANAGE, $siteId) || $this->authorizer->allows($userId, Permissions::PRODUCTION_ALERT_VIEW, $siteId);
     }
 
     public function photoPath(string $userId, string $batchId, string $scrapId): ?string
@@ -262,11 +263,17 @@ final class Batches
         return $only === null ? $sites : array_values(array_intersect($sites, [$only]));
     }
 
+    /** {@inheritDoc} */
+    public function readable(string $userId, array $batchIds): array
+    {
+        return array_values(array_filter($batchIds, fn (string $id) => $this->visible($userId, $id) !== null));
+    }
+
     private function visible(string $userId, string $batchId): ?stdClass
     {
         $batch = DB::table('production_batches')->where('id', $batchId)->first();
 
-        return $batch !== null && ($this->book->allows($userId, Permissions::PRODUCTION_VIEW, (string) $batch->site_id) || $this->operates($userId, $batch)) ? $batch : null;
+        return $batch !== null && ($this->authorizer->allows($userId, Permissions::PRODUCTION_VIEW, (string) $batch->site_id) || $this->operates($userId, $batch)) ? $batch : null;
     }
 
     private function operates(string $userId, stdClass $batch): bool
@@ -293,9 +300,8 @@ final class Batches
         $infos = $this->products->stockInfos(array_values($lines->flatten(1)->map(fn (stdClass $l) => (string) $l->product_id)->unique()->all()));
         $names = $this->accounts->names(array_values($rows->pluck('kneaded_by')->merge($rows->pluck('baked_by'))->merge($rows->pluck('oven_by'))->filter()->map(fn ($id) => (string) $id)->unique()->all()));
         $sites = array_column($this->sites->all(), 'code', 'id');
-        $director = $this->readsAlerts($userId);
 
-        return array_values($rows->map(function (stdClass $b) use ($lines, $infos, $names, $sites, $director) {
+        return array_values($rows->map(function (stdClass $b) use ($userId, $lines, $infos, $names, $sites) {
             $number = fn ($v) => $v === null ? null : Decimal::trim((string) $v);
             $percent = $b->scrap_total === null ? null : Gap::percent((int) $b->scrap_total, (int) $b->good_total + (int) $b->scrap_total);
 
@@ -332,7 +338,7 @@ final class Batches
                     'received' => $l->received_quantity === null ? null : (int) $l->received_quantity,
                     'good' => $l->good_quantity === null ? null : (int) $l->good_quantity,
                 ])->all()),
-            ] + ($director ? [
+            ] + ($this->readsAlerts($userId, (string) $b->site_id) ? [
                 'low_yield' => $b->yield_per_bag !== null && Decimal::compare((string) $b->yield_per_bag, (string) $b->min_yield) < 0,
                 'high_scrap' => $percent !== null && $b->max_scrap_percent !== null && Decimal::compare($percent, (string) $b->max_scrap_percent) > 0,
             ] : []);

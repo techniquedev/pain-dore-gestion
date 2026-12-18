@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Modules\Production;
 
+use App\Modules\Production\Application\Batches;
 use App\Modules\Production\Application\Thresholds;
 use App\Modules\Production\Infrastructure\Console\CheckConsumptionCommand;
 use App\Modules\Production\Infrastructure\ProductionProductUsage;
+use App\Modules\Shared\Application\Contracts\BatchAccess;
 use App\Modules\Shared\Application\Contracts\CashTolerance;
 use App\Modules\Shared\Application\Contracts\ProductUsage;
 use App\Modules\Shared\Infrastructure\ModuleServiceProvider;
@@ -23,6 +25,7 @@ final class ProductionServiceProvider extends ModuleServiceProvider
     {
         $this->app->tag(ProductionProductUsage::class, ProductUsage::TAG);
         $this->app->bind(CashTolerance::class, Thresholds::class);
+        $this->app->bind(BatchAccess::class, Batches::class);
     }
 
     public function boot(): void

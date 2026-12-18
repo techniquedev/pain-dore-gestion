@@ -1,3 +1,4 @@
+import { FromTo } from '@/components/production/from-to';
 import { Badge, type BadgeVariant } from '@/shared/badge';
 import { Card } from '@/shared/card';
 import { formatDateTime, formatMovementQuantity } from '@/shared/format';
@@ -12,8 +13,10 @@ export function IssueList({ issues, actions }: { issues: Issue[]; actions?: (iss
         <div className="grid gap-4 lg:grid-cols-2">
             {issues.map((i) => (
                 <Card key={i.id} title={i.number} actions={<Badge variant={variants[i.status]}>{i.status_label}</Badge>}>
-                    <p className="text-pd-muted -mt-2 mb-3 text-[13px]">
-                        {i.from} → {i.workshop} ({i.workshop_code}){i.days > 1 && ` · pour ${i.days} jours`}
+                    <FromTo from={i.from} to={`${i.workshop} · ${i.site}`} />
+                    <p className="text-pd-muted mt-1 mb-3 text-[13px]">
+                        {i.workshop_code}
+                        {i.days > 1 && ` · pour ${i.days} jours`}
                         {i.request_number && ` · demande ${i.request_number}`}
                     </p>
                     <ul className="divide-pd-line grid divide-y">

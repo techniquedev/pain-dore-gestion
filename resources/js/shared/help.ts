@@ -187,7 +187,7 @@ const EVOLUTION: HelpSection = {
 
 const ALERTS: HelpSection = {
     title: 'Alertes',
-    intro: 'Une alerte s’ouvre seule quand un contrôle trouve un écart. La Direction les voit et les traite toutes ; le responsable de production voit et traite les alertes de production de tous les sites ; le gérant voit les péremptions et les écarts de fond de son site.',
+    intro: 'Une alerte s’ouvre seule quand un contrôle trouve un écart. La Direction les voit et les traite toutes ; le responsable de production voit et traite les alertes de production de son site ; le gérant voit les péremptions et les écarts de fond de son site.',
     items: [
         { term: 'Écart', text: 'Quantité envoyée moins quantité reçue (articles abîmés compris dans le reçu).' },
         { term: 'Rendement trop bas', text: 'Une pétrissée donne moins d’équivalents pain standard par sac que le seuil.' },
@@ -198,7 +198,10 @@ const ALERTS: HelpSection = {
             term: 'Pâtons non retrouvés',
             text: 'Le compte des pâtons change entre le boulanger et le four, ou entre les pâtons reçus et les pains cuits plus les rebuts.',
         },
-        { term: 'Écart sur la production reçue', text: 'Un site a compté autre chose que ce que l’atelier lui a envoyé.' },
+        {
+            term: 'Écart sur la production reçue',
+            text: 'Un site a compté autre chose que ce que l’atelier lui a envoyé. L’alerte va à la Direction et au responsable de production du site qui reçoit.',
+        },
         { term: 'Péremption', text: 'Le soir, chaque lot encore en stock est signalé 2 jours avant sa date limite, puis la veille.' },
         {
             term: 'Écart de caisse',
@@ -233,9 +236,9 @@ const ISSUES: HelpSection = {
 
 const REQUESTS: HelpSection = {
     title: 'Demandes de matières',
-    intro: 'Le responsable de production fait les demandes ; la Direction peut les faire aussi, s’il est absent.',
+    intro: 'Le responsable de production demande pour les ateliers de son site ; la Direction peut le faire pour tous, s’il est absent.',
     items: [
-        { text: 'Demandez les matières d’un atelier, sur n’importe quel site de production, pour un ou plusieurs jours.' },
+        { text: 'Les matières partent toujours du magasin général vers l’atelier choisi, pour un ou plusieurs jours.' },
         { term: 'À préparer', text: 'Le magasinier général doit faire le bon de sortie. Vous pouvez encore annuler la demande.' },
         { term: 'Bon envoyé', text: 'L’atelier doit confirmer ce qu’il reçoit. S’il refuse, la demande revient « À préparer ».' },
         { text: 'Ce qui n’est pas utilisé reste dans le stock de l’atelier.' },

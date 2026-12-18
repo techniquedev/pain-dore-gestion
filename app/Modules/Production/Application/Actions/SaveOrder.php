@@ -15,12 +15,13 @@ use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
 use App\Modules\Shared\Domain\Id;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use stdClass;
 
 /**
- * Commande d'un client, transmise à l'atelier du site choisi. Le responsable de production la saisit, la modifie
- * et l'annule ; en son absence, une caissière la saisit, en le confirmant. Aucun montant : c'est une demande de
+ * Commande d'un client, transmise à l'atelier du site choisi. Le responsable de production de ce site la saisit,
+ * la modifie et l'annule ; en son absence, une caissière la saisit, en le confirmant. Aucun montant : c'est une demande de
  * production, la vente passe par la caisse.
  */
 final class SaveOrder
@@ -40,9 +41,12 @@ final class SaveOrder
     public function create(string $actorId, string $siteId, string $customer, string $deliverOn, array $quantities, ?string $comment = null, bool $managerAbsent = false): array
     {
         $this->codes->ensureAvailable();
-        $manages = $this->authorizer->holdsAnywhere($actorId, Permissions::ORDER_MANAGE);
+        $manages = $this->authorizer->allows($actorId, Permissions::ORDER_MANAGE, $siteId);
         if (! $manages) {
-            $this->book->ensureAnywhere($actorId, Permissions::ORDER_CREATE);
+            // La caissière commande à tout site de production, quel que soit le sien.
+            if (! $this->authorizer->holdsAnywhere($actorId, Permissions::ORDER_CREATE)) {
+                throw new AuthorizationException('Permission refusée : '.Permissions::ORDER_CREATE);
+            }
             if (! $managerAbsent) {
                 throw new BusinessRuleViolation('Le responsable de production saisit les commandes. En son absence, cocher « Responsable de production absent ».');
             }
@@ -72,11 +76,13 @@ final class SaveOrder
      */
     public function update(string $actorId, string $orderId, string $siteId, string $customer, string $deliverOn, array $quantities, ?string $comment = null): void
     {
-        $this->book->ensureAnywhere($actorId, Permissions::ORDER_MANAGE);
+        $this->ensureManages($actorId, $orderId);
+        $this->authorizer->ensure($actorId, Permissions::ORDER_MANAGE, $siteId);
         $lines = $this->lines($siteId, $quantities);
 
         Transaction::run(function () use ($actorId, $orderId, $siteId, $customer, $deliverOn, $quantities, $comment, $lines) {
             $order = $this->lock($orderId);
+            $this->authorizer->ensure($actorId, Permissions::ORDER_MANAGE, (string) $order->site_id);
             $values = $this->values($siteId, $customer, $deliverOn, $quantities, $comment, (string) $order->deliver_on);
             $before = DB::table('production_order_lines')->where('order_id', $orderId)->get()->keyBy('product_id');
             DB::table('production_order_lines')->where('order_id', $orderId)->delete();
@@ -96,13 +102,15 @@ final class SaveOrder
 
     public function cancel(string $actorId, string $orderId, string $reason): void
     {
-        $this->book->ensureAnywhere($actorId, Permissions::ORDER_MANAGE);
+        $this->ensureManages($actorId, $orderId);
         $reason = trim($reason);
         if ($reason === '' || mb_strlen($reason) > 500) {
             throw new BusinessRuleViolation('Le motif de l’annulation est obligatoire (500 caractères au plus).');
         }
         Transaction::run(function () use ($actorId, $orderId, $reason) {
-            $this->change($actorId, $this->lock($orderId), 'cancelled', ['status' => OrderStatus::Cancelled->value, 'cancel_reason' => $reason]);
+            $order = $this->lock($orderId);
+            $this->authorizer->ensure($actorId, Permissions::ORDER_MANAGE, (string) $order->site_id);
+            $this->change($actorId, $order, 'cancelled', ['status' => OrderStatus::Cancelled->value, 'cancel_reason' => $reason]);
         });
     }
 
@@ -123,6 +131,13 @@ final class SaveOrder
             $open = DB::table('production_order_lines')->where('order_id', $orderId)->whereNull('ready_at')->exists();
             $this->change($actorId, $order, 'line_ready', ['status' => ($open ? OrderStatus::Open : OrderStatus::Ready)->value], ['product_id' => (string) $line->product_id]);
         });
+    }
+
+    /** Une commande se gère depuis son site de production. */
+    private function ensureManages(string $actorId, string $orderId): void
+    {
+        $siteId = DB::table('production_orders')->where('id', $orderId)->value('site_id') ?? throw new BusinessRuleViolation('Commande inconnue.');
+        $this->authorizer->ensure($actorId, Permissions::ORDER_MANAGE, (string) $siteId);
     }
 
     private function lock(string $orderId): stdClass

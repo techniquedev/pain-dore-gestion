@@ -92,13 +92,13 @@ final class Permissions
     /** Lecture des alertes de péremption de ses sites (gérant) ; les traiter reste à la direction. */
     public const EXPIRY_VIEW = 'inventory.expiry.view';
 
-    /** Lecture des alertes de production de tous les sites (responsable de production). */
+    /** Lecture des alertes de production de ses sites (responsable de production). */
     public const PRODUCTION_ALERT_VIEW = 'inventory.alert.view_production';
 
     /** Prendre en charge et clôturer ces mêmes alertes ; toutes les autres (argent, livraisons, péremptions) restent à la direction. */
     public const PRODUCTION_ALERT_MANAGE = 'inventory.alert.manage_production';
 
-    /** Demandes de matières pour l'atelier de tout site de production (responsable de production, ou direction en son absence) ; le magasinier général prépare le bon. */
+    /** Demandes de matières pour les ateliers de ses sites (responsable de production, ou direction en son absence, pour tous les sites) ; le magasinier général prépare le bon. */
     public const MATERIAL_REQUEST = 'inventory.request.create';
 
     /** Sorties de matières vers les ateliers (US-20) : ceux du site, et de tout site sur demande. */
@@ -132,13 +132,10 @@ final class Permissions
 
     public const PRODUCTION_VIEW = 'production.batch.view';
 
-    /** Étend production.batch.view à tous les sites, sans la vue Direction. */
-    public const PRODUCTION_VIEW_ALL_SITES = 'production.batch.view_all_sites';
-
-    /** Objectifs du jour, par site et par produit, sur tous les sites de production. */
+    /** Objectifs du jour, par site et par produit, sur ses sites de production. */
     public const TARGET_MANAGE = 'production.target.manage';
 
-    /** Commandes de tous les sites : saisir, modifier, annuler. */
+    /** Commandes de ses sites : saisir, modifier, annuler. */
     public const ORDER_MANAGE = 'production.order.manage';
 
     /** Saisir une commande en l'absence du responsable de production, et suivre celles qu'on a saisies. */
@@ -205,9 +202,9 @@ final class Permissions
             self::DELIVERY_VIEW_RECEIVED => 'Voir les quantités reçues de tous les sites',
             self::ALERT_MANAGE => 'Voir les écarts et traiter les alertes',
             self::EXPIRY_VIEW => 'Voir les alertes de péremption de ses sites',
-            self::PRODUCTION_ALERT_VIEW => 'Voir les alertes de production de tous les sites',
-            self::PRODUCTION_ALERT_MANAGE => 'Traiter les alertes de production de tous les sites',
-            self::MATERIAL_REQUEST => 'Demander des matières pour les ateliers',
+            self::PRODUCTION_ALERT_VIEW => 'Voir les alertes de production de ses sites',
+            self::PRODUCTION_ALERT_MANAGE => 'Traiter les alertes de production de ses sites',
+            self::MATERIAL_REQUEST => 'Demander des matières pour les ateliers de ses sites',
             self::ISSUE_CREATE => 'Sortir des matières vers les ateliers',
             self::SHELF_STOCK => 'Mettre en rayon : sortir les produits du magasin général vers les emplacements du site principal',
             self::SHELF_MOVE => 'Déplacer un produit d’un emplacement à un autre, avec un motif',
@@ -218,9 +215,8 @@ final class Permissions
             self::DAIRY_REQUEST => 'Demander des produits laitiers pour son site',
             self::DAIRY_REQUEST_DECIDE => 'Valider ou refuser les demandes de produits laitiers',
             self::PRODUCTION_VIEW => 'Consulter la production de ses sites',
-            self::PRODUCTION_VIEW_ALL_SITES => 'Consulter la production de tous les sites',
             self::TARGET_MANAGE => 'Fixer les objectifs de production et voir les écarts',
-            self::ORDER_MANAGE => 'Gérer les commandes de tous les sites',
+            self::ORDER_MANAGE => 'Gérer les commandes de ses sites',
             self::ORDER_CREATE => 'Saisir une commande en l’absence du responsable de production',
             self::THRESHOLD_MANAGE => 'Modifier les seuils de contrôle (production, caisse)',
             self::SALE_CREATE => 'Tenir sa caisse et vendre sur son site',
@@ -249,9 +245,9 @@ final class Permissions
                 self::USER_VIEW, self::SITE_VIEW, self::PRODUCT_VIEW, self::RECIPE_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::PRODUCTION_VIEW,
                 self::EXPIRY_VIEW, self::DELIVERY_RECEIVE, self::ISSUE_CREATE, self::SHELF_STOCK, self::MOVEMENT_OUT, self::SALE_VIEW, self::SALE_CANCEL, self::SESSION_CLOSE, self::HANDOVER_CONFIRM, self::DAIRY_REQUEST,
             ]],
-            // Tous les sites de production : objectifs, demandes de matières, commandes, alertes de production (lecture et traitement). Il ne fabrique pas.
+            // Un par site de production, limité au sien (décision du 18/12/2026) : objectifs, demandes de matières, commandes, alertes de production (lecture et traitement). Il ne fabrique pas.
             'production_manager' => ['label' => 'Responsable de production', 'permissions' => [
-                self::PRODUCT_VIEW, self::PRODUCTION_VIEW, self::PRODUCTION_VIEW_ALL_SITES, self::TARGET_MANAGE, self::MATERIAL_REQUEST,
+                self::PRODUCT_VIEW, self::PRODUCTION_VIEW, self::TARGET_MANAGE, self::MATERIAL_REQUEST,
                 self::ORDER_MANAGE, self::PRODUCTION_ALERT_VIEW, self::PRODUCTION_ALERT_MANAGE,
             ]],
             // Lecture seule des matières premières de tous les sites : ni produits finis, ni bons de livraison.

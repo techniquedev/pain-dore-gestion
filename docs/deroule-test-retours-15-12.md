@@ -2,7 +2,7 @@
 
 Le Pain Doré · blocs 1 à 4 · <https://paindore.onrender.com> · mot de passe de tous les comptes : **Demo@2026**
 
-Version corrigée du PDF `Deroule-test_retours-15-12.pdf`, d'après le code et les données de démo. Toutes les saisies ont été rejouées dans l'ordre sur une démo neuve, par un test automatique. L'affichage dans le navigateur, lui, n'a pas été contrôlé. Les corrections sont résumées à la fin ; ce qui n'existe pas dans l'application est dans [non-developpe-15-12.md](non-developpe-15-12.md).
+Version corrigée du PDF `Deroule-test_retours-15-12.pdf`, d'après le code et les données de démo. Les saisies de la première version ont été rejouées dans l'ordre sur une démo neuve, par un test automatique. Depuis le 18/12, chaque site de production a son responsable : les étapes 8, 16 et 20 ont changé ; leurs règles sont couvertes par les tests de l'application, sans nouveau passage complet du déroulé. L'affichage dans le navigateur, lui, n'a pas été contrôlé. Les corrections sont résumées à la fin ; ce qui n'existe pas dans l'application est dans [non-developpe-15-12.md](non-developpe-15-12.md).
 
 ## Avant de commencer
 
@@ -74,18 +74,25 @@ La démo contient déjà des bons, des commandes, des demandes et des alertes. Q
 
 ## Bloc 3 : production
 
-| Étape 8 | Compte : **responsable.production@paindore.demo** |
+| Étape 8a | Compte : **responsable.production@paindore.demo** (SITE-01) |
 |---|---|
 | **Aller sur** | `/production/targets` |
-| **Faire** | 1. Remplacez les objectifs déjà saisis par la démo, puis **Enregistrer les objectifs** : une fois pour SITE-01, une fois pour SITE-02.<br>2. Sur `/production/requests` : **Nouvelle demande**, **Atelier boulangerie · SITE-01**, puis **Envoyer la demande**.<br>3. Sur `/production/orders` : **Nouvelle commande**. Choisissez le site avant le produit, puis **Transmettre à l'atelier**. |
-| **À saisir** | **Objectifs :** SITE-01 · Pain standard 150 g = **500** (au lieu de 600) · SITE-02 · Pain standard 150 g = **300** (au lieu de 800)<br>**Demande :** Farine de blé type 55 = **2**, unité **Sac de 50 kg** · Levure boulangère = **1** kg · Sel alimentaire = **2** kg · Glace (eau glacée) = **10** kg · 1 jour couvert<br>**Commande :** client = **Hôtel du Lac** · livraison = **demain** · site = **SITE-01** · Pain standard 150 g × **100** |
-| **Vérifier** | Un message confirme chaque saisie. La demande est dans l'onglet « À préparer », la commande aussi. |
+| **Faire** | 1. Remplacez les objectifs déjà saisis par la démo, puis **Enregistrer les objectifs**.<br>2. Sur `/production/requests` : **Nouvelle demande**, **Atelier boulangerie · SITE-01**. Lisez les lignes « Depuis » et « Vers », puis **Envoyer la demande**.<br>3. Sur `/production/orders` : **Nouvelle commande**, puis **Transmettre à l'atelier**. Le site est déjà rempli. |
+| **À saisir** | **Objectifs :** SITE-01 · Pain standard 150 g = **500** (au lieu de 600)<br>**Demande :** Farine de blé type 55 = **2**, unité **Sac de 50 kg** · Levure boulangère = **1** kg · Sel alimentaire = **2** kg · Glace (eau glacée) = **10** kg · 1 jour couvert<br>**Commande :** client = **Hôtel du Lac** · livraison = **demain** · site = **SITE-01** · Pain standard 150 g × **100** |
+| **Vérifier** | Un message confirme chaque saisie. La demande est dans l'onglet « À préparer », la commande aussi.<br>La demande affiche « Depuis : Magasin général (SITE-01) » et « Vers : Atelier boulangerie · SITE-01 · Unité de production et magasin général ».<br>Il ne voit que SITE-01 : un seul tableau d'objectifs, les trois ateliers de SITE-01, aucune commande de SITE-02. |
+
+| Étape 8b | Compte : **responsable.production.site2@paindore.demo** (SITE-02) |
+|---|---|
+| **Aller sur** | `/production/targets` |
+| **Faire** | 1. Remplacez l'objectif, puis **Enregistrer les objectifs**.<br>2. Sur `/production/requests`, ouvrez la liste des ateliers dans **Nouvelle demande**, puis **Fermer** sans envoyer. |
+| **À saisir** | SITE-02 · Pain standard 150 g = **300** (au lieu de 800) |
+| **Vérifier** | Il ne voit que SITE-02. Deux ateliers sont proposés : boulangerie et pâtisserie. La demande de l'étape 8a n'est pas dans sa liste ; celle de la pâtisserie SITE-02 vient de la démo. |
 
 | Étape 9 | Compte : **magasinier.central@paindore.demo** |
 |---|---|
 | **Aller sur** | `/stocks/issues` |
 | **Faire** | 1. Sous « Demandes à préparer au magasin général », prenez celle de l'**Atelier boulangerie, SITE-01**. L'autre (pâtisserie, SITE-02) vient de la démo.<br>2. **Préparer le bon**, puis **Émettre le bon**, sans rien changer. |
-| **Vérifier** | Le bon reprend les matières demandées ; la farine est en kg (100 kg = 2 sacs). Il passe dans « À confirmer ». |
+| **Vérifier** | La demande et le bon affichent « Depuis : Magasin général (SITE-01) » et « Vers : » l'atelier et son site.<br>Le bon reprend les matières demandées ; la farine est en kg (100 kg = 2 sacs). Il passe dans « À confirmer ». |
 
 | Étape 10 | Compte : **boulanger@paindore.demo** |
 |---|---|
@@ -129,12 +136,12 @@ La démo contient déjà des bons, des commandes, des demandes et des alertes. Q
 | **À saisir** | Client = **Mme Agossou** · livraison = **demain** · site = **SITE-02** · Croissant 70 g × **20** |
 | **Vérifier** | Sans la case cochée, la commande ne part pas.<br>La commande de Mme Agossou apparaît dans « À produire » de SITE-02, à côté de celle de Mme Adjovi (démo). |
 
-| Étape 16 | Compte : **responsable.production@paindore.demo** |
+| Étape 16 | Compte : **responsable.production.site2@paindore.demo** (SITE-02, le site qui a reçu) |
 |---|---|
 | **Aller sur** | `/alerts` |
-| **Faire** | 1. Prenez l'alerte « Écart sur la production reçue » de SITE-02 dont le détail dit **100 envoyés, 98 reçus**. Les autres du même type viennent de la démo.<br>2. **Traiter**, puis **Clôturer**. |
+| **Faire** | 1. Prenez l'alerte « Écart sur la production reçue » de SITE-02 dont le détail dit **100 envoyés, 98 reçus**. L'autre, 80 yaourts envoyés et 78 reçus, vient de la démo.<br>2. **Traiter**, puis **Clôturer**. |
 | **À saisir** | Commentaire de clôture = **2 pains tombés pendant le transport, vérifié avec le livreur.** |
-| **Vérifier** | L'alerte passe dans l'onglet « Closes », avec le nom et le commentaire.<br>Il ne voit ni alerte d'argent, ni alerte de bon de livraison (celle de l'étape 4 est absente). |
+| **Vérifier** | L'alerte passe dans l'onglet « Closes », avec le nom et le commentaire.<br>Il ne voit ni alerte d'argent, ni alerte de bon de livraison (celle de l'étape 4 est absente), ni le taux de rebut de SITE-01 (étape 11). Le numéro du lot n'est pas un lien : ce lot est fabriqué à SITE-01.<br>Facultatif : avec `responsable.production@paindore.demo` (SITE-01), c'est l'inverse : le taux de rebut est là, pas cet écart. |
 
 ## Bloc 4 : produits laitiers
 
@@ -163,7 +170,7 @@ La démo contient déjà des bons, des commandes, des demandes et des alertes. Q
 | **Aller sur** | `/production/arrivals` |
 | **Faire** | 1. Il y a **deux envois**, un par lot : confirmez les yaourts, puis les glaces.<br>2. Allez sur `/production/dairy-requests`, onglet **Terminées**. |
 | **À saisir** | Yaourt vanille = **28** (2 de moins : alerte attendue) · Crème glacée cornet = **10** |
-| **Vérifier** | Les quantités envoyées ne sont pas affichées. La demande « Pour samedi » est terminée. |
+| **Vérifier** | Les quantités envoyées ne sont pas affichées. La demande « Pour samedi » est terminée.<br>Facultatif : l'alerte (30 envoyés, 28 reçus) est visible de la direction et de `responsable.production.site2@paindore.demo`, pas du responsable de SITE-01. |
 
 | Étape 21 | Compte : **directeur@paindore.demo** |
 |---|---|
@@ -180,6 +187,7 @@ La démo contient déjà des bons, des commandes, des demandes et des alertes. Q
 | 5, 6 | Le yaourt en stock est « Yaourt vanille pot 125 ml ». « Mes ventes » montre le montant de chaque ligne ; seuls les totaux sont sans montant. |
 | 7 | Étape 7a ajoutée : sans elle, aucun ticket de SITE-02 n'est annulable. |
 | 8 à 13, 15 à 18 | Noms exacts des matières et des boutons, et comment reconnaître ses saisies parmi celles de la démo. |
+| 8, 9, 16, 20 | Mise à jour du 18/12 : un responsable de production par site. L'étape 8 est coupée en deux (8a et 8b), l'étape 16 passe au responsable de SITE-02. « Depuis » et « Vers » sont affichés sur les demandes de matières et leurs bons. |
 | 11 | Motif « Brûlé » au lieu de « Pains brûlés ». Sans photo, le bouton reste grisé. Une alerte de rebut en plus est normale. |
 | 14 | Quantité précisée : 48 croissants. |
 | 15 | Case « Responsable de production absent » obligatoire. Le compte du pâtissier de SITE-02 est `patissiere.site2@`. |

@@ -38,7 +38,7 @@ vendor/bin/phpstan analyse && vendor/bin/pint --test
 
 ## Rôles et confidentialité
 
-Rôles (`Permissions::defaultRoles()`) : direction, gérant, achats, magasinier général, **agent commercial** (`sales_agent`, un ou plusieurs par site ; il réceptionne et ne vend pas en caisse), **responsable de production** (`production_manager`, tous les sites de production), boulanger (pâtons), **enfourneur** (`oven_operator` : cuisson et répartition des pains), pâtissier, **producteur laitier** (`dairy_producer` : un seul actif pour tous les sites, rattaché à un site dont la production laitière est cochée, voir `DairyProducerGuard`), boutiquier, caissier, livreur. Le rôle contrôleur central est supprimé depuis le 07/12/2026, le magasinier de site depuis le 17/12/2026 : le gérant reprend la réception et les sorties vers les ateliers de son site, et la mise en rayon s'il gère le site principal.
+Rôles (`Permissions::defaultRoles()`) : direction, gérant, achats, magasinier général, **agent commercial** (`sales_agent`, un ou plusieurs par site ; il réceptionne et ne vend pas en caisse), **responsable de production** (`production_manager`, un par site de production, limité au sien), boulanger (pâtons), **enfourneur** (`oven_operator` : cuisson et répartition des pains), pâtissier, **producteur laitier** (`dairy_producer` : un seul actif pour tous les sites, rattaché à un site dont la production laitière est cochée, voir `DairyProducerGuard`), boutiquier, caissier, livreur. Le rôle contrôleur central est supprimé depuis le 07/12/2026, le magasinier de site depuis le 17/12/2026 : le gérant reprend la réception et les sorties vers les ateliers de son site, et la mise en rayon s'il gère le site principal.
 
 | Donnée | Qui la reçoit | Permission |
 |---|---|---|
@@ -53,15 +53,15 @@ Rôles (`Permissions::defaultRoles()`) : direction, gérant, achats, magasinier 
 | Bon en cours de livraison | direction, magasinier général, gérant et agents du site destinataire (sans quantités) | `inventory.delivery.*` |
 | Produits finis et mouvements des bons dans les écrans de stock | tous les rôles du stock, sauf les achats | `inventory.level.view_finished` |
 | Écarts, alertes, dépassements de seuil de production | direction | `inventory.alert.manage` |
-| Alertes de production de tous les sites | direction ; responsable de production (lecture) | `inventory.alert.manage`, `inventory.alert.view_production` |
+| Alertes de production | direction ; responsable de production (son site ; pour un écart de réception, le site qui reçoit) | `inventory.alert.manage`, `inventory.alert.view_production`, `inventory.alert.manage_production` |
 | Quantités envoyées par la production | direction, responsable de production, atelier qui répartit ; jamais le site qui réceptionne | `production.batch.view`, `production.*.operate` |
-| Commandes | direction, responsable de production ; ateliers du site (leurs produits) ; caissière (les siennes) | `production.order.manage`, `production.*.operate`, `production.order.create` |
+| Commandes | direction, responsable de production (son site) ; ateliers du site (leurs produits) ; caissière (les siennes) | `production.order.manage`, `production.*.operate`, `production.order.create` |
 | Demandes de produits laitiers | gérant (son site, sans la quantité livrée), direction (toutes), producteur laitier (validées, tous les sites) | `production.dairy_request.create`, `production.dairy_request.decide`, `production.dairy.operate` |
 | Alertes de péremption | direction, gérant (son site, lecture) | `inventory.alert.manage`, `inventory.expiry.view` |
 | Alertes d'écart de fond à l'ouverture d'une caisse | direction, gérant (son site, lecture) | `inventory.alert.manage`, `sales.session.close_other` |
 | Articles archivés | direction | `catalog.product.restore` |
 | Seuils de production | direction | `production.threshold.manage` |
-| Lots et rendements | direction, responsable de production (tous les sites), gérant (son site), opérateurs de la ligne sur leur site | `production.batch.view`, `production.*.operate` |
+| Lots et rendements | direction, responsable de production et gérant (leur site), opérateurs de la ligne sur leur site | `production.batch.view`, `production.*.operate` |
 
 La règle s'applique **côté serveur** : le champ est absent de la réponse Inertia ou JSON (ou `null` dans le journal des mouvements), pas seulement masqué. Tout nouveau champ monétaire s'ajoute à `MoneyGuard::FIELDS`, et tout nouvel écran à `tests/Feature/ConfidentialityTest.php`.
 

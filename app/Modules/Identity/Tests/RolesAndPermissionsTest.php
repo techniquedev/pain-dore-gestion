@@ -50,9 +50,9 @@ it('applique la matrice B.3 de la semaine 4', function () {
         ->and(array_diff(rolePermissions('purchasing'), rolePermissions('director')))->toBe([])
         ->and(rolePermissions('baker'))->toEqualCanonicalizing([Permissions::PRODUCT_VIEW, Permissions::BAKERY_OPERATE])
         ->and(rolePermissions('oven_operator'))->toEqualCanonicalizing([Permissions::PRODUCT_VIEW, Permissions::OVEN_OPERATE])
-        // Il planifie, demande et surveille tous les sites, traite les alertes de production, sans fabriquer.
+        // Il planifie, demande, surveille et traite les alertes de production de son site, sans fabriquer.
         ->and(rolePermissions('production_manager'))->toEqualCanonicalizing([
-            Permissions::PRODUCT_VIEW, Permissions::PRODUCTION_VIEW, Permissions::PRODUCTION_VIEW_ALL_SITES, Permissions::TARGET_MANAGE, Permissions::MATERIAL_REQUEST,
+            Permissions::PRODUCT_VIEW, Permissions::PRODUCTION_VIEW, Permissions::TARGET_MANAGE, Permissions::MATERIAL_REQUEST,
             Permissions::ORDER_MANAGE, Permissions::PRODUCTION_ALERT_VIEW, Permissions::PRODUCTION_ALERT_MANAGE,
         ])
         ->and(rolePermissions('cashier'))->toContain(Permissions::ORDER_CREATE)
@@ -185,6 +185,17 @@ it('donne au responsable de production le traitement de ses alertes par migratio
 
     (require base_path('app/Modules/Identity/Database/migrations/2026_12_17_800000_production_alert_handling.php'))->up();
     expect(rolePermissions('production_manager'))->toContain(Permissions::PRODUCTION_ALERT_MANAGE)->and(rolePermissions('manager'))->not->toContain(Permissions::PRODUCTION_ALERT_MANAGE);
+});
+
+it('retire au responsable de production la vue de tous les sites par migration', function () {
+    (new IdentitySeeder)->run();
+    $permission = Id::generate();
+    DB::table('permissions')->insert(['id' => $permission, 'name' => 'production.batch.view_all_sites', 'label' => 'Ancien droit', 'created_at' => now(), 'updated_at' => now()]);
+    DB::table('role_permission')->insert(['role_id' => DB::table('roles')->where('code', 'production_manager')->value('id'), 'permission_id' => $permission]);
+
+    (require base_path('app/Modules/Identity/Database/migrations/2026_12_18_400000_production_manager_per_site.php'))->up();
+    expect(DB::table('permissions')->where('id', $permission)->exists())->toBeFalse()
+        ->and(rolePermissions('production_manager'))->not->toContain('production.batch.view_all_sites')->toContain(Permissions::PRODUCTION_VIEW);
 });
 
 it('crée le producteur laitier et les demandes laitières par migration, sans relancer le seeder', function () {

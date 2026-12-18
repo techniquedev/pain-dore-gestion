@@ -62,7 +62,7 @@ function circuitStock(string $place, array $quantities): void
 
 function circuitRequest(string $workshop = 'workshop_bakery', int $days = 1, string $flour = '100', string $site = 'SITE-02'): string
 {
-    circuitAs('responsable.production');
+    circuitAs($site === 'SITE-02' ? 'responsable.production.site2' : 'responsable.production');
     test()->post('/production/requests', [
         'workshop_id' => circuitPlace($workshop, $site), 'needed_on' => now('Africa/Porto-Novo')->format('Y-m-d'), 'days' => $days,
         'lines' => [['product_id' => circuitSku('MP-0001'), 'quantity' => $flour, 'unit' => 'stock']],
@@ -121,13 +121,17 @@ it('sert l’atelier d’un autre site de production : demande, bon du magasin g
 
     circuitAs('magasinier.central');
     $this->get('/home')->assertInertia(fn (Assert $p) => $p->where('pendingRequests', 1));
-    $this->get('/stocks/issues')->assertInertia(fn (Assert $p) => $p->has('requests', 1)->where('requests.0.lines.0.requested_label', '100 kg'));
+    $this->get('/stocks/issues')->assertInertia(fn (Assert $p) => $p->has('requests', 1)->where('requests.0.lines.0.requested_label', '100 kg')
+        ->where('requests.0.from', 'Magasin général (SITE-01)')->where('requests.0.workshop', 'Atelier boulangerie')->where('requests.0.site', 'SITE-02 · Boutique A'));
     // Sans demande, le magasin général ne sert aucun atelier ; une demande ne s'élargit pas.
     $this->post('/stocks/issues', ['from_warehouse_id' => $central, 'workshop_id' => $workshop, 'lines' => [['product_id' => circuitSku('MP-0001'), 'quantity' => '10', 'unit' => 'stock']]])->assertSessionHasErrors('action');
     circuitPrepare($request, sku: 'MP-0002')->assertSessionHasErrors('action');
     circuitPrepare($request)->assertSessionHasNoErrors();
     circuitPrepare($request)->assertSessionHasErrors('action');                      // un seul bon à la fois
     expect(DB::table('material_requests')->value('status'))->toBe('prepared')->and(Fixtures::level($central, circuitSku('MP-0001')))->toBe('150.000');
+
+    // Le bon suit le même trajet que la demande.
+    $this->get('/stocks/issues')->assertInertia(fn (Assert $p) => $p->where('issues.0.from', 'Magasin général (SITE-01)')->where('issues.0.workshop', 'Atelier boulangerie')->where('issues.0.site', 'SITE-02 · Boutique A'));
 
     // Le boulanger de l'autre site ne confirme pas ; un refus rend la demande au magasinier.
     $issue = DB::table('workshop_issues')->value('id');
@@ -142,8 +146,51 @@ it('sert l’atelier d’un autre site de production : demande, bon du magasin g
     $this->post('/production/materials/'.DB::table('workshop_issues')->where('status', 'issued')->value('id').'/confirm')->assertSessionHasNoErrors();
     expect(DB::table('material_requests')->value('status'))->toBe('received')
         ->and(Fixtures::level($central, circuitSku('MP-0001')))->toBe('70.000')->and(Fixtures::level($workshop, circuitSku('MP-0001')))->toBe('80.000');
-    circuitAs('responsable.production');
-    $this->get('/production/requests')->assertInertia(fn (Assert $p) => $p->where('requests.0.lines.0.sent_label', '80 kg')->where('form.workshops', fn ($w) => count($w) === 5));
+    circuitAs('responsable.production.site2');
+    $this->get('/production/requests')->assertInertia(fn (Assert $p) => $p->where('requests.0.lines.0.sent_label', '80 kg')->where('form.from', 'Magasin général (SITE-01)')
+        ->where('form.workshops', fn ($w) => collect($w)->pluck('site')->unique()->all() === ['SITE-02 · Boutique A'] && count($w) === 2));
+});
+
+it('limite chaque responsable de production aux demandes, objectifs et commandes de son site ; la direction voit tout', function () {
+    $today = now('Africa/Porto-Novo')->format('Y-m-d');
+    $requests = ['SITE-01' => circuitRequest(site: 'SITE-01'), 'SITE-02' => circuitRequest()];
+    $ask = fn (string $site) => ['workshop_id' => circuitPlace('workshop_bakery', $site), 'needed_on' => $today, 'days' => 1,
+        'lines' => [['product_id' => circuitSku('MP-0001'), 'quantity' => '10', 'unit' => 'stock']]];
+    $order = fn (string $site) => ['site_id' => circuitSite($site), 'customer' => "Client {$site}", 'deliver_on' => $today, 'lines' => [['product_id' => circuitSku('PF-0001'), 'quantity' => 10]]];
+    $target = fn (string $site) => ['site_id' => circuitSite($site), 'date' => $today, 'targets' => [['product_id' => circuitSku('PF-0001'), 'quantity' => 100]]];
+    $managers = ['SITE-01' => 'responsable.production', 'SITE-02' => 'responsable.production.site2'];
+
+    foreach ($managers as $site => $name) {
+        circuitAs($name);
+        $this->post('/production/orders', $order($site))->assertSessionHasNoErrors();
+        $this->post('/production/targets', $target($site))->assertSessionHasNoErrors();
+    }
+    $orders = DB::table('production_orders')->pluck('id', 'customer');
+    foreach ($managers as $site => $name) {
+        $other = $site === 'SITE-01' ? 'SITE-02' : 'SITE-01';
+        circuitAs($name);
+        $this->get('/production/requests')->assertInertia(fn (Assert $p) => $p->has('requests', 1)->where('requests.0.id', $requests[$site])->has('form.workshops', $site === 'SITE-01' ? 3 : 2));
+        $this->get('/production/targets')->assertInertia(fn (Assert $p) => $p->has('sites', 1)->where('sites.0.id', circuitSite($site)));
+        $this->get('/production/orders')->assertInertia(fn (Assert $p) => $p->has('orders', 1)->where('orders.0.customer', "Client {$site}")->has('form.sites', 1)->where('form.sites.0.id', circuitSite($site)));
+        $this->get('/production')->assertInertia(fn (Assert $p) => $p->has('sites', 1)->where('sites.0.code', $site));
+
+        $this->post('/production/requests', $ask($other))->assertForbidden();
+        $this->post("/production/requests/{$requests[$other]}/cancel", ['reason' => 'Essai'])->assertForbidden();
+        $this->post('/production/targets', $target($other))->assertForbidden();
+        $this->post('/production/orders', $order($other))->assertForbidden();
+        $this->post('/production/orders', $order($other) + ['manager_absent' => true])->assertForbidden();
+        $this->put('/production/orders/'.$orders["Client {$other}"], $order($site))->assertForbidden();      // la prendre à l'autre site
+        $this->put('/production/orders/'.$orders["Client {$site}"], $order($other))->assertForbidden();      // l'envoyer à l'autre site
+        $this->post('/production/orders/'.$orders["Client {$other}"].'/cancel', ['reason' => 'Essai'])->assertForbidden();
+    }
+    expect(DB::table('material_requests')->pluck('status')->all())->toBe(['requested', 'requested'])
+        ->and(DB::table('production_orders')->orderBy('customer')->pluck('status', 'customer')->all())->toBe(['Client SITE-01' => 'open', 'Client SITE-02' => 'open']);
+
+    circuitAs('directeur');
+    $this->get('/production/requests')->assertInertia(fn (Assert $p) => $p->has('requests', 2));
+    $this->get('/production/targets')->assertInertia(fn (Assert $p) => $p->has('sites', 2));
+    $this->get('/production/orders')->assertInertia(fn (Assert $p) => $p->has('orders', 2)->has('form.sites', 2));
+    $this->post('/production/orders/'.$orders['Client SITE-02'].'/cancel', ['reason' => 'Client absent'])->assertSessionHasNoErrors();
 });
 
 it('réserve la demande au responsable de production et à la direction ; elle s’annule avant le bon', function () {
@@ -152,7 +199,7 @@ it('réserve la demande au responsable de production et à la direction ; elle s
         circuitAs($name);
         $this->post('/production/requests', [])->assertForbidden();
     }
-    circuitAs('responsable.production');
+    circuitAs('responsable.production.site2');
     $this->post("/production/requests/{$request}/cancel", ['reason' => ''])->assertSessionHasErrors('reason');
     $this->post("/production/requests/{$request}/cancel", ['reason' => 'Four en panne'])->assertSessionHasNoErrors();
     circuitPrepare($request)->assertSessionHasErrors('action');
@@ -215,16 +262,22 @@ it('signale les pâtons non retrouvés, à la remise puis à la cuisson', functi
         ->and(DB::table('alerts')->orderByDesc('number')->value('detail'))->toContain('398 pâtons reçus, 390 pains cuits + 5 rebuts, écart -3')
         ->and(DB::table('production_batches')->value('status'))->toBe('baked');
 
-    // Le responsable de production (compte de SITE-01) les lit et les traite ; la direction aussi.
+    // Celui de SITE-01 n'en voit rien ; celui de SITE-02 les lit et les traite ; la direction aussi.
     circuitAs('responsable.production');
-    $this->get('/alerts')->assertInertia(fn (Assert $p) => $p->has('alerts', 2)->where('can.manage', false)->where('alerts.0.can_handle', true));
+    $this->get('/alerts')->assertInertia(fn (Assert $p) => $p->has('alerts', 0));
+    $this->get('/home')->assertInertia(fn (Assert $p) => $p->where('openProductionAlerts', 0));
+    $this->get("/production/batches/{$batch}")->assertNotFound();
+    $this->post('/alerts/'.DB::table('alerts')->value('id').'/take')->assertForbidden();
+    $this->post('/alerts/'.DB::table('alerts')->value('id').'/close', ['comment' => 'Vu'])->assertForbidden();
+    circuitAs('responsable.production.site2');
+    $this->get('/alerts')->assertInertia(fn (Assert $p) => $p->has('alerts', 2)->where('can.manage', false)->where('alerts.0.can_handle', true)->where('alerts.0.can_open', true));
     $this->get('/home')->assertInertia(fn (Assert $p) => $p->where('openProductionAlerts', 2));
     [$first, $second] = DB::table('alerts')->orderBy('number')->pluck('id')->all();
     $this->post("/alerts/{$first}/take")->assertSessionHasNoErrors();
     $this->post("/alerts/{$first}/close", ['comment' => ''])->assertSessionHasErrors('comment');
     $this->post("/alerts/{$first}/close", ['comment' => 'Deux pâtons tombés.'])->assertSessionHasNoErrors();
     expect(DB::table('alerts')->where('id', $first)->first())->status->toBe('closed')
-        ->handled_by->toBe((string) DB::table('users')->where('email', 'responsable.production@paindore.demo')->value('id'));
+        ->handled_by->toBe((string) DB::table('users')->where('email', 'responsable.production.site2@paindore.demo')->value('id'));
     // Une alerte d'argent lui reste fermée.
     DB::table('alerts')->where('id', $second)->update(['type' => 'cash_gap']);
     $this->post("/alerts/{$second}/close", ['comment' => 'Vu'])->assertForbidden();
@@ -297,7 +350,7 @@ it('fixe les objectifs par site et par produit, et compare le réel', function (
 
     circuitAs('gerant');
     $save('SITE-02', $today, 'PF-0001', 500)->assertForbidden();
-    circuitAs('responsable.production');                                             // compte de SITE-01 : tous les sites
+    circuitAs('directeur');                                                          // tous les sites
     $save('SITE-02', $today, 'PF-0001', 500)->assertSessionHasNoErrors();
     $save('SITE-01', $today, 'PF-0001', 100)->assertSessionHasNoErrors();
     $save('SITE-03', $today, 'PF-0001', 100)->assertSessionHasErrors('action');      // ne produit pas
@@ -317,8 +370,9 @@ it('transmet les commandes à l’atelier du site choisi ; la caissière en sais
 
     circuitAs('gerant');
     $this->post('/production/orders', $order())->assertForbidden();
-    circuitAs('responsable.production');
+    circuitAs('directeur');
     $this->post('/production/orders', $order(['site_id' => circuitSite('SITE-03')]))->assertSessionHasErrors('action');
+    circuitAs('responsable.production.site2');
     $this->post('/production/orders', $order())->assertSessionHasNoErrors();
     circuitAs('caissiere');
     $this->post('/production/orders', $order(['customer' => 'Mme Adjovi']))->assertSessionHasErrors('action');
@@ -342,7 +396,7 @@ it('transmet les commandes à l’atelier du site choisi ; la caissière en sais
     expect(DB::table('production_orders')->where('id', $first)->value('status'))->toBe('ready');
 
     // Une quantité modifiée remet sa ligne à préparer, l'autre reste prête.
-    circuitAs('responsable.production');
+    circuitAs('responsable.production.site2');
     $this->put("/production/orders/{$first}", $order(['lines' => [['product_id' => circuitSku('PF-0001'), 'quantity' => 150], ['product_id' => circuitSku('PF-0005'), 'quantity' => 30]]]))->assertSessionHasNoErrors();
     expect(DB::table('production_orders')->where('id', $first)->value('status'))->toBe('open')
         ->and(DB::table('production_order_lines')->where('order_id', $first)->whereNotNull('ready_at')->count())->toBe(1);

@@ -21,7 +21,7 @@ type Filter = 'open' | 'closed' | 'all';
 const statusVariant: Record<AlertRow['status'], BadgeVariant> = { new: 'danger', in_progress: 'warning', closed: 'success' };
 const keep = (filter: Filter, a: AlertRow) => filter === 'all' || (filter === 'closed') === (a.status === 'closed');
 
-/** Pilotage › Alertes : la direction les traite ; le gérant lit les péremptions et les écarts de fond de son site, le responsable de production lit et traite celles de production. */
+/** Pilotage › Alertes : la direction les traite ; le gérant lit les péremptions et les écarts de fond de son site, le responsable de production lit et traite celles de production de son site. */
 export default function AlertsIndex({ alerts, can }: { alerts: AlertRow[]; can: { manage: boolean; production: boolean } }) {
     const { errors } = usePage<SharedData>().props;
     const [filter, setFilter] = useState<Filter>('open');
@@ -53,7 +53,7 @@ export default function AlertsIndex({ alerts, can }: { alerts: AlertRow[]; can: 
             header: 'Concerne',
             cell: (a) => (
                 <span>
-                    {a.subject_type === 'transfer' || a.subject_type === 'production_batch' ? (
+                    {a.can_open && (a.subject_type === 'transfer' || a.subject_type === 'production_batch') ? (
                         <Link
                             href={route(a.subject_type === 'transfer' ? 'stocks.deliveries.show' : 'production.batches.show', a.subject_id)}
                             className="text-pd-accent hover:text-pd-accent-strong font-semibold whitespace-nowrap"
@@ -124,7 +124,7 @@ export default function AlertsIndex({ alerts, can }: { alerts: AlertRow[]; can: 
                     can.manage
                         ? 'Livraisons, rendements, rebuts, consommations, péremptions et caisses'
                         : can.production
-                          ? 'Alertes de production de tous les sites'
+                          ? 'Alertes de production de votre site'
                           : 'Péremptions et écarts de fond de caisse de votre site, traités par la Direction'
                 }
             />

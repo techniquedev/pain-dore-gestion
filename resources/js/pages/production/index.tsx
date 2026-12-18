@@ -52,7 +52,7 @@ const TOTALS: Record<By, { label: string; columns: Column<ProductionTotal>[] }> 
 
 const siteColumn: Column<Batch> = { key: 'site', header: 'Site', cell: (b) => <span className="whitespace-nowrap">{b.site}</span> };
 
-/** Production en lecture : direction et responsable de production (tous les sites), gérant (le sien). */
+/** Production en lecture : direction (tous les sites), responsable de production et gérant (le leur). */
 export default function ProductionIndex({ filters, sites, bakers, totals, batches, thresholds }: Props) {
     const [by, setBy] = useState<By>('site');
     const [editing, setEditing] = useState(false);

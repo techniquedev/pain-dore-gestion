@@ -134,11 +134,19 @@ it('mène une demande du gérant à sa réception, sur un site qui ne fabrique p
         ->and(DB::table('stock_lots')->where('warehouse_id', dairyPlace('dairy', 'SITE-02'))->sole())->lot_number->toBe($batch->number)->expires_on->toBe($batch->expires_on)
         ->and(DB::table('alerts')->sole())->type->toBe('dispatch_gap')->site_id->toBe(dairySite('SITE-02'))->detail->toContain('50 envoyés, 48 reçus, écart -2');
 
-    // L'écart va au responsable de production et à la direction, à personne d'autre.
-    foreach (['responsable.production' => 1, 'directeur' => 1, 'gerant' => 0] as $name => $count) {
+    // L'écart va au responsable de production du site qui reçoit et à la direction, à personne d'autre.
+    foreach (['responsable.production.site2' => 1, 'responsable.production' => 0, 'directeur' => 1, 'gerant' => 0] as $name => $count) {
         dairyAs($name);
         $this->get('/alerts')->assertInertia(fn (Assert $p) => $p->has('alerts', $count));
     }
+    // Il traite l'alerte, mais la fiche du lot reste au site qui fabrique.
+    $alert = DB::table('alerts')->value('id');
+    dairyAs('responsable.production');
+    $this->post("/alerts/{$alert}/take")->assertForbidden();
+    dairyAs('responsable.production.site2');
+    $this->get('/alerts')->assertInertia(fn (Assert $p) => $p->where('alerts.0.can_handle', true)->where('alerts.0.can_open', false));
+    $this->get("/production/batches/{$batch->id}")->assertNotFound();
+    $this->post("/alerts/{$alert}/close", ['comment' => 'Pots cassés.'])->assertSessionHasNoErrors();
     dairyAs('laitier');
     $this->get('/alerts')->assertForbidden();
 });
@@ -146,7 +154,7 @@ it('mène une demande du gérant à sa réception, sur un site qui ne fabrique p
 it('laisse la direction seule décider ; un refus porte un motif et n’arrive pas au producteur', function () {
     dairyAsk('gerant', 'SITE-02', ['PF-0011' => 80])->assertSessionHasNoErrors();
     $url = '/production/dairy-requests/'.DB::table('dairy_requests')->value('id');
-    foreach (['gerant', 'laitier', 'responsable.production'] as $name) {
+    foreach (['gerant', 'laitier', 'responsable.production', 'responsable.production.site2'] as $name) {
         dairyAs($name);
         $this->post("{$url}/approve")->assertForbidden();
         $this->post("{$url}/refuse", ['reason' => 'Non'])->assertForbidden();

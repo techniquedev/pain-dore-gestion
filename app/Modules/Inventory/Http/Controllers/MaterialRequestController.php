@@ -14,14 +14,16 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Demandes de matières du responsable de production, ou de la direction en son absence, pour les ateliers de tous les sites. */
+/** Demandes de matières : le responsable de production pour les ateliers de son site, la direction en son absence pour tous. */
 final class MaterialRequestController extends Controller
 {
-    public function index(MaterialRequests $requests): Response
+    public function index(Request $request, MaterialRequests $requests): Response
     {
         $this->authorize(Permissions::MATERIAL_REQUEST);
 
-        return Inertia::render('production/requests', ['requests' => $requests->all(), 'form' => $requests->form()]);
+        $userId = $this->currentUser($request)->id;
+
+        return Inertia::render('production/requests', ['requests' => $requests->forRequester($userId), 'form' => $requests->form($userId)]);
     }
 
     public function store(Request $request, RequestMaterials $action): RedirectResponse

@@ -1,6 +1,7 @@
 import { SCREEN_ICONS } from '@/components/app/navigation';
 import { FormError } from '@/components/delivery/form-error';
 import { type EditableLine, LinesEditor } from '@/components/delivery/lines-editor';
+import { FromTo } from '@/components/production/from-to';
 import { IssueList } from '@/components/production/issue-list';
 import { RequestList } from '@/components/production/request-list';
 import { Button } from '@/components/ui/button';
@@ -120,10 +121,11 @@ function CreateDialog({ form, request, onClose }: { form: IssueForm; request: Ma
                         <DialogTitle>{request ? `Bon pour la demande ${request.number}` : 'Sortie vers un atelier du site'}</DialogTitle>
                         <DialogDescription>
                             {request
-                                ? `${request.workshop}, ${request.site}. Ajustez les quantités si le stock ne suffit pas.`
+                                ? 'Ajustez les quantités si le stock ne suffit pas.'
                                 : 'Depuis un emplacement du site. L’atelier devra confirmer les quantités reçues.'}
                         </DialogDescription>
                     </DialogHeader>
+                    {request && <FromTo from={request.from} to={`${request.workshop} · ${request.site}`} />}
                     <OnlineFieldset>
                         {request === null && (
                             <div className="grid gap-5 sm:grid-cols-2">

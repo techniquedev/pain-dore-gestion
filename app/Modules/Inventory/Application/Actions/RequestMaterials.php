@@ -20,12 +20,11 @@ use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
 use App\Modules\Shared\Domain\Id;
 use Carbon\CarbonImmutable;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Le responsable de production, ou la direction en son absence, demande des matières pour l'atelier d'un site de production, pour un ou
- * plusieurs jours. Aucun stock ne bouge : le magasinier général y répond par un bon de sortie.
+ * Le responsable de production, pour un atelier de son site, ou la direction en son absence, pour tout atelier, demande des
+ * matières pour un ou plusieurs jours. Aucun stock ne bouge : le magasinier général y répond par un bon de sortie.
  */
 final class RequestMaterials
 {
@@ -46,8 +45,8 @@ final class RequestMaterials
     public function handle(string $actorId, string $workshopId, string $neededOn, int $days, array $lines, ?string $comment = null): array
     {
         $this->codes->ensureAvailable();
-        $this->ensureRequester($actorId);
         $workshop = $this->issues->warehouse($workshopId);
+        $this->authorizer->ensure($actorId, Permissions::MATERIAL_REQUEST, (string) $workshop->site_id);
         if (WarehouseType::from((string) $workshop->type)->line() === null) {
             throw new BusinessRuleViolation('Choisir l’atelier d’un site de production.');
         }
@@ -104,7 +103,8 @@ final class RequestMaterials
     /** Avant l'envoi du bon seulement, avec un motif. */
     public function cancel(string $actorId, string $requestId, string $reason): void
     {
-        $this->ensureRequester($actorId);
+        $siteId = DB::table('material_requests')->where('id', $requestId)->value('site_id') ?? throw new BusinessRuleViolation('Demande de matières inconnue.');
+        $this->authorizer->ensure($actorId, Permissions::MATERIAL_REQUEST, (string) $siteId);
         $reason = trim($reason);
         if ($reason === '' || mb_strlen($reason) > 500) {
             throw new BusinessRuleViolation('Le motif de l’annulation est obligatoire (500 caractères au plus).');
@@ -113,13 +113,5 @@ final class RequestMaterials
             $this->requests->lock($requestId, RequestStatus::Requested);
             $this->requests->advance($actorId, $requestId, RequestStatus::Cancelled, ['cancel_reason' => $reason]);
         });
-    }
-
-    /** Le droit vaut pour tous les sites, quel que soit celui du compte. */
-    private function ensureRequester(string $actorId): void
-    {
-        if (! $this->authorizer->holdsAnywhere($actorId, Permissions::MATERIAL_REQUEST)) {
-            throw new AuthorizationException('Permission refusée : '.Permissions::MATERIAL_REQUEST);
-        }
     }
 }

@@ -38,7 +38,7 @@ final class PlanController extends Controller
         $today = $book->today();
         $day = (string) ($input['date'] ?? $today);
 
-        return Inertia::render('production/targets', ['day' => $day, 'today' => $today, 'sites' => $plans->day($day)]);
+        return Inertia::render('production/targets', ['day' => $day, 'today' => $today, 'sites' => $plans->targets($this->currentUser($request)->id, $day)]);
     }
 
     public function storeTargets(Request $request, SaveTargets $action): RedirectResponse
@@ -58,8 +58,10 @@ final class PlanController extends Controller
     {
         abort_unless(Gate::any([Permissions::ORDER_MANAGE, Permissions::ORDER_CREATE]), 403);
 
+        $userId = $this->currentUser($request)->id;
+
         return Inertia::render('production/orders', [
-            'orders' => $plans->orders($this->currentUser($request)->id), 'form' => $plans->orderForm(), 'today' => $book->today(),
+            'orders' => $plans->orders($userId), 'form' => $plans->orderForm($userId), 'today' => $book->today(),
             'can' => ['manage' => Gate::allows(Permissions::ORDER_MANAGE)],
         ]);
     }

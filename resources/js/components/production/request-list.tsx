@@ -1,4 +1,5 @@
 import { formatDay } from '@/components/production/batch-parts';
+import { FromTo } from '@/components/production/from-to';
 import { Badge, type BadgeVariant } from '@/shared/badge';
 import { Card } from '@/shared/card';
 import { formatDateTime } from '@/shared/format';
@@ -18,9 +19,8 @@ export function RequestList({ requests, actions }: { requests: MaterialRequest[]
         <div className="grid items-start gap-4 lg:grid-cols-2">
             {requests.map((r) => (
                 <Card key={r.id} title={r.number} actions={<Badge variant={variants[r.status]}>{r.status_label}</Badge>}>
-                    <p className="text-pd-muted -mt-2 mb-3 text-[13px]">
-                        {r.workshop} · {r.site}
-                        <br />
+                    <FromTo from={r.from} to={`${r.workshop} · ${r.site}`} />
+                    <p className="text-pd-muted mt-1 mb-3 text-[13px]">
                         Pour le {formatDay(r.needed_on)}
                         {r.days > 1 && `, ${r.days} jours`}
                         {r.issue_number && ` · bon ${r.issue_number}`}

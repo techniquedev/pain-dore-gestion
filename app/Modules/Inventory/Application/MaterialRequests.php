@@ -33,10 +33,10 @@ final class MaterialRequests
         private readonly Outbox $outbox,
     ) {}
 
-    /** @return list<array<string, mixed>> toutes les demandes, à préparer d'abord */
-    public function all(): array
+    /** @return list<array<string, mixed>> demandes des ateliers de ses sites, à préparer d'abord */
+    public function forRequester(string $userId): array
     {
-        return $this->rows(DB::table('material_requests as r'));
+        return $this->rows(DB::table('material_requests as r')->whereIn('r.site_id', array_keys($this->sitesOf($userId))));
     }
 
     /** @return list<array<string, mixed>> demandes que cet utilisateur doit préparer */
@@ -59,10 +59,10 @@ final class MaterialRequests
             && $this->authorizer->allows($userId, Permissions::DELIVERY_SEND, (string) $site);
     }
 
-    /** @return array{workshops: list<array<string, mixed>>, products: list<array<string, mixed>>} ateliers de tous les sites, avec leur stock */
-    public function form(): array
+    /** @return array{from: string, workshops: list<array<string, mixed>>, products: list<array<string, mixed>>} ateliers des sites de l'utilisateur, avec leur stock */
+    public function form(string $userId): array
     {
-        $sites = array_column(array_filter($this->sites->all(), fn (array $s) => $s['is_active']), null, 'id');
+        $sites = array_filter($this->sitesOf($userId), fn (array $s) => $s['is_active']);
         $workshops = DB::table('warehouses')->whereIn('site_id', array_keys($sites))->where('type', 'like', 'workshop%')
             ->where('is_active', true)->whereNull('deleted_at')->orderBy('code')->get(['id', 'site_id', 'code', 'name']);
         $levels = [];
@@ -71,6 +71,7 @@ final class MaterialRequests
         }
 
         return [
+            'from' => $this->origin(),
             'workshops' => array_values($workshops->map(fn (stdClass $w) => [
                 'id' => (string) $w->id, 'code' => (string) $w->code, 'name' => (string) $w->name, 'site_id' => (string) $w->site_id,
                 'site' => "{$sites[(string) $w->site_id]['code']} · {$sites[(string) $w->site_id]['name']}",
@@ -82,6 +83,21 @@ final class MaterialRequests
                 'purchase_unit_label' => $p->purchaseUnitLabel, 'purchase_factor' => $p->purchaseFactor,
             ], $this->products->rawMaterials()),
         ];
+    }
+
+    /** @return array<string, array{id: string, code: string, name: string, is_active: bool}> sites où l'utilisateur demande des matières, par identifiant */
+    private function sitesOf(string $userId): array
+    {
+        return array_column(array_filter($this->sites->all(), fn (array $s) => $this->authorizer->allows($userId, Permissions::MATERIAL_REQUEST, $s['id'])), null, 'id');
+    }
+
+    /** Lieu de départ de toute demande : « Magasin général (SITE-01) ». */
+    private function origin(): string
+    {
+        $store = DB::table('warehouses')->where('type', WarehouseType::CentralStore->value)->whereNull('deleted_at')->first(['name', 'site_id']);
+        $site = $store === null ? null : $this->sites->find((string) $store->site_id);
+
+        return $store === null ? WarehouseType::CentralStore->label() : $store->name.($site === null ? '' : " ({$site['code']})");
     }
 
     /** @return stdClass la demande verrouillée, après contrôle de son étape */
@@ -124,14 +140,15 @@ final class MaterialRequests
         $infos = $this->products->stockInfos(array_values($lines->map(fn (stdClass $l) => (string) $l->product_id)->unique()->all()));
         $names = $this->accounts->names(array_values($rows->pluck('created_by')->filter()->map(fn ($id) => (string) $id)->unique()->all()));
         $sites = array_column($this->sites->all(), null, 'id');
+        $origin = $this->origin();
 
-        return array_values($rows->map(function (stdClass $r) use ($lines, $issues, $sent, $infos, $names, $sites) {
+        return array_values($rows->map(function (stdClass $r) use ($lines, $issues, $sent, $infos, $names, $sites, $origin) {
             $issue = $issues->get($r->id);
 
             return [
                 'id' => (string) $r->id, 'number' => (string) $r->number, 'status' => (string) $r->status,
                 'status_label' => RequestStatus::from((string) $r->status)->label(),
-                'workshop' => (string) $r->workshop_name, 'workshop_id' => (string) $r->workshop_id,
+                'from' => $origin, 'workshop' => (string) $r->workshop_name, 'workshop_id' => (string) $r->workshop_id,
                 'site' => isset($sites[(string) $r->site_id]) ? "{$sites[(string) $r->site_id]['code']} · {$sites[(string) $r->site_id]['name']}" : '',
                 'needed_on' => (string) $r->needed_on, 'days' => (int) $r->days, 'comment' => $r->comment, 'cancel_reason' => $r->cancel_reason,
                 'created_at' => CarbonImmutable::parse((string) $r->created_at, 'UTC')->toIso8601ZuluString(),

@@ -8,7 +8,6 @@ use App\Modules\Identity\Application\Accounts;
 use App\Modules\Identity\Application\AuditTrail;
 use App\Modules\Identity\Application\Authorizer;
 use App\Modules\Identity\Application\Sites;
-use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Production\Application\Data\BakingEntry;
 use App\Modules\Production\Application\Data\MaterialInput;
 use App\Modules\Production\Domain\BatchStatus;
@@ -52,22 +51,7 @@ final class ProductionBook
     /** @return list<string> sites actifs où l'utilisateur a ce droit */
     public function sitesWith(string $userId, string $permission): array
     {
-        return array_values(array_column(array_filter($this->sites->all(), fn (array $s) => $s['is_active'] && $this->allows($userId, $permission, $s['id'])), 'id'));
-    }
-
-    /** Le responsable de production consulte tous les sites, quel que soit celui de son compte. */
-    public function allows(string $userId, string $permission, string $siteId): bool
-    {
-        return $this->authorizer->allows($userId, $permission, $siteId)
-            || ($permission === Permissions::PRODUCTION_VIEW && $this->authorizer->holdsAnywhere($userId, Permissions::PRODUCTION_VIEW_ALL_SITES));
-    }
-
-    /** Droit tenu une fois pour tous les sites (objectifs, commandes). */
-    public function ensureAnywhere(string $userId, string $permission): void
-    {
-        if (! $this->authorizer->holdsAnywhere($userId, $permission)) {
-            throw new AuthorizationException("Permission refusée : {$permission}");
-        }
+        return array_values(array_column(array_filter($this->sites->all(), fn (array $s) => $s['is_active'] && $this->authorizer->allows($userId, $permission, $s['id'])), 'id'));
     }
 
     /**

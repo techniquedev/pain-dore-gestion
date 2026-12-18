@@ -43,6 +43,7 @@ final class DemoSeeder extends Seeder
         ['sales_agent', 'Agent commercial Boutique A (démo)', 'agent.site2@paindore.demo', 'SITE-02'],
         ['sales_agent', 'Agent commercial Boutique B (démo)', 'agent.site3@paindore.demo', 'SITE-03'],
         ['production_manager', 'Responsable de production (démo)', 'responsable.production@paindore.demo', 'SITE-01'],
+        ['production_manager', 'Responsable de production Boutique A (démo)', 'responsable.production.site2@paindore.demo', 'SITE-02'],
         ['baker', 'Boulanger (démo)', 'boulanger@paindore.demo', 'SITE-01'],
         ['oven_operator', 'Enfourneur (démo)', 'enfourneur@paindore.demo', 'SITE-01'],
         ['pastry_operator', 'Pâtissière (démo)', 'patissiere@paindore.demo', 'SITE-01'],

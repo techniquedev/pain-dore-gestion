@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Production\Application\Actions;
 
 use App\Modules\Identity\Application\AuditTrail;
+use App\Modules\Identity\Application\Authorizer;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Production\Application\ProductionBook;
 use App\Modules\Shared\Application\Contracts\Outbox;
@@ -17,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 final class SaveTargets
 {
     public function __construct(
+        private readonly Authorizer $authorizer,
         private readonly ProductionBook $book,
         private readonly AuditTrail $audit,
         private readonly Outbox $outbox,
@@ -25,7 +27,7 @@ final class SaveTargets
     /** @param array<string, int> $quantities produit => pièces */
     public function handle(string $actorId, string $siteId, string $day, array $quantities): void
     {
-        $this->book->ensureAnywhere($actorId, Permissions::TARGET_MANAGE);
+        $this->authorizer->ensure($actorId, Permissions::TARGET_MANAGE, $siteId);
         if ($day < $this->book->today()) {
             throw new BusinessRuleViolation('Les objectifs d’un jour passé ne se modifient plus.');
         }

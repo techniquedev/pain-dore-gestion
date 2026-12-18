@@ -1,6 +1,7 @@
 import { SCREEN_ICONS } from '@/components/app/navigation';
 import { FormError } from '@/components/delivery/form-error';
 import { type EditableLine, LinesEditor } from '@/components/delivery/lines-editor';
+import { FromTo } from '@/components/production/from-to';
 import { ReasonDialog } from '@/components/production/reason-dialog';
 import { RequestList } from '@/components/production/request-list';
 import { Button } from '@/components/ui/button';
@@ -21,7 +22,9 @@ import { Plus } from 'lucide-react';
 import { type FormEventHandler, useState } from 'react';
 
 interface RequestFormData {
-    /** Ateliers de tous les sites de production, avec ce qu'il leur reste. */
+    /** Lieu de départ : le magasin général. */
+    from: string;
+    /** Ateliers des sites de l'utilisateur (tous pour la direction), avec ce qu'il leur reste. */
     workshops: { id: string; code: string; name: string; site: string; levels: Record<string, string> }[];
     products: ProductOption[];
 }
@@ -33,7 +36,7 @@ const TABS: Record<MaterialRequest['status'], string> = {
     cancelled: 'Annulées',
 };
 
-/** Responsable de production, ou direction en son absence : demander des matières pour l'atelier d'un site. Le magasinier général prépare le bon. */
+/** Responsable de production pour son site, ou direction en son absence : demander des matières pour un atelier. Le magasinier général prépare le bon. */
 export default function Requests({ requests, form }: { requests: MaterialRequest[]; form: RequestFormData }) {
     const [status, setStatus] = useState<MaterialRequest['status']>('requested');
     const [creating, setCreating] = useState(false);
@@ -132,6 +135,7 @@ function CreateDialog({ form, onClose }: { form: RequestFormData; onClose: () =>
                                 ))}
                             </NativeSelect>
                         </Field>
+                        <FromTo from={form.from} to={workshop ? `${workshop.name} · ${workshop.site}` : 'atelier à choisir'} />
                         <div className="grid gap-5 sm:grid-cols-2">
                             <Field id="needed" label="Pour le" error={formErrors.needed_on}>
                                 <Input
