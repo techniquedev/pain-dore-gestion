@@ -26,9 +26,9 @@ La démo contient déjà des bons, des commandes, des demandes et des alertes. Q
 | Étape 2 | Compte : **magasinier.central@paindore.demo** |
 |---|---|
 | **Aller sur** | `/stocks/shelf` |
-| **Faire** | 1. Lieu de départ : **Magasin général**. Choisissez d'abord l'article **Levure boulangère** : l'écran propose Boulangerie-Pâtisserie.<br>2. Changez l'emplacement d'arrivée en **Produits laitiers**, puis **Mettre en rayon**.<br>3. Remettez **Boulangerie-Pâtisserie**, puis **Mettre en rayon**. |
+| **Faire** | 1. Lisez le lieu de départ : **Magasin général**, sans choix possible.<br>2. Choisissez l'article **Levure boulangère** et ouvrez la liste « Emplacement d'arrivée ».<br>3. Saisissez la quantité, puis **Mettre en rayon**.<br>4. Facultatif, avec `directeur@paindore.demo`, même écran : **Déplacer (correction)** montre un motif obligatoire. Ne validez pas, pour ne pas changer le stock des étapes suivantes. |
 | **À saisir** | Quantité = **5** kg (le magasin en a 15) |
-| **Vérifier** | Le 1er essai est refusé, avec un message qui cite la levure, l'emplacement refusé et l'emplacement autorisé. Le 2e passe : « Mise en rayon enregistrée ». |
+| **Vérifier** | Pour la levure, un seul emplacement est proposé : Boulangerie-Pâtisserie. Message « Mise en rayon enregistrée ».<br>Le magasinier n'a pas « Déplacer (correction) » : c'est réservé à la direction.<br>Facultatif : avec `gerant@paindore.demo` (SITE-02, sans magasin général), « Mise en rayon » n'est pas dans le menu. |
 
 | Étape 3 | Compte : **gerant@paindore.demo** (gérant SITE-02) |
 |---|---|
@@ -175,7 +175,7 @@ La démo contient déjà des bons, des commandes, des demandes et des alertes. Q
 
 | Étape | Correction |
 |---|---|
-| 2 | Choisir l'article avant l'emplacement : le choix de l'article remet l'emplacement autorisé. |
+| 2 | Mise à jour du 18/12 : départ toujours du magasin général, et seuls les emplacements autorisés sont proposés. L'essai refusé vers « Produits laitiers » n'est donc plus possible à l'écran. |
 | 3 | Quantités reçues 78, 50 et 20 au lieu de 18, 10 et 10 (le bon en envoie 80, 50 et 20). Livreur, lot et DLC sont obligatoires. |
 | 5, 6 | Le yaourt en stock est « Yaourt vanille pot 125 ml ». « Mes ventes » montre le montant de chaque ligne ; seuls les totaux sont sans montant. |
 | 7 | Étape 7a ajoutée : sans elle, aucun ticket de SITE-02 n'est annulable. |

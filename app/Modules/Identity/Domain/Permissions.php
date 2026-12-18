@@ -98,8 +98,14 @@ final class Permissions
     /** Sorties de matières vers les ateliers (US-20) : ceux du site, et de tout site sur demande. */
     public const ISSUE_CREATE = 'inventory.issue.create';
 
-    /** Mise en rayon : du magasin général, ou d'un emplacement, vers un emplacement du même site. */
+    /** Mise en rayon : du magasin général vers un emplacement du site principal. Sans effet sur les autres sites (MAIN_SITE_ONLY). */
     public const SHELF_STOCK = 'inventory.shelf.stock';
+
+    /** Corriger un mauvais rangement : déplacer d'un emplacement à un autre du même site, avec un motif (direction). */
+    public const SHELF_MOVE = 'inventory.shelf.move';
+
+    /** Droits qui ne servent que sur le site principal : ailleurs, ils n'ouvrent aucun écran du menu. */
+    public const MAIN_SITE_ONLY = [self::SHELF_STOCK];
 
     // Production : qui opère un atelier confirme aussi ses bons de sortie
     public const BAKERY_OPERATE = 'production.bakery.operate';
@@ -195,7 +201,8 @@ final class Permissions
             self::PRODUCTION_ALERT_MANAGE => 'Traiter les alertes de production de tous les sites',
             self::MATERIAL_REQUEST => 'Demander des matières pour les ateliers',
             self::ISSUE_CREATE => 'Sortir des matières vers les ateliers',
-            self::SHELF_STOCK => 'Mettre en rayon : ranger les produits dans les emplacements du site',
+            self::SHELF_STOCK => 'Mettre en rayon : sortir les produits du magasin général vers les emplacements du site principal',
+            self::SHELF_MOVE => 'Déplacer un produit d’un emplacement à un autre, avec un motif',
             self::BAKERY_OPERATE => 'Boulangerie : réception des matières, pétrissées et pâtons',
             self::OVEN_OPERATE => 'Four : pâtons reçus, cuisson, rebuts et répartition par site',
             self::PASTRY_OPERATE => 'Pâtisserie : réception des matières, production, rebuts et répartition par site',

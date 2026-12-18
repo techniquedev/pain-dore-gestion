@@ -57,7 +57,7 @@ class HandleInertiaRequests extends Middleware
         $navigation = [];
         if ($user !== null) {
             $profile = app(Accounts::class)->profile((string) $user->getAuthIdentifier());
-            $navigation = app(Navigation::class)->for($profile['permissions']);
+            $navigation = app(Navigation::class)->for($profile['id'], $profile['permissions']);
         }
 
         $focus = null;

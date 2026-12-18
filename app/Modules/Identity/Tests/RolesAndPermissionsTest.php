@@ -228,6 +228,16 @@ it('donne mise en rayon, caisse oubliée et remise par migration, sans relancer 
         ->and(array_intersect($new, rolePermissions('cashier')))->toBe([]);
 });
 
+it('donne le déplacement entre emplacements à la direction seule, par migration', function () {
+    (new IdentitySeeder)->run();
+    DB::table('permissions')->where('name', Permissions::SHELF_MOVE)->delete();
+
+    (require base_path('app/Modules/Identity/Database/migrations/2026_12_18_100000_shelf_move_permission.php'))->up();
+    foreach (array_keys(Permissions::defaultRoles()) as $role) {
+        expect(in_array(Permissions::SHELF_MOVE, rolePermissions($role), true))->toBe($role === 'director', $role);
+    }
+});
+
 it('rend à la direction la confirmation des remises et lui laisse celle des versements, par migration', function () {
     (new IdentitySeeder)->run();
     DB::table('permissions')->where('name', Permissions::REMITTANCE_CONFIRM)->delete();

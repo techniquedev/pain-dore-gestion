@@ -47,6 +47,7 @@ Route::middleware(['web', 'auth'])->group(function () {
     // Stocks › Mise en rayon.
     Route::get('stocks/shelf', [ShelfController::class, 'index'])->name('stocks.shelf.index');
     Route::post('stocks/shelf', [ShelfController::class, 'store'])->name('stocks.shelf.store');
+    Route::post('stocks/shelf/move', [ShelfController::class, 'move'])->name('stocks.shelf.move');
 
     // Pilotage › Alertes.
     Route::get('alerts', [AlertController::class, 'index'])->name('alerts.index');

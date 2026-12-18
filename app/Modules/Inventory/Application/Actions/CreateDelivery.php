@@ -60,7 +60,7 @@ final class CreateDelivery
             throw new BusinessRuleViolation('Une livraison part du magasin général ou d’un emplacement d’un site de production.');
         }
         if ($fromSite['id'] === $toSite['id']) {
-            throw new BusinessRuleViolation('Le site destinataire doit être différent du site de départ : dans un même site, faire une mise en rayon.');
+            throw new BusinessRuleViolation('Le site destinataire doit être différent du site de départ : dans un même site, faire une mise en rayon ou un déplacement.');
         }
 
         $requested = $this->rules->requested($lines, $toSite['id']);

@@ -3,7 +3,7 @@ import { ProductOptions } from '@/components/stock/product-options';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/shared/form';
-import { isAllowedIn, locationLabel, notAllowedText } from '@/shared/locations';
+import { locationLabel } from '@/shared/locations';
 import { type LotOption, type ProductOption } from '@/types/stock';
 import { Plus, Trash2 } from 'lucide-react';
 
@@ -17,10 +17,10 @@ interface Props {
     label?: string;
     /** Sortie vers un atelier : lots du lieu de départ, par produit. */
     lots?: Partial<Record<string, LotOption[]>>;
-    /** Livraison : emplacement d'arrivée par article, l'emplacement principal par défaut. */
+    /** Livraison, mise en rayon : emplacement d'arrivée par article, parmi ceux de sa fiche ; le principal par défaut. */
     chooseLocation?: boolean;
-    /** Mise en rayon : type de l'emplacement d'arrivée, pour signaler un produit non autorisé. */
-    target?: string;
+    /** Déplacement : emplacement de départ, absent des arrivées proposées. */
+    excludeLocation?: string;
 }
 
 /** Articles et quantités d'un bon (livraison : création et modification ; sortie vers un atelier ; mise en rayon). */
@@ -32,8 +32,11 @@ export function LinesEditor({
     label = 'Articles et quantités demandées',
     lots,
     chooseLocation = false,
-    target,
+    excludeLocation,
 }: Props) {
+    const locationsOf = (product?: ProductOption) => product?.locations.filter((l) => l !== excludeLocation) ?? [];
+    const defaultLocation = (product?: ProductOption) =>
+        locationsOf(product).find((l) => l === product?.main_location) ?? locationsOf(product)[0] ?? '';
     const setLine = (i: number, patch: Partial<EditableLine>) => onChange(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
 
     return (
@@ -47,7 +50,9 @@ export function LinesEditor({
                     errors[`lines.${i}.unit`] ??
                     errors[`lines.${i}.lot_id`] ??
                     errors[`lines.${i}.location`] ??
-                    (product && target && !isAllowedIn(product, target) ? notAllowedText(product, target) : undefined);
+                    (product && chooseLocation && locationsOf(product).length === 0
+                        ? `${product.name} n’a pas d’autre emplacement autorisé (voir la fiche produit).`
+                        : undefined);
 
                 return (
                     <div key={i} className="grid gap-2">
@@ -61,7 +66,7 @@ export function LinesEditor({
                                         product_id: e.target.value,
                                         unit: 'stock',
                                         lot_id: '',
-                                        ...(chooseLocation ? { location: products.find((p) => p.id === e.target.value)?.main_location ?? '' } : {}),
+                                        ...(chooseLocation ? { location: defaultLocation(products.find((p) => p.id === e.target.value)) } : {}),
                                     })
                                 }
                             >
@@ -101,10 +106,11 @@ export function LinesEditor({
                                 <NativeSelect
                                     aria-label={`Emplacement d’arrivée ligne ${i + 1}`}
                                     className="w-56"
-                                    value={line.location ?? product.main_location}
+                                    required
+                                    value={line.location ?? defaultLocation(product)}
                                     onChange={(e) => setLine(i, { location: e.target.value })}
                                 >
-                                    {product.locations.map((l) => (
+                                    {locationsOf(product).map((l) => (
                                         <option key={l} value={l}>
                                             {locationLabel(l)}
                                             {l === product.main_location && ' (principal)'}

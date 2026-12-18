@@ -22,6 +22,14 @@ final class Sites
         return $id === null ? null : (string) $id;
     }
 
+    /** Site principal actif, le seul à porter le magasin général, ou null. */
+    public function mainId(): ?string
+    {
+        $id = DB::table('sites')->where('type', SiteType::Main->value)->where('is_active', true)->whereNull('deleted_at')->value('id');
+
+        return $id === null ? null : (string) $id;
+    }
+
     /** @return array{id: string, name: string, type: string, is_active: bool, deleted: bool}|null */
     public function findByCode(string $code): ?array
     {

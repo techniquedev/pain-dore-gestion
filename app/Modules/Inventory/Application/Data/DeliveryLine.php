@@ -6,7 +6,8 @@ namespace App\Modules\Inventory\Application\Data;
 
 /**
  * Ligne d'un nouveau bon : produit, quantité demandée, lot choisi (stock_lots) pour une sortie vers un
- * atelier ou une mise en rayon, emplacement d'arrivée pour une livraison (StockLocation ; null : le principal).
+ * atelier ou une mise en rayon, emplacement d'arrivée pour une livraison ou une mise en rayon
+ * (StockLocation ; null : le principal).
  */
 final class DeliveryLine
 {

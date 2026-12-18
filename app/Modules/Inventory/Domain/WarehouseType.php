@@ -29,7 +29,7 @@ enum WarehouseType: string
         return StockLocation::tryFrom($this->value);
     }
 
-    /** @return list<string> magasin général et emplacements : d'où partent livraisons, sorties et mises en rayon */
+    /** @return list<string> magasin général et emplacements : d'où partent livraisons et sorties */
     public static function stores(): array
     {
         return [self::CentralStore->value, ...StockLocation::values()];

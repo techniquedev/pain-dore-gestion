@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Identity\Application;
 
+use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Identity\Domain\Screens;
 use Illuminate\Support\Facades\Route;
 
@@ -14,12 +15,18 @@ use Illuminate\Support\Facades\Route;
  */
 final class Navigation
 {
+    public function __construct(
+        private readonly Authorizer $authorizer,
+        private readonly Sites $sites,
+    ) {}
+
     /**
      * @param  list<string>  $permissions
      * @return list<array{key: string, label: string, screens: list<array{key: string, label: string, url: string, route: string}>}>
      */
-    public function for(array $permissions): array
+    public function for(string $userId, array $permissions): array
     {
+        $permissions = $this->usable($userId, $permissions);
         $groups = [];
         foreach (Screens::accessibleWith($permissions) as $screen) {
             if (! Route::has($screen['route'])) {
@@ -47,5 +54,22 @@ final class Navigation
         }
 
         return $result;
+    }
+
+    /**
+     * Sans les droits qui ne servent que sur le site principal, pour qui ne les tient pas là-bas.
+     *
+     * @param  list<string>  $permissions
+     * @return list<string>
+     */
+    private function usable(string $userId, array $permissions): array
+    {
+        if (array_intersect(Permissions::MAIN_SITE_ONLY, $permissions) === []) {
+            return $permissions;
+        }
+        $main = $this->sites->mainId();
+
+        return array_values(array_filter($permissions, fn (string $p) => ! in_array($p, Permissions::MAIN_SITE_ONLY, true)
+            || ($main !== null && $this->authorizer->allows($userId, $p, $main))));
     }
 }

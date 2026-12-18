@@ -186,6 +186,7 @@ class PwaTest extends TestCase
             'POST stocks/minimums',
             'POST stocks/movements',
             'POST stocks/shelf',
+            'POST stocks/shelf/move',
             'PUT admin/products/{product}',
             'PUT admin/sites/{site}',
             'PUT production/orders/{order}',

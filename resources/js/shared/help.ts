@@ -409,10 +409,11 @@ const SHELF: HelpSection = {
     title: 'Mise en rayon',
     items: [
         {
-            text: 'Les produits passent du magasin général, ou d’un emplacement, à un autre emplacement du même site. La caisse vend le stock des trois emplacements du site.',
+            text: 'Les produits partent toujours du magasin général, vers un emplacement du site principal. La caisse vend le stock des trois emplacements du site.',
         },
         { text: 'Le lot dont la date limite est la plus proche est proposé. Vous pouvez en choisir un autre. Les lots suivent les produits.' },
-        { text: 'Seuls les emplacements autorisés par la fiche du produit sont acceptés. Son emplacement principal est proposé.' },
+        { text: 'Pour chaque article, seuls les emplacements autorisés par sa fiche sont proposés, le principal d’abord.' },
+        { text: 'Un article mal rangé ? Seule la Direction le déplace d’un emplacement à un autre, avec un motif, sur tous les sites.' },
         { text: 'Un lot périmé ne va pas en rayon : il se met au rebut.' },
     ],
 };

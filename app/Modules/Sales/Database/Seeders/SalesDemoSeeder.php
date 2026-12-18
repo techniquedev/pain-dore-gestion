@@ -74,12 +74,9 @@ final class SalesDemoSeeder extends Seeder
             return;
         }
         $this->skus = array_column($this->products->finishedProducts(), 'id', 'sku');
-        $at = fn (string $type) => (string) DB::table('warehouses')->where('type', $type)->where('site_id', $site['id'])->value('id');
 
-        DB::transaction(function () use ($director, $manager, $cashier, $cashier3, $shopkeeper, $site, $at) {
-            foreach (self::SHELF as $to => $pieces) {
-                $this->shelve($director, $at('central_store'), $at($to), $pieces);
-            }
+        DB::transaction(function () use ($director, $manager, $cashier, $cashier3, $shopkeeper, $site) {
+            $this->shelve($director);
 
             $first = $this->closedSession($cashier, $site['id'], ['PF-0001' => 6, 'PF-0002' => 4]);
             $this->confirm->handle($manager, $this->declared($cashier, $first), $this->handed($first));
@@ -154,12 +151,15 @@ final class SalesDemoSeeder extends Seeder
         return CashCount::of($pieces);
     }
 
-    /** @param array<string, int> $pieces sku => pièces */
-    private function shelve(string $actor, string $from, string $to, array $pieces): void
+    private function shelve(string $actor): void
     {
-        $this->shelf->handle($actor, $from, $to, array_map(
-            fn (string $sku, int $quantity) => new DeliveryLine($this->skus[$sku], (string) $quantity), array_keys($pieces), array_values($pieces),
-        ));
+        $lines = [];
+        foreach (self::SHELF as $location => $pieces) {
+            foreach ($pieces as $sku => $quantity) {
+                $lines[] = new DeliveryLine($this->skus[$sku], (string) $quantity, location: $location);
+            }
+        }
+        $this->shelf->handle($actor, $lines);
     }
 
     /**

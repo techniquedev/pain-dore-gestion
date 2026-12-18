@@ -346,3 +346,13 @@ Cette section l'emporte sur la précédente pour le traitement des alertes de pr
 **Migrations** : `dairy_producer_role`, `dairy_requests`.
 
 **Démo** : compte `laitier` (SITE-01). Hier, deux demandes servies avec 210 yaourts pour 200 demandés, dont 2 manquants à SITE-02 (alerte) ; 10 restent à répartir. Aujourd'hui, une demande validée et une demande à valider.
+
+## 18/12/2026 : mise en rayon depuis le magasin général seulement, déplacements réservés à la direction
+
+**Demandé.** Cette section l'emporte sur les précédentes, dont celles du 17/12/2026 qui laissaient le gérant mettre en rayon sur son site et partir d'un emplacement.
+
+- **Mise en rayon** (`inventory.shelf.stock`) : le départ est toujours le magasin général du site principal. Il n'est plus choisi ni envoyé par l'écran. Le magasinier général, le gérant du site principal et la direction la font.
+- **Arrivée article par article**, comme pour un bon de livraison : seuls les emplacements autorisés par la fiche produit sont proposés, le principal par défaut. Le serveur refuse les autres.
+- **Déplacement d'un emplacement à un autre** (`inventory.shelf.move`, migration `shelf_move_permission`) : correction d'un mauvais rangement, sur tout site, réservée à la direction, avec un motif obligatoire. Le motif est gardé dans le journal des mouvements (« Changement d'emplacement : … ») et dans l'audit. Un lot périmé ne se déplace pas : il se met au rebut.
+- **Sites sans magasin général** : la mise en rayon n'y a plus d'usage, car les livraisons et la production y entrent directement dans l'emplacement de chaque article. L'écran disparaît du menu de leur gérant et lui est refusé. Le rôle « Gérant » garde le droit, qui ne sert que sur le site principal (`Permissions::MAIN_SITE_ONLY`) : le tableau « Rôles & droits » affiche donc toujours cet écran pour ce rôle.
+- Comme avant, ces deux opérations ne comptent ni en entrée ni en sortie dans l'évolution du stock d'un site.
