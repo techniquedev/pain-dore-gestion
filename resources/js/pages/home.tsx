@@ -7,6 +7,8 @@ import { ActionCards } from '@/shared/action-cards';
 import {
     arrivalsCard,
     belowMinimumCard,
+    blockedRegistersCard,
+    cashAlertsCard,
     compact,
     dairyToProduceCard,
     dispatchCard,
@@ -50,6 +52,8 @@ interface Props {
     openProductionAlerts: number;
     openExpiries: number;
     openOpeningGaps: number;
+    openCashAlerts: number;
+    blockedRegisters: number;
 }
 
 /** Accueil des rôles hors Direction : poste, site et raccourcis vers leurs écrans. */
@@ -69,6 +73,8 @@ export default function Home({
     openProductionAlerts,
     openExpiries,
     openOpeningGaps,
+    openCashAlerts,
+    blockedRegisters,
 }: Props) {
     const { auth, navigation } = usePage<SharedData>().props;
     const [moving, setMoving] = useState(false);
@@ -76,6 +82,8 @@ export default function Home({
     const context = [auth.user.role_label, auth.user.site_name].filter(Boolean).join(' · ');
     const shortcuts = navigation.flatMap((group) => group.screens.map((screen) => ({ ...screen, group })));
     const cards = compact([
+        blockedRegistersCard(blockedRegisters),
+        cashAlertsCard(openCashAlerts),
         pendingDeliveriesCard(pendingDeliveries),
         pendingIssuesCard(pendingIssues),
         productionAlertsCard(openProductionAlerts),

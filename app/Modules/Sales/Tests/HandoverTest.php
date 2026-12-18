@@ -123,8 +123,13 @@ it('laisse le gérant du site clôturer une caisse oubliée, avec un motif, puis
     saleAs('gerant');
     $this->get('/shop/sessions')->assertInertia(fn (Assert $page) => $page->where('sessions.0.can_close', true)->where('can.close', true));
     closeOther($session, reason: ' ')->assertSessionHasErrors('reason');
-    closeOther($session, 2)->assertSessionHasNoErrors();
+    closeOther($session, 2)->assertSessionHasNoErrors();      // 500 de manquant : caisse bloquée
     closeOther($session)->assertSessionHasErrors('action');
+    expect(DB::table('cash_sessions')->value('status'))->toBe('blocked');
+    $this->get('/shop/sessions')->assertInertia(fn (Assert $page) => $page->has('to_explain', 1)->where('to_explain.0.to_explain', true)->missing('to_explain.0.gap_amount'));
+    $this->post("/shop/sessions/{$session}/explanation", ['kind' => 'other', 'explanation' => 'Manque 500'])->assertSessionHasNoErrors();
+    saleAs('controleur.site2');
+    $this->post("/shop/sessions/{$session}/release", ['cause' => 'Perte', 'resolution' => 'Constatée', 'final_amount' => 11000])->assertSessionHasNoErrors();
     expect(DB::table('cash_sessions')->sole())->status->toBe('closed')->closed_by->toBe(saleUser('gerant'))->close_reason->toBe('Vendeuse partie')
         ->cashier_id->toBe(saleUser('caissiere'))->gap_amount->toBe(-500)
         ->and(DB::table('alerts')->sole())->type->toBe('cash_gap')->detail->toContain('Vendeuse partie');
@@ -160,39 +165,19 @@ it('confirme d’office la remise quand la direction clôture elle-même', funct
 it('imprime le rapport de clôture, avec l’écart pour la direction seulement', function () {
     $session = soldSession();
     $this->get("/shop/sessions/{$session}/report")->assertNotFound();
-    $this->post('/shop/register/close', ['counts' => ['10000' => 1, '500' => 2]])->assertSessionHasNoErrors();
+    $this->post('/shop/register/close', ['counts' => ['10000' => 1, '500' => 3]])->assertSessionHasNoErrors();
 
     $this->get("/shop/sessions/{$session}/report")->assertInertia(fn (Assert $page) => $page->component('shop/report')
         ->where('report.sales_amount', 1800)->where('report.cash_sales', 1500)->where('report.mobile_sales', 300)->where('report.operators.0.total', 300)
-        ->where('report.counted', fn ($c) => collect($c)->toArray() === [['denomination' => 10000, 'count' => 1], ['denomination' => 500, 'count' => 2]])
-        ->where('report.counted_amount', 11000)->missing('report.gap_amount')->missing('report.expected_amount'));
+        ->where('report.counted', fn ($c) => collect($c)->toArray() === [['denomination' => 10000, 'count' => 1], ['denomination' => 500, 'count' => 3]])
+        ->where('report.counted_amount', 11500)->where('report.entered_amount', null)->missing('report.gap_amount')->missing('report.expected_amount'));
     foreach (['gerant', 'boutiquier'] as $name) {
         saleAs($name);
         $this->get("/shop/sessions/{$session}/report")->assertNotFound();
     }
     saleAs('directeur');
-    $this->get("/shop/sessions/{$session}/report")->assertInertia(fn (Assert $page) => $page->where('report.expected_amount', 11500)->where('report.gap_amount', -500));
+    $this->get("/shop/sessions/{$session}/report")->assertInertia(fn (Assert $page) => $page->where('report.expected_amount', 11500)->where('report.gap_amount', 0));
 });
-
-it('n’ouvre pas d’alerte dans la tolérance, réglée par la direction pour tous ou par site', function (?string $site, int $coins, int $alerts) {
-    soldSession();
-    saleAs('gerant');
-    $this->post('/production/thresholds', ['max_cash_gap' => '500'])->assertForbidden();
-    saleAs('directeur');
-    $this->post('/production/thresholds', ['max_cash_gap' => '10.5'])->assertSessionHasErrors('max_cash_gap');
-    $this->post('/production/thresholds', [
-        'site_id' => $site === null ? null : DB::table('sites')->where('code', $site)->value('id'), 'max_cash_gap' => '500',
-    ])->assertSessionHasNoErrors();
-
-    saleAs('caissiere');
-    $this->post('/shop/register/close', ['counts' => ['10000' => 1, '500' => $coins]])->assertSessionHasNoErrors();
-    expect(DB::table('alerts')->count())->toBe($alerts);
-})->with([
-    'tous les sites, 500 de manquant' => [null, 2, 0],
-    'tous les sites, 1 000 de manquant' => [null, 1, 1],
-    'ce site, 500 d’excédent' => ['SITE-02', 4, 0],
-    'un autre site' => ['SITE-01', 2, 1],
-]);
 
 /** Deuxième remise sur SITE-02, du boutiquier : 11 500 comptés, fond de 10 000, 1 500 remis. Rend son identifiant. */
 function handoverSecond(): string

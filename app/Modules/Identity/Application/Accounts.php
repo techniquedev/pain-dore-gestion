@@ -59,6 +59,11 @@ final class Accounts
         return $id === null ? null : (string) $id;
     }
 
+    public function isActive(string $userId): bool
+    {
+        return DB::table('users')->where('id', $userId)->where('is_active', true)->whereNull('deleted_at')->exists();
+    }
+
     /**
      * Noms d'utilisateurs, pour afficher l'auteur d'une écriture dans un autre module.
      *

@@ -56,7 +56,8 @@ export interface SoldLine {
 export interface CashSession {
     id: string;
     number: string;
-    status: 'open' | 'closed';
+    /** Bloquée : comptage différent de l'attendu, en attente du contrôleur du site. */
+    status: 'open' | 'blocked' | 'closed';
     site: string;
     opened_at: string;
     closed_at: string | null;
@@ -68,6 +69,8 @@ export interface CashSession {
     can_close: boolean;
     can_print: boolean;
     counted_amount?: number | null;
+    /** Montant saisi à la clôture s'il a bloqué la caisse ; counted_amount devient celui du contrôleur au déblocage. */
+    entered_amount?: number | null;
     sales_count?: number | null;
     cancelled_count?: number | null;
     cash_total?: number | null;
@@ -85,10 +88,47 @@ export interface CashReport
     mobile_sales: number;
     operators: { label: string; total: number }[];
     counted_amount: number;
+    /** Caisse débloquée : montant saisi à l'origine ; le détail par coupure ne vaut plus. */
+    entered_amount: number | null;
     counted: { denomination: number; count: number }[];
     /** Direction seulement. */
     expected_amount?: number;
     gap_amount?: number;
+}
+
+/** Caisse bloquée, pour les vendeurs du site et qui l'a comptée : ni attendu, ni écart. */
+export interface BlockedNotice {
+    id: string;
+    number: string;
+    site_id: string;
+    site: string;
+    blocked_at: string;
+    /** C'est le comptage de l'utilisateur. */
+    mine: boolean;
+    to_explain: boolean;
+    /** Son propre comptage seulement. */
+    counted_amount?: number;
+}
+
+/** « Caisses bloquées », pour le contrôleur du site et la Direction. */
+export interface CashBlock {
+    /** Identifiant de la session. */
+    id: string;
+    number: string;
+    site: string;
+    cashier: string | null;
+    counted_by: string | null;
+    /** Caisse oubliée, comptée par une autre personne. */
+    close_reason: string | null;
+    blocked_at: string;
+    expected_amount: number;
+    counted_amount: number;
+    gap_amount: number;
+    counted: { denomination: number; count: number }[];
+    explanation: { kind: string; text: string; at: string } | null;
+    /** Null tant que la caisse est bloquée. */
+    report: { cause: string; resolution: string; final_amount: number; gap_amount: number; by: string | null; at: string } | null;
+    can_release: boolean;
 }
 
 /** Caisse comptée par l'utilisateur, recette à remettre. */

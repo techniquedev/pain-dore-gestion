@@ -206,6 +206,32 @@ export function openingGapsCard(count: number): ActionCardData | null {
     };
 }
 
+/** Contrôleur : caisses de son site à débloquer. */
+export function blockedRegistersCard(count: number): ActionCardData | null {
+    if (count <= 0) return null;
+
+    return {
+        key: 'blocked-registers',
+        icon: LockKeyhole,
+        tone: 'warning',
+        text: count === 1 ? '1 caisse est bloquée.' : `${count} caisses sont bloquées.`,
+        action: { label: 'Voir les caisses bloquées', href: route('shop.blocks.index') },
+    };
+}
+
+/** Contrôleur : alertes de caisse ouvertes sur son site. */
+export function cashAlertsCard(count: number): ActionCardData | null {
+    if (count <= 0) return null;
+
+    return {
+        key: 'cash-alerts',
+        icon: TriangleAlert,
+        tone: 'warning',
+        text: count === 1 ? '1 alerte de caisse est ouverte.' : `${count} alertes de caisse sont ouvertes.`,
+        action: { label: 'Voir les alertes', href: route('alerts.index') },
+    };
+}
+
 /** Gérant et Direction : remises des vendeurs que personne n’a confirmées ; gérant : remises à verser ; Direction : versements à compter. */
 export function pendingHandoversCard(count: number): ActionCardData | null {
     if (count <= 0) return null;

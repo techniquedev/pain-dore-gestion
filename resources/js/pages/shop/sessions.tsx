@@ -1,4 +1,5 @@
 import { SCREEN_ICONS } from '@/components/app/navigation';
+import { BlockedRegister } from '@/components/shop/blocked-register';
 import { CloseDialog } from '@/components/shop/close-dialog';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
@@ -8,7 +9,8 @@ import { EmptyState } from '@/shared/empty-state';
 import { formatDateTime, formatFcfa } from '@/shared/format';
 import { OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
-import { type CashSession } from '@/types/sales';
+import { type Option } from '@/types';
+import { type BlockedNotice, type CashSession } from '@/types/sales';
 import { Banknote, Printer } from 'lucide-react';
 import { useState } from 'react';
 
@@ -41,13 +43,29 @@ const dates: Column<CashSession>[] = [
         cell: (s) =>
             s.status === 'open' ? (
                 <Badge variant="info">En cours</Badge>
+            ) : s.status === 'blocked' ? (
+                <Badge variant="danger">Bloquée</Badge>
             ) : (
                 <span className="whitespace-nowrap tabular-nums">{formatDateTime(s.closed_at)}</span>
             ),
     },
 ];
 const opening: Column<CashSession> = { key: 'opening', header: 'Fond', align: 'right', cell: (s) => amount(s.opening_amount) };
-const counted: Column<CashSession> = { key: 'counted', header: 'Compté', align: 'right', cell: (s) => amount(s.counted_amount) };
+const counted: Column<CashSession> = {
+    key: 'counted',
+    header: 'Compté',
+    align: 'right',
+    cell: (s) => (
+        <span>
+            {amount(s.counted_amount)}
+            {s.status === 'closed' && s.entered_amount != null && (
+                <span className="text-pd-muted block text-xs whitespace-nowrap tabular-nums">
+                    Saisi à la clôture : {formatFcfa(s.entered_amount)}
+                </span>
+            )}
+        </span>
+    ),
+};
 
 const cashier: Column<CashSession> = {
     key: 'cashier',
@@ -84,12 +102,15 @@ const direction: Column<CashSession>[] = [
 
 interface Props {
     sessions: CashSession[];
+    /** Comptages de l'utilisateur qui ont bloqué une caisse, à expliquer. */
+    to_explain: BlockedNotice[];
+    reasons: Option[];
     denominations: number[];
     can: { view_gaps: boolean; close: boolean };
 }
 
 /** Boutique › Sessions de caisse : écarts pour la direction, caisses oubliées pour le gérant, comptages pour chaque vendeur. */
-export default function Sessions({ sessions, denominations, can }: Props) {
+export default function Sessions({ sessions, to_explain, reasons, denominations, can }: Props) {
     const [closing, setClosing] = useState<CashSession | null>(null);
     const actions: Column<CashSession> = {
         key: 'actions',
@@ -126,6 +147,9 @@ export default function Sessions({ sessions, denominations, can }: Props) {
                           : 'Vos ouvertures et vos comptages'
                 }
             />
+            {to_explain.map((b) => (
+                <BlockedRegister key={b.id} block={b} reasons={reasons} />
+            ))}
             <DataTable
                 columns={[session, cashier, ...dates, ...(can.view_gaps ? direction : [opening, counted]), actions]}
                 rows={sessions}

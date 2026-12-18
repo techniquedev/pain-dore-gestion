@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Démonstration : les 4 sites de l'enseigne, un compte par rôle
- * et, par boutique, un agent commercial (réception) et de quoi tenir la caisse.
+ * et, par boutique, un agent commercial (réception), un contrôleur et de quoi tenir la caisse.
  * Mot de passe commun Demo@2026, PIN 2026. Idempotent : un site (même code)
  * ou un compte (même e-mail) existant est conservé tel quel.
  * Les comptes passent par CreateUser (hachage, audit, outbox).
@@ -55,6 +55,9 @@ final class DemoSeeder extends Seeder
         ['cashier', 'Caissière Boutique A (démo)', 'caissiere@paindore.demo', 'SITE-02'],
         ['cashier', 'Caissière Unité de production (démo)', 'caissiere.site1@paindore.demo', 'SITE-01'],
         ['cashier', 'Caissière Boutique B (démo)', 'caissiere.site3@paindore.demo', 'SITE-03'],
+        ['cash_controller', 'Contrôleur Unité de production (démo)', 'controleur.site1@paindore.demo', 'SITE-01'],
+        ['cash_controller', 'Contrôleur Boutique A (démo)', 'controleur.site2@paindore.demo', 'SITE-02'],
+        ['cash_controller', 'Contrôleur Boutique B (démo)', 'controleur.site3@paindore.demo', 'SITE-03'],
         ['driver', 'Livreur (démo)', 'livreur@paindore.demo', 'SITE-01'],
     ];
 

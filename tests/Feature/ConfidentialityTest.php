@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\User;
 use App\Modules\Identity\Application\MoneyGuard;
 use App\Modules\Sales\Application\Actions\OpenCashSession;
+use App\Modules\Sales\Application\Actions\ReleaseCashBlock;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -49,6 +50,15 @@ function forbiddenKeys(array $props, array $forbidden): array
     return array_values(array_intersect(allKeys($props), $forbidden));
 }
 
+/** Débloque la caisse de SITE-02 laissée bloquée par la démo, pour pouvoir l'ouvrir. */
+function confidentialityReleaseDemo(): void
+{
+    app(ReleaseCashBlock::class)->handle(
+        (string) DB::table('users')->where('email', 'controleur.site2@paindore.demo')->value('id'),
+        (string) DB::table('cash_sessions')->where('status', 'blocked')->value('id'), 'Mal saisi', 'Recompté', 20700,
+    );
+}
+
 it('réserve les montants en FCFA à la direction, sur tous les écrans', function () {
     $this->seed(DemoSeeder::class);
     $bread = (string) DB::table('products')->where('sku', 'PF-0001')->value('id');
@@ -69,6 +79,7 @@ it('réserve les montants en FCFA à la direction, sur tous les écrans', functi
         'responsable.production.site2@paindore.demo' => ['/home', '/production', '/production/targets', '/production/orders', '/production/requests', '/alerts'],
         // La caisse montre prix et totaux des tickets, jamais le chiffre d'affaires ; l'attendu, voir l'exception plus bas.
         'caissiere.site1@paindore.demo' => ['/home', '/production/orders', '/shop/register', '/shop/sales', '/shop/my-sales', $ticket, "{$ticket}/print", '/shop/sessions', '/shop/handovers'],
+        'controleur.site2@paindore.demo' => ['/home', '/alerts'],
         'patissiere@paindore.demo' => ['/home', '/production/materials', '/production/todo', '/production/run', '/production/dispatch', '/production/expiries', '/production/scraps', '/production/stock'],
         'laitier@paindore.demo' => ['/home', '/production/dairy-requests', '/production/materials', '/production/run', '/production/dispatch', '/production/expiries', '/production/scraps', '/production/stock'],
     ];
@@ -101,6 +112,7 @@ it('ne montre à la caissière que l’attendu de sa propre caisse ouverte, sans
     $mine = DB::table('cash_sessions')->where('status', 'open')->where('cashier_id', DB::table('users')->where('email', $email)->value('id'))->sole();
     $cash = (int) DB::table('sales')->where('session_id', $mine->id)->where('status', 'completed')->where('payment_method', 'cash')->sum('total_amount');
 
+    confidentialityReleaseDemo();
     // Une collègue a aussi une caisse ouverte sur ce site (cas d'avant la caisse unique), avec un fond reconnaissable.
     $site2 = (string) DB::table('sites')->where('code', 'SITE-02')->value('id');
     $colleague = Fixtures::user('cashier', $site2);
@@ -132,6 +144,7 @@ it('ne montre à la caissière que l’attendu de sa propre caisse ouverte, sans
 it('montre à chaque vendeur l’attendu de sa seule session ouverte, même quand ils se relaient à la même caisse', function () {
     $this->seed(DemoSeeder::class);
     $site = (string) DB::table('sites')->where('code', 'SITE-02')->value('id');
+    confidentialityReleaseDemo();
     $funds = ['caissiere@paindore.demo' => 911100, 'boutiquier@paindore.demo' => 922200];
     foreach ($funds as $email => $fund) {
         $seller = (string) DB::table('users')->where('email', $email)->value('id');
@@ -145,7 +158,8 @@ it('montre à chaque vendeur l’attendu de sa seule session ouverte, même quan
         foreach (array_diff($funds, [$fund]) as $other) {
             expect((string) json_encode([$register, $sessions]))->not->toContain((string) $other);
         }
-        $this->post('/shop/register/close', ['counts' => ['10000' => 1]])->assertSessionHasNoErrors();
+        // Compte juste : 91 ou 92 billets de 10 000, puis le reste.
+        $this->post('/shop/register/close', ['counts' => ['10000' => intdiv($fund, 10000), '1000' => intdiv($fund % 10000, 1000), '100' => intdiv($fund % 1000, 100)]])->assertSessionHasNoErrors();
     }
 });
 
@@ -264,7 +278,7 @@ it('réserve les écarts et les alertes à la direction, sauf les péremptions e
     foreach (['achats', 'magasinier.central', 'boulanger', 'enfourneur', 'patissiere', 'laitier', 'caissiere'] as $name) {
         $this->actingAs(User::query()->where('email', "{$name}@paindore.demo")->firstOrFail())->get('/alerts')->assertForbidden();
     }
-    expect(propsFor('directeur@paindore.demo', '/alerts')['alerts'])->toHaveCount(7);
+    expect(propsFor('directeur@paindore.demo', '/alerts')['alerts'])->toHaveCount(8);
     // Le responsable de production : il lit et traite la production de son site, ni livraisons ni caisse. L'écart de pain compté par SITE-03, sans production, reste à la direction.
     $gap = propsFor('responsable.production.site2@paindore.demo', '/alerts')['alerts'];
     expect($gap)->toHaveCount(1)->and($gap[0]['detail'])->toContain('80 envoyés, 78 reçus')->and($gap[0]['site'])->toStartWith('SITE-02');
@@ -313,4 +327,29 @@ it('réserve à la direction les seuils et les dépassements de production', fun
         }
     }
     expect(propsFor('directeur@paindore.demo', "/production/batches/{$low}")['batch']['low_yield'])->toBeTrue();
+});
+
+it('ne montre une caisse bloquée au vendeur que sans attendu ni écart, et ses montants qu’au contrôleur du site et à la direction', function () {
+    $this->seed(DemoSeeder::class);
+    $money = ['expected_amount', 'gap_amount', 'final_amount'];
+    foreach (['caissiere', 'boutiquier'] as $name) {
+        foreach (['/home', '/shop/register', '/shop/sessions', '/shop/handovers'] as $url) {
+            $props = propsFor("{$name}@paindore.demo", $url);
+            expect(forbiddenKeys($props, $money))->toBe([], "{$name} {$url}");
+        }
+        expect(propsFor("{$name}@paindore.demo", '/shop/register')['blocked'])->toHaveCount(1);
+    }
+    expect(forbiddenKeys(propsFor('boutiquier@paindore.demo', '/shop/register')['blocked'], ['counted_amount']))->toBe([])
+        ->and(forbiddenKeys(propsFor('gerant@paindore.demo', '/shop/sessions'), [...$money, 'counted_amount', 'entered_amount']))->toBe([]);
+
+    expect(propsFor('controleur.site2@paindore.demo', '/shop/blocks')['blocks'])->toHaveCount(1)
+        ->and(propsFor('controleur.site1@paindore.demo', '/shop/blocks')['blocks'])->toBe([])
+        ->and(propsFor('controleur.site3@paindore.demo', '/shop/blocks')['blocks'])->toBe([])
+        ->and(allKeys(propsFor('directeur@paindore.demo', '/shop/blocks')))->toContain('expected_amount', 'gap_amount');
+    $site = propsFor('controleur.site1@paindore.demo', '/alerts')['alerts'];
+    expect(array_column($site, 'type'))->toBe(['handover_gap'])
+        ->and(array_column(propsFor('controleur.site2@paindore.demo', '/alerts')['alerts'], 'type'))->toBe(['cash_gap']);
+    foreach (['gerant', 'caissiere', 'responsable.production', 'achats'] as $name) {
+        $this->actingAs(User::query()->where('email', "{$name}@paindore.demo")->firstOrFail())->get('/shop/blocks')->assertForbidden();
+    }
 });

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -118,4 +119,12 @@ it('redirige la racine et un visiteur vers la connexion', function () {
     $this->get('/')->assertRedirect('/dashboard');
     $this->get('/home')->assertRedirect('/login');
     $this->get('/settings/appearance')->assertNotFound();
+});
+
+it('ouvre au contrôleur les alertes de caisse et les caisses bloquées, rien d’autre', function () {
+    $this->seed(DemoSeeder::class);
+    $this->post('/login', ['email' => 'controleur.site2@paindore.demo', 'password' => 'Demo@2026'])->assertRedirect('/dashboard');
+
+    $this->get('/home')->assertInertia(fn (Assert $page) => $page->where('auth.user.role_label', 'Contrôleur')->where('blockedRegisters', 1)
+        ->where('navigation', fn ($groups) => collect($groups)->pluck('screens')->flatten(1)->pluck('url')->all() === ['/alerts', '/shop/blocks']));
 });

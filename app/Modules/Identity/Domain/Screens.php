@@ -32,7 +32,7 @@ final class Screens
     {
         return [
             ['key' => 'overview', 'group' => 'pilotage', 'label' => 'Tableau de bord', 'route' => 'overview', 'permissions' => [Permissions::ALL_SITES]],
-            ['key' => 'alerts', 'group' => 'pilotage', 'label' => 'Alertes', 'route' => 'alerts.index', 'permissions' => [Permissions::ALERT_MANAGE, Permissions::EXPIRY_VIEW, Permissions::PRODUCTION_ALERT_VIEW]],
+            ['key' => 'alerts', 'group' => 'pilotage', 'label' => 'Alertes', 'route' => 'alerts.index', 'permissions' => [Permissions::ALERT_MANAGE, Permissions::EXPIRY_VIEW, Permissions::PRODUCTION_ALERT_VIEW, Permissions::CASH_ALERT_VIEW]],
             ['key' => 'production', 'group' => 'production', 'label' => 'Production', 'route' => 'production.index', 'permissions' => [Permissions::PRODUCTION_VIEW]],
             ['key' => 'targets', 'group' => 'production', 'label' => 'Objectifs du jour', 'route' => 'production.targets', 'permissions' => [Permissions::TARGET_MANAGE]],
             ['key' => 'todo', 'group' => 'production', 'label' => 'À produire', 'route' => 'production.todo', 'permissions' => [Permissions::BAKERY_OPERATE, Permissions::PASTRY_OPERATE]],
@@ -60,6 +60,7 @@ final class Screens
             ['key' => 'sales', 'group' => 'shop', 'label' => 'Tickets', 'route' => 'shop.sales.index', 'permissions' => [Permissions::SALE_CREATE, Permissions::SALE_VIEW]],
             ['key' => 'my_sales', 'group' => 'shop', 'label' => 'Mes ventes', 'route' => 'shop.my-sales', 'permissions' => [Permissions::SALE_CREATE, Permissions::SALE_VIEW]],
             ['key' => 'cash_sessions', 'group' => 'shop', 'label' => 'Sessions de caisse', 'route' => 'shop.sessions.index', 'permissions' => [Permissions::SALE_CREATE, Permissions::SESSION_CLOSE, Permissions::CASH_GAP_VIEW]],
+            ['key' => 'cash_blocks', 'group' => 'shop', 'label' => 'Caisses bloquées', 'route' => 'shop.blocks.index', 'permissions' => [Permissions::CASH_BLOCK_VIEW]],
             ['key' => 'handovers', 'group' => 'shop', 'label' => 'Remise des recettes', 'route' => 'shop.handovers.index', 'permissions' => [Permissions::SALE_CREATE, Permissions::HANDOVER_CONFIRM, Permissions::REMITTANCE_CONFIRM]],
             ['key' => 'products', 'group' => 'admin', 'label' => 'Produits & tarifs', 'route' => 'admin.products.index', 'permissions' => [Permissions::PRICE_UPDATE, Permissions::RECIPE_VIEW, Permissions::PRODUCT_CREATE]],
             ['key' => 'users', 'group' => 'admin', 'label' => 'Utilisateurs', 'route' => 'admin.users.index', 'permissions' => [Permissions::USER_MANAGE, Permissions::USER_VIEW]],

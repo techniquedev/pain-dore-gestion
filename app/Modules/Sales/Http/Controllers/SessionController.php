@@ -11,6 +11,7 @@ use App\Modules\Sales\Application\Actions\ConfirmHandover;
 use App\Modules\Sales\Application\Actions\ConfirmRemittance;
 use App\Modules\Sales\Application\Actions\DeclareHandover;
 use App\Modules\Sales\Application\Actions\RemitToDirection;
+use App\Modules\Sales\Application\CashBlocks;
 use App\Modules\Sales\Application\CashSessions;
 use App\Modules\Sales\Application\Handovers;
 use App\Modules\Sales\Domain\CashCount;
@@ -23,12 +24,14 @@ use Inertia\Response;
 /** Sessions de caisse (liste, rapport, caisse oubliée) et remise des recettes. */
 final class SessionController extends Controller
 {
-    public function index(Request $request, CashSessions $sessions): Response
+    public function index(Request $request, CashSessions $sessions, CashBlocks $blocks): Response
     {
         $this->authorizeScreen([Permissions::SALE_CREATE, Permissions::SESSION_CLOSE, Permissions::CASH_GAP_VIEW]);
 
         return Inertia::render('shop/sessions', [
             'sessions' => $sessions->list($this->currentUser($request)->id, $request->attributes->get('demo_site')),
+            'to_explain' => $blocks->toExplain($this->currentUser($request)->id),
+            'reasons' => RegisterController::blockReasons(),
             'denominations' => CashCount::DENOMINATIONS,
             'can' => ['view_gaps' => Gate::allows(Permissions::CASH_GAP_VIEW), 'close' => Gate::allows(Permissions::SESSION_CLOSE)],
         ]);
@@ -48,7 +51,11 @@ final class SessionController extends Controller
             RegisterController::countRules() + ['reason' => ['required', 'string', 'max:500']],
             [], RegisterController::COUNT_NAMES + ['reason' => 'motif'],
         );
-        $action->forSeller($this->currentUser($request)->id, $session, CashCount::of(array_map(intval(...), (array) $data['counts'])), (string) $data['reason']);
+        $closed = $action->forSeller($this->currentUser($request)->id, $session, CashCount::of(array_map(intval(...), (array) $data['counts'])), (string) $data['reason']);
+
+        if (! $closed) {
+            return back();      // l'écran affiche le blocage et demande l'explication
+        }
 
         return back()->with('success', 'Caisse clôturée : votre comptage est enregistré.');
     }

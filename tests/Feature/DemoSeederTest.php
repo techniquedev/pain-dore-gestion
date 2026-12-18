@@ -21,11 +21,11 @@ it('crée le jeu de démonstration et reste idempotent', function () {
     $this->seed(DemoSeeder::class);
 
     expect($first)->toBe([
-        'sites' => 4, 'users' => 21, 'user_site_roles' => 21, 'units' => 16, 'product_categories' => 6,
-        'products' => 28, 'product_prices' => 30, 'warehouses' => 15, 'stock_transfers' => 2, 'alerts' => 7,
+        'sites' => 4, 'users' => 24, 'user_site_roles' => 24, 'units' => 16, 'product_categories' => 6,
+        'products' => 28, 'product_prices' => 30, 'warehouses' => 15, 'stock_transfers' => 2, 'alerts' => 8,
         'material_requests' => 8, 'workshop_issues' => 8, 'production_batches' => 8, 'production_scraps' => 6,
-        'production_dispatches' => 11, 'production_targets' => 8, 'production_orders' => 2, 'dairy_requests' => 4, 'stock_movements' => 195,
-        'cash_sessions' => 7, 'sales' => 9,
+        'production_dispatches' => 11, 'production_targets' => 8, 'production_orders' => 2, 'dairy_requests' => 4, 'stock_movements' => 196,
+        'cash_sessions' => 8, 'sales' => 10,
     ])->and(demoCounts())->toBe($first)
         ->and(DB::table('products')->where('type', 'raw')->count())->toBe(12)
         ->and(DB::table('product_prices as pp')->join('products as p', 'p.id', '=', 'pp.product_id')
@@ -77,7 +77,7 @@ it('part d’une base vide sans aucune trace de l’ancien site COT01, et le dir
         ->map(fn (object $col) => "{$col->t}.{$col->c}")->values()->all();
 
     expect($traces)->toBe([])
-        ->and(DB::table('stock_movements')->count())->toBe(195);
+        ->and(DB::table('stock_movements')->count())->toBe(196);
 
     $this->post('/login', ['email' => 'directeur@paindore.demo', 'password' => 'Demo@2026'])
         ->assertRedirect('/dashboard');
@@ -155,7 +155,17 @@ it('ouvre une caisse sur SITE-01 avec quelques ventes, dont une annulée, et mon
         ->and(DB::table('alerts')->where('type', 'handover_gap')->count())->toBe(1);
     // SITE-02 : le boutiquier vend, jamais un agent commercial.
     expect(DB::table('sales as v')->join('sites as s', 's.id', '=', 'v.site_id')->join('users as u', 'u.id', '=', 'v.created_by')->where('s.code', 'SITE-02')->pluck('u.email')->all())
-        ->toBe(['boutiquier@paindore.demo'])
+        ->toEqualCanonicalizing(['boutiquier@paindore.demo', 'caissiere@paindore.demo'])
         ->and(DB::table('cash_sessions as c')->join('users as u', 'u.id', '=', 'c.cashier_id')->where('u.email', 'like', 'agent.%')->exists())->toBeFalse();
     $this->artisan('inventory:verify')->assertSuccessful();
+});
+
+it('laisse une caisse bloquée et expliquée sur SITE-02, que son contrôleur peut débloquer', function () {
+    $this->seed(DemoSeeder::class);
+    $block = DB::table('cash_blocks as b')->join('sites as s', 's.id', '=', 'b.site_id')->join('cash_sessions as c', 'c.id', '=', 'b.session_id')
+        ->sole(['s.code', 'c.status', 'b.expected_amount', 'b.counted_amount', 'b.explanation_kind', 'b.released_at']);
+
+    expect((array) $block)->toBe(['code' => 'SITE-02', 'status' => 'blocked', 'expected_amount' => 20700, 'counted_amount' => 10700, 'explanation_kind' => 'typing', 'released_at' => null])
+        ->and(DB::table('users')->where('email', 'like', 'controleur.%')->orderBy('email')->pluck('email')->all())
+        ->toBe(['controleur.site1@paindore.demo', 'controleur.site2@paindore.demo', 'controleur.site3@paindore.demo']);
 });

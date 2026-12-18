@@ -18,7 +18,7 @@ use stdClass;
 /**
  * Lecture des alertes. list() et openCount() sont réservées à la direction : l'appelant
  * vérifie inventory.alert.manage. Le gérant ne lit que les péremptions et les écarts de fond à
- * l'ouverture des caisses de ses sites ; le responsable de production lit et traite
+ * l'ouverture des caisses de ses sites ; le contrôleur lit les alertes de caisse des siens ; le responsable de production lit et traite
  * les alertes de production de ses sites (inventory.alert.manage_production).
  */
 final class Alerts
@@ -41,6 +41,9 @@ final class Alerts
 
     private const OPENING = 'opening_gap';
 
+    /** Lues par le contrôleur du site. */
+    private const CASH = ['cash_gap', 'opening_gap', 'handover_gap'];
+
     private const SEVERITIES = ['high' => 'Élevée', 'medium' => 'Moyenne'];
 
     public function __construct(private readonly Sites $sites, private readonly Accounts $accounts, private readonly Authorizer $authorizer, private readonly BatchAccess $batches) {}
@@ -61,7 +64,7 @@ final class Alerts
 
     /**
      * Alertes hors direction, de ses sites : péremptions (inventory.expiry.view), écarts de fond
-     * (sales.session.close_other) et production (inventory.alert.view_production). Seules ces dernières se traitent, avec inventory.alert.manage_production.
+     * (sales.session.close_other), caisse (inventory.alert.view_cash) et production (inventory.alert.view_production). Seules ces dernières se traitent, avec inventory.alert.manage_production.
      *
      * @return list<array<string, mixed>>
      */
@@ -70,6 +73,7 @@ final class Alerts
         return $this->rows(DB::table('alerts as a')->where(fn (Builder $q) => $q
             ->where(fn (Builder $q) => $q->whereIn('a.type', self::EXPIRY)->whereIn('a.site_id', $this->siteIds($userId, Permissions::EXPIRY_VIEW)))
             ->orWhere(fn (Builder $q) => $q->where('a.type', self::OPENING)->whereIn('a.site_id', $this->siteIds($userId, Permissions::SESSION_CLOSE)))
+            ->orWhere(fn (Builder $q) => $q->whereIn('a.type', self::CASH)->whereIn('a.site_id', $this->siteIds($userId, Permissions::CASH_ALERT_VIEW)))
             ->orWhere(fn (Builder $q) => $q->whereIn('a.type', self::PRODUCTION)->whereIn('a.site_id', $this->siteIds($userId, Permissions::PRODUCTION_ALERT_VIEW)))), 200, $userId);
     }
 
@@ -95,6 +99,12 @@ final class Alerts
     {
         return DB::table('alerts')->whereIn('type', self::PRODUCTION)->where('status', '<>', AlertStatus::Closed->value)
             ->whereIn('site_id', $this->siteIds($userId, Permissions::PRODUCTION_ALERT_VIEW))->count();
+    }
+
+    public function openCash(string $userId): int
+    {
+        return DB::table('alerts')->whereIn('type', self::CASH)->where('status', '<>', AlertStatus::Closed->value)
+            ->whereIn('site_id', $this->siteIds($userId, Permissions::CASH_ALERT_VIEW))->count();
     }
 
     private function expiryQuery(string $userId): Builder
@@ -123,6 +133,7 @@ final class Alerts
         return array_values($rows->map(fn (stdClass $a) => [
             'id' => (string) $a->id,
             'number' => (string) $a->number,
+            'type' => (string) $a->type,
             'type_label' => self::TYPES[$a->type] ?? (string) $a->type,
             'severity' => (string) $a->severity,
             'severity_label' => self::SEVERITIES[$a->severity] ?? (string) $a->severity,

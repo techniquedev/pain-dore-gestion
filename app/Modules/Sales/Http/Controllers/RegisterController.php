@@ -9,10 +9,12 @@ use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Sales\Application\Actions\CloseCashSession;
 use App\Modules\Sales\Application\Actions\OpenCashSession;
 use App\Modules\Sales\Application\Actions\RecordSale;
+use App\Modules\Sales\Application\CashBlocks;
 use App\Modules\Sales\Application\Payment;
 use App\Modules\Sales\Application\Register;
 use App\Modules\Sales\Application\SalesAccess;
 use App\Modules\Sales\Application\SalesHistory;
+use App\Modules\Sales\Domain\BlockReason;
 use App\Modules\Sales\Domain\CashCount;
 use App\Modules\Sales\Domain\MobileOperator;
 use App\Modules\Sales\Domain\PaymentMethod;
@@ -36,16 +38,27 @@ final class RegisterController extends Controller
         ];
     }
 
-    public function show(Request $request, Register $register, SalesAccess $access, SalesHistory $history): Response
+    /** @return list<array{value: string, label: string}> */
+    public static function blockReasons(): array
+    {
+        return array_map(fn (BlockReason $r) => ['value' => $r->value, 'label' => $r->label()], BlockReason::cases());
+    }
+
+    public function show(Request $request, Register $register, SalesAccess $access, SalesHistory $history, CashBlocks $blocks): Response
     {
         $this->authorize(Permissions::SALE_CREATE);
         $userId = $this->currentUser($request)->id;
         $session = $register->session($userId);
+        $blocked = $blocks->forSeller($userId);
+        $blockedSites = array_column($blocked, 'site_id');
         $last = $request->session()->get('sale_id');
 
         return Inertia::render('shop/register', [
             'session' => $session,
-            'sites' => $session === null ? $access->registers($userId) : [],
+            // Caisses bloquées : ni ouverture ni vente avant le passage du contrôleur.
+            'sites' => $session === null ? array_values(array_filter($access->registers($userId), fn (array $s) => ! in_array($s['id'], $blockedSites, true))) : [],
+            'blocked' => $blocked,
+            'reasons' => self::blockReasons(),
             'products' => $session === null ? [] : $register->products($session['site_id']),
             'operators' => array_map(fn (MobileOperator $o) => ['value' => $o->value, 'label' => $o->label()], MobileOperator::cases()),
             'denominations' => CashCount::DENOMINATIONS,
@@ -101,7 +114,10 @@ final class RegisterController extends Controller
             'kept_amount' => ['sometimes', 'required', 'integer', 'min:0', 'max:100000000'],
         ], [], self::COUNT_NAMES + ['kept_amount' => 'fond de caisse à conserver']);
         $kept = isset($data['kept_amount']) ? (int) $data['kept_amount'] : null;
-        $action->handle($this->currentUser($request)->id, CashCount::of(array_map(intval(...), (array) $data['counts'])), $kept);
+        $closed = $action->handle($this->currentUser($request)->id, CashCount::of(array_map(intval(...), (array) $data['counts'])), $kept);
+        if (! $closed) {
+            return to_route('shop.register');      // l'écran affiche le blocage et demande l'explication
+        }
         if ($kept !== null) {
             return to_route('shop.handovers.index')->with('success', 'Caisse clôturée et recette transmise.');
         }

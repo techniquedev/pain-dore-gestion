@@ -51,8 +51,8 @@ it('crée les stocks initiaux par des mouvements d’entrée, sans doublon', fun
     // 46 entrées de matières et 4 de produits finis (stocks initiaux, approvisionnement), bon 1 envoyé puis reçu, bon 2 envoyé ;
     // production des deux sites, produits laitiers compris : 31 matières sorties vers les ateliers, dont une sans demande (2 mouvements chacune), 38 consommées, 12 entrées à la réception par les sites ;
     // caisse : 3 produits mis en rayon (2 mouvements chacun), 8 lignes vendues, 1 annulée ;
-    // remises : 6 lignes vendues dans les 4 sessions clôturées de SITE-01 (2 + 2 + 1 + 1), 1 dans celle de SITE-02.
-    expect($movements)->toBe(46 + 4 + 3 + 5 + 3 + 31 * 2 + 38 + 12 + 3 * 2 + 8 + 1 + 6 + 1)
+    // remises : 6 lignes vendues dans les 4 sessions clôturées de SITE-01 (2 + 2 + 1 + 1), 1 dans celle de SITE-02, 1 dans sa caisse bloquée.
+    expect($movements)->toBe(46 + 4 + 3 + 5 + 3 + 31 * 2 + 38 + 12 + 3 * 2 + 8 + 1 + 6 + 1 + 1)
         ->and(DB::table('stock_movements')->count())->toBe($movements)
         ->and(DB::table('stock_movements')->whereNull('reference_type')->distinct()->pluck('type')->all())->toBe(['in'])
         ->and(levelOf($d['mag_mp'], $d['flour']))->toBe('1350.000')
@@ -134,8 +134,8 @@ it('filtre l’historique des mouvements et donne le solde après chaque mouveme
     $result = app(MovementHistory::class)->search($d['director'], null, ['warehouse' => $d['mag_mp'], 'product' => $d['flour']]);
     expect($result['total'])->toBe(9)       // stock initial, approvisionnement, 5 bons confirmés, la sortie directe de la direction, la sortie ci-dessus
         ->and($result['rows'][0])->toMatchArray(['type' => 'out', 'type_label' => 'Sortie', 'quantity' => '-50', 'balance_after' => '1300', 'author' => 'Magasinier général (démo)'])
-        ->and(app(MovementHistory::class)->search($d['director'], [$d['site2']], [])['total'])->toBe(39)
-        ->and(app(MovementHistory::class)->search($d['director'], null, ['type' => 'out'])['total'])->toBe(40 + 8 + 7);     // la sortie ci-dessus, la perte à réception, 38 consommations d'atelier, 8 ventes de la session ouverte et 7 des sessions clôturées
+        ->and(app(MovementHistory::class)->search($d['director'], [$d['site2']], [])['total'])->toBe(40)
+        ->and(app(MovementHistory::class)->search($d['director'], null, ['type' => 'out'])['total'])->toBe(40 + 8 + 8);     // la sortie ci-dessus, la perte à réception, 38 consommations d'atelier, 8 ventes de la session ouverte et 8 des sessions clôturées
 });
 
 it('protège les écrans de stock : visiteur, caissière, gérant, directeur', function () {

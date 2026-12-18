@@ -13,10 +13,12 @@ use App\Modules\Sales\Application\Actions\CloseCashSession;
 use App\Modules\Sales\Application\Actions\ConfirmHandover;
 use App\Modules\Sales\Application\Actions\ConfirmRemittance;
 use App\Modules\Sales\Application\Actions\DeclareHandover;
+use App\Modules\Sales\Application\Actions\ExplainCashBlock;
 use App\Modules\Sales\Application\Actions\OpenCashSession;
 use App\Modules\Sales\Application\Actions\RecordSale;
 use App\Modules\Sales\Application\Actions\RemitToDirection;
 use App\Modules\Sales\Application\Payment;
+use App\Modules\Sales\Domain\BlockReason;
 use App\Modules\Sales\Domain\CashCount;
 use App\Modules\Sales\Domain\MobileOperator;
 use App\Modules\Shared\Application\Contracts\ProductLookup;
@@ -36,6 +38,7 @@ use Illuminate\Support\Facades\DB;
  * - CS 5 : session ouverte, quatre ventes dont une en Mobile Money et une annulée par le gérant.
  * SITE-03, sans gérant : la recette de sa caissière est à confirmer par la direction seule.
  * SITE-02 : le boutiquier a vendu des croissants de l'atelier du site ; caisse clôturée, remise à confirmer par le gérant.
+ * Puis la caissière de SITE-02 a mal saisi son comptage : caisse bloquée, expliquée, à débloquer par le contrôleur du site.
  * Idempotent : rien n'est créé s'il existe une session.
  */
 final class SalesDemoSeeder extends Seeder
@@ -56,6 +59,7 @@ final class SalesDemoSeeder extends Seeder
         private readonly RecordSale $sell,
         private readonly CancelSale $cancel,
         private readonly CloseCashSession $close,
+        private readonly ExplainCashBlock $explain,
         private readonly DeclareHandover $declare,
         private readonly ConfirmHandover $confirm,
         private readonly RemitToDirection $remit,
@@ -69,13 +73,14 @@ final class SalesDemoSeeder extends Seeder
         $cashier = $this->accounts->idByEmail('caissiere.site1@paindore.demo');
         $cashier3 = $this->accounts->idByEmail('caissiere.site3@paindore.demo');
         $shopkeeper = $this->accounts->idByEmail('boutiquier@paindore.demo');
+        $cashier2 = $this->accounts->idByEmail('caissiere@paindore.demo');
         $site = $this->sites->findByCode('SITE-01');
-        if ($director === null || $manager === null || $cashier === null || $cashier3 === null || $shopkeeper === null || $site === null || DB::table('cash_sessions')->exists()) {
+        if ($director === null || $manager === null || $cashier === null || $cashier3 === null || $shopkeeper === null || $cashier2 === null || $site === null || DB::table('cash_sessions')->exists()) {
             return;
         }
         $this->skus = array_column($this->products->finishedProducts(), 'id', 'sku');
 
-        DB::transaction(function () use ($director, $manager, $cashier, $cashier3, $shopkeeper, $site) {
+        DB::transaction(function () use ($director, $manager, $cashier, $cashier2, $cashier3, $shopkeeper, $site) {
             $this->shelve($director);
 
             $first = $this->closedSession($cashier, $site['id'], ['PF-0001' => 6, 'PF-0002' => 4]);
@@ -98,6 +103,8 @@ final class SalesDemoSeeder extends Seeder
             $this->declare->handle($cashier3, (string) DB::table('cash_sessions')->where('cashier_id', $cashier3)->value('id'), 0);
 
             $this->declared($shopkeeper, $this->closedSession($shopkeeper, (string) ($this->sites->findByCode('SITE-02')['id'] ?? ''), ['PF-0005' => 12]));
+
+            $this->blockedSession($cashier2, (string) ($this->sites->findByCode('SITE-02')['id'] ?? ''));
 
             $this->open->handle($cashier, $site['id'], 20000);
 
@@ -124,6 +131,17 @@ final class SalesDemoSeeder extends Seeder
         $this->close->handle($cashier, $this->count((int) $session->opening_amount + $cash));
 
         return (string) $session->id;
+    }
+
+    /** Deux croissants vendus (attendu : 20 700), mais un seul billet de 10 000 saisi au lieu de deux : 10 700 comptés. */
+    private function blockedSession(string $cashier, string $siteId): void
+    {
+        $this->open->handle($cashier, $siteId, 20000);
+        $this->sale($cashier, ['PF-0005' => 2], fn (int $total) => Payment::cash($total));
+        $session = DB::table('cash_sessions')->where('cashier_id', $cashier)->where('status', 'open')->sole(['id', 'opening_amount']);
+        $cash = (int) DB::table('sales')->where('session_id', $session->id)->sum('total_amount');
+        $this->close->handle($cashier, $this->count((int) $session->opening_amount + $cash - 10000));
+        $this->explain->handle($cashier, (string) $session->id, BlockReason::Typing, 'J’ai saisi un billet de 10 000 au lieu de deux (démonstration).');
     }
 
     /** Le vendeur laisse le fond de 20 000 dans le tiroir et remet le reste. Rend l'identifiant de la remise. */

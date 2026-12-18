@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Modules\Sales\Http\Controllers\BlockController;
 use App\Modules\Sales\Http\Controllers\RegisterController;
 use App\Modules\Sales\Http\Controllers\SaleController;
 use App\Modules\Sales\Http\Controllers\SessionController;
@@ -24,6 +25,11 @@ Route::middleware(['web', 'auth'])->prefix('shop')->name('shop.')->group(functio
     Route::get('sessions', [SessionController::class, 'index'])->name('sessions.index');
     Route::get('sessions/{session}/report', [SessionController::class, 'report'])->whereUuid('session')->name('sessions.report');
     Route::post('sessions/{session}/close', [SessionController::class, 'close'])->whereUuid('session')->name('sessions.close');
+
+    // Caisse bloquée : qui a compté explique, le contrôleur du site débloque.
+    Route::get('blocks', [BlockController::class, 'index'])->name('blocks.index');
+    Route::post('sessions/{session}/explanation', [BlockController::class, 'explain'])->whereUuid('session')->name('blocks.explain');
+    Route::post('sessions/{session}/release', [BlockController::class, 'release'])->whereUuid('session')->name('blocks.release');
 
     // Remise des recettes : qui a compté remet au gérant du site, qui verse à la direction.
     Route::get('handovers', [SessionController::class, 'handovers'])->name('handovers.index');

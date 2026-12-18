@@ -2,7 +2,7 @@
 
 Le Pain Doré · blocs 1 à 4 · <https://paindore.onrender.com> · mot de passe de tous les comptes : **Demo@2026**
 
-Version corrigée du PDF `Deroule-test_retours-15-12.pdf`, d'après le code et les données de démo. Les saisies de la première version ont été rejouées dans l'ordre sur une démo neuve, par un test automatique. Depuis le 18/12, chaque site de production a son responsable : les étapes 8, 16 et 20 ont changé ; leurs règles sont couvertes par les tests de l'application, sans nouveau passage complet du déroulé. L'affichage dans le navigateur, lui, n'a pas été contrôlé. Les corrections sont résumées à la fin ; ce qui n'existe pas dans l'application est dans [non-developpe-15-12.md](non-developpe-15-12.md).
+Version corrigée du PDF `Deroule-test_retours-15-12.pdf`, d'après le code et les données de démo. Les saisies de la première version ont été rejouées dans l'ordre sur une démo neuve, par un test automatique. Depuis le 18/12, chaque site de production a son responsable : les étapes 8, 16 et 20 ont changé ; l'étape 7 commence aussi par le déblocage de la caisse de SITE-02 (7a à 7c). Ces règles sont couvertes par les tests de l'application, sans nouveau passage complet du déroulé. L'affichage dans le navigateur, lui, n'a pas été contrôlé. Les corrections sont résumées à la fin ; ce qui n'existe pas dans l'application est dans [non-developpe-15-12.md](non-developpe-15-12.md).
 
 ## Avant de commencer
 
@@ -58,19 +58,40 @@ La démo contient déjà des bons, des commandes, des demandes et des alertes. Q
 | **Faire** | 1. Retrouvez, en haut, les 3 lignes du ticket de l'étape 5.<br>2. Filtrez sur le produit **Yaourt vanille pot 125 ml**. |
 | **Vérifier** | Une ligne par produit, avec heure, ticket, quantité, montant et paiement.<br>En bas, « Total par produit » donne des quantités, sans montant. Avec le filtre : **19** yaourts (17 de la démo + 2). |
 
-| Étape 7a | Compte : **boutiquier@paindore.demo** (SITE-02) |
+| Étape 7a | Compte : **boutiquier@paindore.demo**, puis **controleur.site2@paindore.demo** (SITE-02) |
+|---|---|
+| **Aller sur** | `/shop/register`, puis `/shop/blocks` |
+| **Faire** | 1. Avec le boutiquier, lisez l'écran Caisse : la démo laisse la caisse de SITE-02 bloquée.<br>2. Avec le contrôleur, sur `/alerts`, lisez l'alerte « Écart de caisse ».<br>3. Sur « Caisses bloquées », lisez l'attendu, le montant saisi et l'explication de la caissière, puis **Débloquer**. |
+| **À saisir** | Ce qui s'est passé = **Un billet de 10 000 oublié à la saisie** · Comment c'est résolu = **Tiroir recompté avec la caissière**<br>Montant final constaté = **20 700** |
+| **Vérifier** | Boutiquier : « Caisse bloquée », sans montant ni bouton d'ouverture.<br>Contrôleur : attendu 20 700 FCFA, saisi 10 700 FCFA, écart -10 000 FCFA. Son menu n'a que « Alertes » et « Caisses bloquées », et il ne peut pas traiter l'alerte.<br>Après le déblocage, la caisse passe dans l'historique, avec le rapport, et le montant saisi reste 10 700 FCFA.<br>Facultatif : `directeur@paindore.demo` voit tout sur `/shop/blocks`, sans bouton « Débloquer ». `controleur.site1@paindore.demo` n'y voit rien. |
+
+| Étape 7b | Compte : **caissiere@paindore.demo** (SITE-02) |
+|---|---|
+| **Aller sur** | `/shop/handovers` |
+| **Faire** | 1. Remettez la recette de la caisse débloquée. |
+| **À saisir** | Fond laissé dans le tiroir = **20 000** |
+| **Vérifier** | Le montant compté est 20 700 FCFA, celui du contrôleur : 700 FCFA à remettre. |
+
+| Étape 7c | Compte : **boutiquier@paindore.demo** (SITE-02) |
 |---|---|
 | **Aller sur** | `/shop/register` |
-| **Faire** | 1. Ouvrez la caisse : dans la démo, celle de SITE-02 est clôturée, donc aucun ticket n'y est annulable.<br>2. Faites un ticket en espèces et **laissez la caisse ouverte**. |
+| **Faire** | 1. Ouvrez la caisse : les précédentes sont clôturées, donc aucun ticket de SITE-02 n'est annulable.<br>2. Faites un ticket en espèces et **laissez la caisse ouverte**. |
 | **À saisir** | Fond trouvé dans le tiroir = **20 000** (autre montant : alerte d'écart de fond)<br>Pain standard 150 g × **4** · Croissant 70 g × **2** · montant reçu = **2 000** FCFA |
 | **Vérifier** | Total **1 300 FCFA**, monnaie à rendre **700 FCFA**. |
 
-| Étape 7b | Compte : **gerant@paindore.demo** |
+| Étape 7d | Compte : **gerant@paindore.demo** |
 |---|---|
 | **Aller sur** | `/shop/my-sales` |
-| **Faire** | 1. Filtrez par vendeur : **Boutiquier Boutique A (démo)**.<br>2. Sur `/shop/sales`, cliquez sur le numéro du ticket de l'étape 7a (ou sur **Voir**) : sa fiche s'ouvre dans le même onglet.<br>3. Cliquez sur **Imprimer le ticket** : la version 80 mm s'ouvre dans un nouvel onglet. Fermez-le.<br>4. Sur la fiche, cliquez sur **Annuler le ticket**, saisissez le motif et confirmez. Le bouton **Annuler** de la liste fait la même chose.<br>5. Revenez à la liste et ouvrez l'autre ticket (12 croissants), puis retournez sur « Mes ventes ». |
+| **Faire** | 1. Filtrez par vendeur : **Boutiquier Boutique A (démo)**.<br>2. Sur `/shop/sales`, cliquez sur le numéro du ticket de l'étape 7c (ou sur **Voir**) : sa fiche s'ouvre dans le même onglet.<br>3. Cliquez sur **Imprimer le ticket** : la version 80 mm s'ouvre dans un nouvel onglet. Fermez-le.<br>4. Sur la fiche, cliquez sur **Annuler le ticket**, saisissez le motif et confirmez. Le bouton **Annuler** de la liste fait la même chose.<br>5. Revenez à la liste et ouvrez le ticket de 12 croissants (celui de 2 croissants est de la caissière, étape 7a), puis retournez sur « Mes ventes ». |
 | **À saisir** | Motif = **Erreur de saisie** |
-| **Vérifier** | La fiche montre numéro, date et heure, site, vendeur, lignes, paiement et état **Valide**. Après l'annulation : état **Annulé**, avec le motif, qui et quand.<br>Sur « Mes ventes », les 2 lignes du ticket annulé sont barrées, avec le motif, et ne comptent pas dans les totaux.<br>L'autre ticket (12 croissants) n'a pas de bouton **Annuler** dans la liste. Sur sa fiche, le bouton est grisé, avec « Caisse clôturée : annulation impossible ». |
+| **Vérifier** | La fiche montre numéro, date et heure, site, vendeur, lignes, paiement et état **Valide**. Après l'annulation : état **Annulé**, avec le motif, qui et quand.<br>Sur « Mes ventes », les 2 lignes du ticket annulé sont barrées, avec le motif, et ne comptent pas dans les totaux.<br>Le ticket de 12 croissants n'a pas de bouton **Annuler** dans la liste. Sur sa fiche, le bouton est grisé, avec « Caisse clôturée : annulation impossible ». |
+
+| Étape 7e | Compte : **boutiquier@paindore.demo**, puis **controleur.site2@paindore.demo** (SITE-02), facultatif |
+|---|---|
+| **Aller sur** | `/shop/register`, puis `/shop/blocks` |
+| **Faire** | 1. Avec le boutiquier : **Clôturer ma caisse**, avec un montant faux, puis validez.<br>2. Donnez l'explication, puis **Envoyer l'explication**.<br>3. Avec le contrôleur : **Débloquer**, avec un rapport et le bon montant. |
+| **À saisir** | Comptage = 1 billet de **10 000** (attendu 20 000, le ticket étant annulé) · type = **Montant mal saisi** · texte = **Un seul billet saisi au lieu de deux**<br>Montant final constaté = **20 000** |
+| **Vérifier** | « Montant non conforme : caisse bloquée » s'affiche tout de suite, avec l'explication à remplir. Tant que la caisse est bloquée, `caissiere@paindore.demo` ne peut pas l'ouvrir. |
 
 ## Bloc 3 : production
 
@@ -185,7 +206,7 @@ La démo contient déjà des bons, des commandes, des demandes et des alertes. Q
 | 2 | Mise à jour du 18/12 : départ toujours du magasin général, et seuls les emplacements autorisés sont proposés. L'essai refusé vers « Produits laitiers » n'est donc plus possible à l'écran. |
 | 3 | Quantités reçues 78, 50 et 20 au lieu de 18, 10 et 10 (le bon en envoie 80, 50 et 20). Le livreur est obligatoire. Mise à jour du 18/12 : lot et DLC viennent de l'envoi, une ligne par lot ; ils sont facultatifs pour un article parti sans lot. |
 | 5, 6 | Le yaourt en stock est « Yaourt vanille pot 125 ml ». « Mes ventes » montre le montant de chaque ligne ; seuls les totaux sont sans montant. |
-| 7 | Étape 7a ajoutée : sans elle, aucun ticket de SITE-02 n'est annulable. |
+| 7 | Étape 7c ajoutée (ancienne 7a) : sans elle, aucun ticket de SITE-02 n'est annulable. Mise à jour du 18/12 : contrôleur de caisse et caisse bloquée (7a, 7b et 7e) ; l'ancienne 7b devient 7d. |
 | 8 à 13, 15 à 18 | Noms exacts des matières et des boutons, et comment reconnaître ses saisies parmi celles de la démo. |
 | 8, 9, 16, 20 | Mise à jour du 18/12 : un responsable de production par site. L'étape 8 est coupée en deux (8a et 8b), l'étape 16 passe au responsable de SITE-02. « Depuis » et « Vers » sont affichés sur les demandes de matières et leurs bons. |
 | 11 | Motif « Brûlé » au lieu de « Pains brûlés ». Sans photo, le bouton reste grisé. Une alerte de rebut en plus est normale. |

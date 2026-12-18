@@ -100,14 +100,15 @@ export default function AppLayout({ title, children }: { title?: string; childre
                                 </Link>
                                 <span aria-hidden>›</span>
                                 <span>{navigation.find((g) => g.screens.some((screen) => screen.url === url.split('?')[0]))?.label ?? title}</span>
-                                {page.props.demoFocus && ['/shop/handovers', '/shop/sessions', '/alerts'].includes(url.split('?')[0]) && (
-                                    <Link
-                                        className="text-pd-accent-strong ml-auto font-semibold"
-                                        href={route('overview', { site: page.props.demoFocus.id })}
-                                    >
-                                        {page.props.demoFocus.code} · Changer de site
-                                    </Link>
-                                )}
+                                {page.props.demoFocus &&
+                                    ['/shop/handovers', '/shop/sessions', '/shop/blocks', '/alerts'].includes(url.split('?')[0]) && (
+                                        <Link
+                                            className="text-pd-accent-strong ml-auto font-semibold"
+                                            href={route('overview', { site: page.props.demoFocus.id })}
+                                        >
+                                            {page.props.demoFocus.code} · Changer de site
+                                        </Link>
+                                    )}
                             </nav>
                         )}
                         {children}

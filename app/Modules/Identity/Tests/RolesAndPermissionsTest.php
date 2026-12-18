@@ -3,9 +3,13 @@
 declare(strict_types=1);
 
 use App\Modules\Identity\Application\Accounts;
+use App\Modules\Identity\Application\Actions\AssignRole;
+use App\Modules\Identity\Application\Actions\DeactivateUser;
+use App\Modules\Identity\Application\Actions\ReactivateUser;
 use App\Modules\Identity\Database\Seeders\IdentitySeeder;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Identity\Infrastructure\Auth\PermissionResolver;
+use App\Modules\Shared\Domain\BusinessRuleViolation;
 use App\Modules\Shared\Domain\Id;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +25,7 @@ function rolePermissions(string $code): array
         ->where('r.code', $code)->orderBy('p.name')->pluck('p.name')->all();
 }
 
-it('crée les 13 rôles avec leurs libellés français, sans doublon au second passage', function () {
+it('crée les 14 rôles avec leurs libellés français, sans doublon au second passage', function () {
     (new IdentitySeeder)->run();
     (new IdentitySeeder)->run();
 
@@ -29,7 +33,7 @@ it('crée les 13 rôles avec leurs libellés français, sans doublon au second p
         'director' => 'Directeur Général', 'manager' => 'Gérant', 'sales_agent' => 'Agent commercial',
         'purchasing' => 'Responsable Service Achats', 'central_storekeeper' => 'Magasinier général', 'baker' => 'Boulanger',
         'production_manager' => 'Responsable de production', 'oven_operator' => 'Enfourneur', 'pastry_operator' => 'Pâtissier', 'dairy_producer' => 'Producteur laitier', 'shopkeeper' => 'Boutiquier',
-        'cashier' => 'Caissière', 'driver' => 'Livreur',
+        'cashier' => 'Caissière', 'cash_controller' => 'Contrôleur', 'driver' => 'Livreur',
     ])->and(DB::table('permissions')->count())->toBe(count(Permissions::all()));
 });
 
@@ -44,8 +48,10 @@ it('applique la matrice B.3 de la semaine 4', function () {
     ];
 
     expect(array_values(array_diff(array_keys(Permissions::all()), rolePermissions('director'))))->toEqualCanonicalizing([
-        Permissions::BAKERY_OPERATE, Permissions::OVEN_OPERATE, Permissions::PASTRY_OPERATE, Permissions::DAIRY_OPERATE, Permissions::DAIRY_REQUEST, Permissions::SALE_CREATE, Permissions::DELIVERY_RECEIVE,
+        Permissions::BAKERY_OPERATE, Permissions::OVEN_OPERATE, Permissions::PASTRY_OPERATE, Permissions::DAIRY_OPERATE, Permissions::DAIRY_REQUEST, Permissions::SALE_CREATE, Permissions::CASH_BLOCK_RELEASE, Permissions::DELIVERY_RECEIVE,
     ])
+        // Le contrôleur : la caisse seulement ; il débloque, la direction non.
+        ->and(rolePermissions('cash_controller'))->toEqualCanonicalizing([Permissions::CASH_ALERT_VIEW, Permissions::CASH_BLOCK_VIEW, Permissions::CASH_BLOCK_RELEASE])
         // La direction peut tout ce que font les achats.
         ->and(array_diff(rolePermissions('purchasing'), rolePermissions('director')))->toBe([])
         ->and(rolePermissions('baker'))->toEqualCanonicalizing([Permissions::PRODUCT_VIEW, Permissions::BAKERY_OPERATE])
@@ -139,7 +145,7 @@ it('calcule les écrans accessibles de chaque rôle depuis ses permissions', fun
     $screens = collect(app(Accounts::class)->roles())->pluck('screens', 'code');
 
     expect($screens['director'])->toBe([
-        'Pilotage › Tableau de bord', 'Pilotage › Alertes', 'Production › Production', 'Production › Objectifs du jour', 'Production › Commandes', 'Production › Demandes de matières', 'Production › Demandes de produits laitiers', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Mes ventes', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Rôles & droits', 'Administration › Sites & emplacements',
+        'Pilotage › Tableau de bord', 'Pilotage › Alertes', 'Production › Production', 'Production › Objectifs du jour', 'Production › Commandes', 'Production › Demandes de matières', 'Production › Demandes de produits laitiers', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Mes ventes', 'Boutique › Sessions de caisse', 'Boutique › Caisses bloquées', 'Boutique › Remise des recettes', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Rôles & droits', 'Administration › Sites & emplacements',
     ])->and($screens['sales_agent'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Réception de la production', 'Stocks › Évolution'])
         ->and($screens['manager'])->toBe(['Pilotage › Alertes', 'Production › Production', 'Production › Demandes de produits laitiers', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Réception de la production', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Mes ventes', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Sites & emplacements'])
         ->and($screens['central_storekeeper'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Administration › Produits & tarifs'])
@@ -150,6 +156,7 @@ it('calcule les écrans accessibles de chaque rôle depuis ses permissions', fun
         ->and($screens['pastry_operator'])->toBe(['Production › À produire', 'Production › Réception des matières', 'Production › Nouvelle production', 'Production › Répartition par site', 'Production › Mes lots et péremptions', 'Production › Suivi des rebuts', 'Production › Stocks d’atelier'])
         ->and($screens['dairy_producer'])->toBe(['Production › Demandes de produits laitiers', 'Production › Réception des matières', 'Production › Nouvelle production', 'Production › Répartition par site', 'Production › Mes lots et péremptions', 'Production › Suivi des rebuts', 'Production › Stocks d’atelier'])
         ->and($screens['cashier'])->toBe(['Production › Commandes', 'Boutique › Caisse', 'Boutique › Tickets', 'Boutique › Mes ventes', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes'])
+        ->and($screens['cash_controller'])->toBe(['Pilotage › Alertes', 'Boutique › Caisses bloquées'])
         ->and($screens['driver'])->toBe([]);
 });
 
@@ -271,4 +278,29 @@ it('rend à la direction la confirmation des remises et lui laisse celle des ver
     (require base_path('app/Modules/Identity/Database/migrations/2026_12_10_410000_director_confirms_handovers.php'))->up();
     expect(rolePermissions('director'))->toContain(Permissions::REMITTANCE_CONFIRM)->toContain(Permissions::HANDOVER_CONFIRM)
         ->and(rolePermissions('manager'))->toContain(Permissions::HANDOVER_CONFIRM)->not->toContain(Permissions::REMITTANCE_CONFIRM);
+});
+
+it('crée le contrôleur et ses droits par migration, sans relancer le seeder', function () {
+    (new IdentitySeeder)->run();
+    DB::table('roles')->where('code', Permissions::CONTROLLER_ROLE)->delete();
+    DB::table('permissions')->where('name', 'like', 'sales.block.%')->delete();
+
+    (require base_path('app/Modules/Identity/Database/migrations/2026_12_18_600000_cash_controller_role.php'))->up();
+    expect(rolePermissions('cash_controller'))->toContain(Permissions::CASH_BLOCK_RELEASE)
+        ->and(rolePermissions('director'))->toContain(Permissions::CASH_BLOCK_VIEW)->not->toContain(Permissions::CASH_BLOCK_RELEASE);
+});
+
+it('n’accepte qu’un contrôleur actif par site', function () {
+    config(['pain_dore.role' => 'central', 'pain_dore.site_id' => null]);
+    (new IdentitySeeder)->run();
+    $director = Fixtures::user('director', Fixtures::site('SITE-94', 'headquarters'));
+    [$shopA, $shopB] = [Fixtures::site('SITE-92'), Fixtures::site('SITE-93')];
+    $first = Fixtures::user('cash_controller', $shopA);
+    $second = Fixtures::user('cash_controller', $shopB);
+    $assign = app(AssignRole::class);
+
+    expect(fn () => $assign->handle($director, $second, $shopA, 'cash_controller'))->toThrow(BusinessRuleViolation::class, 'SITE-92 a déjà un contrôleur');
+    app(DeactivateUser::class)->handle($director, $first);
+    $assign->handle($director, $second, $shopA, 'cash_controller');
+    expect(fn () => app(ReactivateUser::class)->handle($director, $first))->toThrow(BusinessRuleViolation::class, 'un seul par site');
 });

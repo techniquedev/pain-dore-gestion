@@ -89,6 +89,7 @@ export interface DeliveryDetail extends DeliveryHeader {
 export interface AlertRow {
     id: string;
     number: string;
+    type: string;
     type_label: string;
     severity: 'high' | 'medium';
     severity_label: string;

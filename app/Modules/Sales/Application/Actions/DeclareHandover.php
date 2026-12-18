@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Remise des recettes (US-30) : la personne qui a compté la caisse remet les espèces, moins
- * le fond qu'elle laisse dans le tiroir. Une seule remise par session. Si c'est le gérant du site
+ * le fond qu'elle laisse dans le tiroir. Après un blocage, le montant compté est celui constaté par le contrôleur. Une seule remise par session. Si c'est le gérant du site
  * (caisse oubliée), il a déjà l'argent : sa confirmation est faite d'office et il le versera à la direction.
  */
 final class DeclareHandover
@@ -38,7 +38,7 @@ final class DeclareHandover
         return Transaction::run(function () use ($actorId, $sessionId, $keptAmount) {
             $session = DB::table('cash_sessions')->where('id', $sessionId)->lockForUpdate()->first() ?? throw new BusinessRuleViolation('Session de caisse introuvable.');
             if ($session->status !== 'closed') {
-                throw new BusinessRuleViolation('La caisse doit être clôturée avant la remise des recettes.');
+                throw new BusinessRuleViolation($session->status === 'blocked' ? CashBook::BLOCKED : 'La caisse doit être clôturée avant la remise des recettes.');
             }
             $siteId = (string) $session->site_id;
             if ((string) $session->closed_by !== $actorId || ! ($this->authorizer->allows($actorId, Permissions::SALE_CREATE, $siteId) || $this->authorizer->allows($actorId, Permissions::SESSION_CLOSE, $siteId))) {

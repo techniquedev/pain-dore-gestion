@@ -33,7 +33,6 @@ return [
         'max_scrap_percent' => '2',             // rebuts ÷ (pièces conformes + rebuts)
         'max_recipe_gap_percent' => '10',       // consommé contre recette
         'max_consumption_gap_percent' => '0',   // reçu par l'atelier et pas déclaré consommé, à la fin des jours couverts par le bon
-        'max_cash_gap' => 0,                    // écart de caisse toléré à la clôture, en FCFA (US-28)
     ],
 
     'security' => [

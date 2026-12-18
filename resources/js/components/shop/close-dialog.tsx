@@ -30,7 +30,9 @@ export function CloseDialog({
     const total = denominations.reduce((sum, d) => sum + d * (Number(data.counts[d]) || 0), 0);
 
     const kept = Number(data.kept_amount ?? 0);
-    const canSend = !ownSession || (data.kept_amount !== '' && kept <= total);
+    const keptTooHigh = kept > total;
+    // Un comptage différent de l'attendu part quand même : il bloque la caisse, sans recette à remettre.
+    const canSend = !ownSession || (data.kept_amount !== '' && (!keptTooHigh || total !== ownSession.expected_amount));
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
@@ -45,7 +47,8 @@ export function CloseDialog({
                     <DialogHeader>
                         <DialogTitle>{session ? `Clôturer la caisse de ${session.cashier ?? 'ce vendeur'}` : 'Clôturer ma caisse'}</DialogTitle>
                         <DialogDescription>
-                            Comptez toutes les espèces du tiroir, fond de caisse compris. Une caisse clôturée ne se rouvre pas.
+                            Comptez toutes les espèces du tiroir, fond de caisse compris, et vérifiez avant de valider. Si le montant diffère de
+                            l’attendu, même d’1 FCFA, la caisse est bloquée jusqu’au passage du contrôleur du site.
                         </DialogDescription>
                     </DialogHeader>
                     <OnlineFieldset>
@@ -110,14 +113,13 @@ export function CloseDialog({
                                     id="close-kept"
                                     label="Fond laissé dans le tiroir (FCFA)"
                                     error={errors.kept_amount}
-                                    hint={kept > total ? 'Le fond conservé doit être inférieur ou égal au montant compté.' : undefined}
+                                    hint={keptTooHigh ? 'Le fond conservé doit être inférieur ou égal au montant compté.' : undefined}
                                 >
                                     <Input
                                         id="close-kept"
                                         type="number"
                                         inputMode="numeric"
                                         min={0}
-                                        max={total}
                                         step={1}
                                         required
                                         value={data.kept_amount}
@@ -134,7 +136,9 @@ export function CloseDialog({
                                     </div>
                                     <div className="border-pd-line flex flex-wrap items-baseline justify-between gap-x-3 border-t pt-2 font-semibold">
                                         <dt>Recette réelle à transmettre</dt>
-                                        <dd className="text-pd-accent-strong text-xl">{canSend ? formatFcfa(total - kept) : '—'}</dd>
+                                        <dd className="text-pd-accent-strong text-xl">
+                                            {keptTooHigh || data.kept_amount === '' ? '—' : formatFcfa(total - kept)}
+                                        </dd>
                                     </div>
                                 </dl>
                             </>

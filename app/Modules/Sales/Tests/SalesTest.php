@@ -219,19 +219,19 @@ it('calcule la caisse théorique en espèces et transmet la recette réelle à l
     $hidden = ['expected_amount', 'gap_amount', 'cash_total', 'mobile_total', 'sales_count', 'cancelled_count'];
     $this->get('/shop/register')->assertInertia(fn (Assert $page) => $page->where('session.opening_amount', 10000)->where('session.expected_amount', 11500)->missing('session.gap_amount'));
 
-    // Attendu : 10 000 + 1 500 ; compté : 11 000.
-    $counts = ['10000' => 1, '500' => 2, '50' => null];
+    // Attendu et compté : 10 000 + 1 500. Un écart bloque la caisse : voir CashBlockTest.
+    $counts = ['10000' => 1, '500' => 3, '50' => null];
     $this->post('/shop/register/close', ['counts' => $counts, 'kept_amount' => 12000])->assertSessionHasErrors('action');
     expect(DB::table('cash_sessions')->sole()->status)->toBe('open')
         ->and(DB::table('cash_handovers')->count())->toBe(0);
     $this->post('/shop/register/close', ['counts' => $counts, 'kept_amount' => 10000])
         ->assertSessionHasNoErrors()->assertRedirect('/shop/handovers');
-    expect(DB::table('cash_handovers')->sole())->status->toBe('pending')->declared_amount->toBe(1000);
-    expect(DB::table('cash_sessions')->first())->status->toBe('closed')->counted_amount->toBe(11000)->expected_amount->toBe(11500)->gap_amount->toBe(-500)
+    expect(DB::table('cash_handovers')->sole())->status->toBe('pending')->declared_amount->toBe(1500);
+    expect(DB::table('cash_sessions')->first())->status->toBe('closed')->counted_amount->toBe(11500)->expected_amount->toBe(11500)->gap_amount->toBe(0)
         ->cash_total->toBe(1500)->mobile_total->toBe(300)->sales_count->toBe(2)->cancelled_count->toBe(1)
-        ->and(DB::table('alerts')->first())->type->toBe('cash_gap')->detail->toContain('Manquant de 500 F CFA');
+        ->and(DB::table('alerts')->count())->toBe(0);
 
-    $this->get('/shop/sessions')->assertInertia(fn (Assert $page) => $page->has('sessions', 1)->where('sessions.0.counted_amount', 11000)
+    $this->get('/shop/sessions')->assertInertia(fn (Assert $page) => $page->has('sessions', 1)->where('sessions.0.counted_amount', 11500)
         ->where('sessions.0', fn ($s) => array_intersect(array_keys(collect($s)->all()), $hidden) === []));
     $this->get('/alerts')->assertForbidden();
     saleAs('boutiquier');
@@ -243,8 +243,7 @@ it('calcule la caisse théorique en espèces et transmet la recette réelle à l
     saleAs('gerant.site1');
     $this->get('/shop/sessions')->assertInertia(fn (Assert $page) => $page->has('sessions', 0));
     saleAs('directeur');
-    $this->get('/shop/sessions')->assertInertia(fn (Assert $page) => $page->where('sessions.0.gap_amount', -500)->where('sessions.0.expected_amount', 11500));
-    $this->get('/alerts')->assertInertia(fn (Assert $page) => $page->where('alerts.0.type_label', 'Écart de caisse'));
+    $this->get('/shop/sessions')->assertInertia(fn (Assert $page) => $page->where('sessions.0.gap_amount', 0)->where('sessions.0.expected_amount', 11500));
 });
 
 it('fige une caisse clôturée et n’ouvre aucune alerte quand le compte est juste', function () {

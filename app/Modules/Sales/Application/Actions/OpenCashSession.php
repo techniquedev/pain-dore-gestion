@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Ouverture de caisse avec le fond compté dans le tiroir (US-28). Un site a une seule caisse, qui vend ses trois
  * emplacements : une seule session ouverte par site, et par personne (RG-07).
+ * Une caisse bloquée ne se rouvre qu'après le passage du contrôleur du site.
  * Un fond différent de celui laissé à la clôture précédente alerte le gérant et la direction (DrawerFund).
  */
 final class OpenCashSession
@@ -50,6 +51,9 @@ final class OpenCashSession
             }
             if (DB::table('cash_sessions')->where('site_id', $siteId)->where('status', 'open')->exists()) {
                 throw new BusinessRuleViolation('La caisse de ce site est déjà ouverte par une autre personne. Elle doit d’abord la clôturer ; si elle l’a oubliée, le gérant peut le faire.');
+            }
+            if (DB::table('cash_sessions')->where('site_id', $siteId)->where('status', 'blocked')->exists()) {
+                throw new BusinessRuleViolation(CashBook::BLOCKED);
             }
             $id = Id::generate();
             $values = [

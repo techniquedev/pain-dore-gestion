@@ -21,6 +21,7 @@ use App\Modules\Production\Application\Dispatches;
 use App\Modules\Production\Application\Plans;
 use App\Modules\Production\Application\Thresholds;
 use App\Modules\Production\Domain\DairyRequestStatus;
+use App\Modules\Sales\Application\CashBlocks;
 use App\Modules\Sales\Application\Handovers;
 use App\Modules\Sales\Application\SalesFigures;
 use Carbon\CarbonImmutable;
@@ -48,7 +49,7 @@ final class HomeController extends Controller
      * aux stocks (magasiniers, gérant) : cartes de stock de ses sites et
      * « Nouveau mouvement ».
      */
-    public function home(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts, Deliveries $deliveries, WorkshopIssues $issues, Batches $batches, Alerts $alerts, Handovers $handovers, MoneyGuard $money, MaterialRequests $requests, Dispatches $dispatches, Plans $plans, DairyRequests $dairy): Response
+    public function home(Request $request, StockAccess $access, StockOverview $overview, MovementHistory $history, Accounts $accounts, Deliveries $deliveries, WorkshopIssues $issues, Batches $batches, Alerts $alerts, Handovers $handovers, MoneyGuard $money, MaterialRequests $requests, Dispatches $dispatches, Plans $plans, DairyRequests $dairy, CashBlocks $blocks): Response
     {
         $userId = $this->currentUser($request)->id;
         $stock = null;
@@ -67,6 +68,8 @@ final class HomeController extends Controller
             'pendingHandovers' => $handovers->pending($userId),
             'openExpiries' => Gate::allows(Permissions::EXPIRY_VIEW) ? $alerts->openExpiries($userId) : 0,
             'openOpeningGaps' => Gate::allows(Permissions::SESSION_CLOSE) ? $alerts->openOpeningGaps($userId) : 0,
+            'openCashAlerts' => Gate::allows(Permissions::CASH_ALERT_VIEW) && ! Gate::allows(Permissions::ALL_SITES) ? $alerts->openCash($userId) : 0,
+            'blockedRegisters' => Gate::allows(Permissions::CASH_BLOCK_RELEASE) ? $blocks->toRelease($userId) : 0,
             'ovenBatches' => Gate::allows(Permissions::OVEN_OPERATE) ? count($batches->forOven($userId)) : 0,
             'doughToHand' => Gate::allows(Permissions::BAKERY_OPERATE) ? $batches->toHand($userId) : 0,
             'batchesToDispatch' => Gate::any([Permissions::OVEN_OPERATE, Permissions::PASTRY_OPERATE, Permissions::DAIRY_OPERATE]) ? $batches->toDispatchCount($userId) : 0,

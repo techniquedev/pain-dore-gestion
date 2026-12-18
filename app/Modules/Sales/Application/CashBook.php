@@ -21,13 +21,15 @@ final class CashBook
 
     public const SESSION = 'cash_session';
 
+    public const BLOCKED = 'Caisse bloquée : montant non conforme à la clôture. Seul le contrôleur du site peut la débloquer.';
+
     public function __construct(private readonly AuditTrail $audit, private readonly Outbox $outbox) {}
 
     public function lockOpen(string $sessionId, string $message): stdClass
     {
         $session = DB::table('cash_sessions')->where('id', $sessionId)->lockForUpdate()->first();
         if ($session === null || $session->status !== 'open') {
-            throw new BusinessRuleViolation($message);
+            throw new BusinessRuleViolation($session?->status === 'blocked' ? self::BLOCKED : $message);
         }
 
         return $session;
@@ -38,7 +40,24 @@ final class CashBook
     {
         $session = DB::table('cash_sessions')->where('cashier_id', $actorId)->where('status', 'open')->lockForUpdate()->first();
 
-        return $session ?? throw new BusinessRuleViolation('Votre caisse n’est pas ouverte : ouvrir une session avant de continuer.');
+        if ($session === null) {
+            $blocked = DB::table('cash_sessions')->where('cashier_id', $actorId)->where('status', 'blocked')->exists();
+            throw new BusinessRuleViolation($blocked ? self::BLOCKED : 'Votre caisse n’est pas ouverte : ouvrir une session avant de continuer.');
+        }
+
+        return $session;
+    }
+
+    /** @return array{0: stdClass, 1: stdClass} session bloquée et son blocage, verrouillés dans cet ordre */
+    public function lockBlocked(string $sessionId): array
+    {
+        $session = DB::table('cash_sessions')->where('id', $sessionId)->lockForUpdate()->first();
+        $block = DB::table('cash_blocks')->where('session_id', $sessionId)->lockForUpdate()->first();
+        if ($session === null || $block === null || $session->status !== 'blocked') {
+            throw new BusinessRuleViolation('Cette caisse n’est pas bloquée, ou elle est déjà débloquée.');
+        }
+
+        return [$session, $block];
     }
 
     /** @return array<string, mixed> */

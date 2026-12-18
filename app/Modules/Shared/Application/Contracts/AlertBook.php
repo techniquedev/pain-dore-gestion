@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Shared\Application\Contracts;
 
 /**
- * Ouverture d'une alerte pour la direction (le gérant lit opening_gap, le responsable de production celles de production), par tout module métier.
+ * Ouverture d'une alerte pour la direction (le gérant lit opening_gap, le contrôleur celles de caisse, le responsable de production celles de production), par tout module métier.
  * Implémentée par Inventory. À appeler dans la transaction de l'Action.
  */
 interface AlertBook

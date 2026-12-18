@@ -32,4 +32,17 @@ final class CashCount
 
         return new self($kept, $total);
     }
+
+    /**
+     * Comptage enregistré, du plus grand billet à la plus petite pièce.
+     *
+     * @param  array<int|string, int>  $pieces  coupure => nombre
+     * @return list<array{denomination: int, count: int}>
+     */
+    public static function rows(array $pieces): array
+    {
+        return array_values(array_map(
+            fn (int $d) => ['denomination' => $d, 'count' => (int) $pieces[$d]], array_filter(self::DENOMINATIONS, fn (int $d) => isset($pieces[$d])),
+        ));
+    }
 }

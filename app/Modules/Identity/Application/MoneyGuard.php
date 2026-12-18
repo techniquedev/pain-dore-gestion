@@ -14,14 +14,15 @@ use App\Modules\Identity\Domain\Permissions;
  * Un nouveau champ en FCFA envoyé à un écran s'ajoute à FIELDS. Exceptions : les prix et totaux
  * d'un ticket (unit_price, line_total, total_amount…), que la caisse montre au client, et les
  * montants d'une clôture ou d'une remise (cash_sales, counted_amount…) pour qui l'a comptée, et
- * l'attendu (expected_amount) de sa propre caisse ouverte (décision du 16/12/2026).
+ * l'attendu (expected_amount) de sa propre caisse ouverte (décision du 16/12/2026). L'écran « Caisses bloquées »
+ * montre au contrôleur l'attendu, l'écart et le montant final de son site (décision du 18/12/2026).
  */
 final class MoneyGuard
 {
     public const FIELDS = [
         'retail_price', 'wholesale_price', 'cost', 'reference_cost', 'price_history',
         'batch_cost', 'line_cost', 'value', 'values',
-        'turnover', 'turnover_today', 'cash_total', 'mobile_total', 'expected_amount', 'gap_amount',
+        'turnover', 'turnover_today', 'cash_total', 'mobile_total', 'expected_amount', 'gap_amount', 'final_amount',
     ];
 
     public function __construct(private readonly Authorizer $authorizer) {}

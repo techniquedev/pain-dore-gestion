@@ -187,7 +187,7 @@ const EVOLUTION: HelpSection = {
 
 const ALERTS: HelpSection = {
     title: 'Alertes',
-    intro: 'Une alerte s’ouvre seule quand un contrôle trouve un écart. La Direction les voit et les traite toutes ; le responsable de production voit et traite les alertes de production de son site ; le gérant voit les péremptions et les écarts de fond de son site.',
+    intro: 'Une alerte s’ouvre seule quand un contrôle trouve un écart. La Direction les voit et les traite toutes ; le responsable de production voit et traite les alertes de production de son site ; le gérant voit les péremptions et les écarts de fond de son site ; le contrôleur voit les alertes de caisse du sien.',
     items: [
         { term: 'Écart', text: 'Quantité envoyée moins quantité reçue (articles abîmés compris dans le reçu).' },
         { term: 'Rendement trop bas', text: 'Une pétrissée donne moins d’équivalents pain standard par sac que le seuil.' },
@@ -205,7 +205,7 @@ const ALERTS: HelpSection = {
         { term: 'Péremption', text: 'Le soir, chaque lot encore en stock est signalé 2 jours avant sa date limite, puis la veille.' },
         {
             term: 'Écart de caisse',
-            text: 'Les espèces comptées à la clôture ne correspondent pas au fond de caisse plus les ventes en espèces, au-delà de la tolérance.',
+            text: 'Les espèces comptées à la clôture ne correspondent pas au fond de caisse plus les ventes en espèces, même d’1 FCFA. La caisse est bloquée jusqu’au passage du contrôleur du site.',
         },
         {
             term: 'Écart de fond à l’ouverture',
@@ -361,6 +361,10 @@ const REGISTER: HelpSection = {
             term: 'Clôture',
             text: 'Comparez le fond initial et les ventes en espèces au total compté. Indiquez le fond à conserver, puis clôturez et transmettez la recette calculée.',
         },
+        {
+            term: 'Caisse bloquée',
+            text: 'Si le montant compté n’est pas l’attendu, même d’1 FCFA, la caisse se bloque : plus d’ouverture, de vente ni de remise. Donnez votre explication, puis appelez le contrôleur du site.',
+        },
         { text: 'Une erreur sur un ticket ? Le gérant ou la Direction peut l’annuler tant que la caisse est ouverte.' },
     ],
 };
@@ -394,6 +398,28 @@ const CASH_SESSIONS: HelpSection = {
             term: 'Clôturer',
             text: 'Le gérant ou la Direction peut clôturer la caisse oubliée d’un vendeur : comptez vous-même les espèces et donnez un motif.',
         },
+        {
+            term: 'Bloquée',
+            text: 'Le montant compté n’était pas l’attendu. Le contrôleur du site la débloque ; son montant final devient le montant compté.',
+        },
+    ],
+};
+
+const CASH_BLOCKS: HelpSection = {
+    title: 'Caisses bloquées',
+    intro: 'Une caisse se bloque dès que le montant compté à la clôture diffère de l’attendu, même d’1 FCFA.',
+    items: [
+        { term: 'Explication', text: 'La personne qui a compté doit la donner avant le déblocage.' },
+        {
+            term: 'Débloquer',
+            text: 'Réservé au contrôleur du site, une fois le problème réglé sur place : ce qui s’est passé, comment c’est résolu, et le montant final constaté.',
+        },
+        {
+            term: 'Montant final',
+            text: 'Il devient le montant de clôture officiel. La recette à remettre est calculée dessus, puis une nouvelle caisse peut s’ouvrir.',
+        },
+        { text: 'Le montant saisi à la clôture reste dans l’historique, sans être modifié.' },
+        { text: 'La Direction voit toutes les caisses bloquées, mais ne les débloque pas.' },
     ],
 };
 
@@ -458,6 +484,7 @@ export const HELP_BY_PAGE: Record<string, HelpSection[]> = {
     'shop/my-sales': [MY_SALES],
     'shop/sessions': [CASH_SESSIONS],
     'shop/handovers': [HANDOVERS],
+    'shop/blocks': [CASH_BLOCKS],
     'stocks/shelf': [SHELF],
     'admin/sites/index': [SITES],
     'admin/products/index': [PRODUCTS],

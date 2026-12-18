@@ -114,6 +114,7 @@ final class SalesHistory
         return match (true) {
             $sale->status !== 'completed' => 'Ticket déjà annulé.',
             ! $this->authorizer->allows($userId, Permissions::SALE_CANCEL, (string) $sale->site_id) => 'Annulation réservée au gérant du site et à la direction.',
+            $sale->session_status === 'blocked' => 'Caisse bloquée : annulation impossible.',
             $sale->session_status !== 'open' => 'Caisse clôturée : annulation impossible.',
             default => null,
         };

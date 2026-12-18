@@ -39,6 +39,7 @@ export default function Report({ report }: { report: CashReport }) {
                     />
                 ))}
                 <ReceiptRow label="COMPTÉ" value={formatFcfa(report.counted_amount)} strong />
+                {report.entered_amount !== null && <ReceiptRow label="Saisi à la clôture, corrigé" value={formatFcfa(report.entered_amount)} />}
             </dl>
 
             {report.expected_amount !== undefined && report.gap_amount !== undefined && (

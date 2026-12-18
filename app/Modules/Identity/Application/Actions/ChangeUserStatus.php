@@ -6,6 +6,7 @@ namespace App\Modules\Identity\Application\Actions;
 
 use App\Modules\Identity\Application\AuditTrail;
 use App\Modules\Identity\Application\Authorizer;
+use App\Modules\Identity\Application\ControllerGuard;
 use App\Modules\Identity\Application\DairyProducerGuard;
 use App\Modules\Identity\Application\DirectorGuard;
 use App\Modules\Identity\Domain\Permissions;
@@ -34,6 +35,7 @@ final class ChangeUserStatus
         private readonly PermissionResolver $resolver,
         private readonly DirectorGuard $directors,
         private readonly DairyProducerGuard $dairyProducer,
+        private readonly ControllerGuard $controllers,
     ) {}
 
     public function handle(string $actorId, string $userId, bool $active): void
@@ -66,6 +68,7 @@ final class ChangeUserStatus
                 $this->directors->ensureOneRemains();
             } else {
                 $this->dairyProducer->ensureValid();
+                $this->controllers->ensureValid();
             }
 
             $action = $active ? 'identity.user.reactivated' : 'identity.user.deactivated';

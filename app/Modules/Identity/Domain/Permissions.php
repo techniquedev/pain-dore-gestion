@@ -98,6 +98,9 @@ final class Permissions
     /** Prendre en charge et clôturer ces mêmes alertes ; toutes les autres (argent, livraisons, péremptions) restent à la direction. */
     public const PRODUCTION_ALERT_MANAGE = 'inventory.alert.manage_production';
 
+    /** Lecture des alertes de caisse de ses sites : écarts de clôture, de fond et de remise (contrôleur). Les traiter reste à la direction. */
+    public const CASH_ALERT_VIEW = 'inventory.alert.view_cash';
+
     /** Demandes de matières pour les ateliers de ses sites (responsable de production, ou direction en son absence, pour tous les sites) ; le magasinier général prépare le bon. */
     public const MATERIAL_REQUEST = 'inventory.request.create';
 
@@ -165,6 +168,12 @@ final class Permissions
     /** Remise des recettes, côté direction : confirmer une remise en voyant le montant annoncé, et recevoir le versement du gérant. */
     public const REMITTANCE_CONFIRM = 'sales.remittance.confirm';
 
+    /** Caisses bloquées et leur historique, montants compris (contrôleur sur son site, direction partout). */
+    public const CASH_BLOCK_VIEW = 'sales.block.view';
+
+    /** Débloquer une caisse après résolution physique : le contrôleur du site seulement, jamais la direction. */
+    public const CASH_BLOCK_RELEASE = 'sales.block.release';
+
     // Sync
     public const CONFLICT_RESOLVE = 'sync.conflict.resolve';
 
@@ -207,6 +216,7 @@ final class Permissions
             self::EXPIRY_VIEW => 'Voir les alertes de péremption de ses sites',
             self::PRODUCTION_ALERT_VIEW => 'Voir les alertes de production de ses sites',
             self::PRODUCTION_ALERT_MANAGE => 'Traiter les alertes de production de ses sites',
+            self::CASH_ALERT_VIEW => 'Voir les alertes de caisse de ses sites',
             self::MATERIAL_REQUEST => 'Demander des matières pour les ateliers de ses sites',
             self::ISSUE_CREATE => 'Préparer les bons de sortie vers les ateliers, sur demande',
             self::ISSUE_DIRECT => 'Sortir des matières vers un atelier sans demande, avec un motif',
@@ -222,7 +232,7 @@ final class Permissions
             self::TARGET_MANAGE => 'Fixer les objectifs de production et voir les écarts',
             self::ORDER_MANAGE => 'Gérer les commandes de ses sites',
             self::ORDER_CREATE => 'Saisir une commande en l’absence du responsable de production',
-            self::THRESHOLD_MANAGE => 'Modifier les seuils de contrôle (production, caisse)',
+            self::THRESHOLD_MANAGE => 'Modifier les seuils de contrôle de la production',
             self::SALE_CREATE => 'Tenir sa caisse et vendre sur son site',
             self::SALE_VIEW => 'Consulter tous les tickets de ses sites',
             self::SALE_CANCEL => 'Annuler un ticket, avec un motif',
@@ -230,6 +240,8 @@ final class Permissions
             self::SESSION_CLOSE => 'Clôturer la caisse d’un autre vendeur, avec un motif',
             self::HANDOVER_CONFIRM => 'Recevoir et confirmer les remises de recettes des vendeurs',
             self::REMITTANCE_CONFIRM => 'Recevoir et confirmer les versements des gérants',
+            self::CASH_BLOCK_VIEW => 'Voir les caisses bloquées et leur historique',
+            self::CASH_BLOCK_RELEASE => 'Débloquer une caisse de son site, avec un rapport et le montant final',
             self::CONFLICT_RESOLVE => 'Résoudre les conflits de synchronisation',
         ];
     }
@@ -240,9 +252,9 @@ final class Permissions
         $seller = [self::PRODUCT_VIEW, self::SALE_CREATE];
 
         return [
-            // Tout, sauf la saisie de production, les demandes laitières des sites (elle les valide), la vente et la réception des bons (B.3 : lecture et validation).
+            // Tout, sauf la saisie de production, les demandes laitières des sites (elle les valide), la vente, le déblocage des caisses et la réception des bons (B.3 : lecture et validation).
             'director' => ['label' => 'Directeur Général', 'permissions' => array_values(array_diff(
-                array_keys(self::all()), [self::BAKERY_OPERATE, self::OVEN_OPERATE, self::PASTRY_OPERATE, self::DAIRY_OPERATE, self::DAIRY_REQUEST, self::SALE_CREATE, self::DELIVERY_RECEIVE],
+                array_keys(self::all()), [self::BAKERY_OPERATE, self::OVEN_OPERATE, self::PASTRY_OPERATE, self::DAIRY_OPERATE, self::DAIRY_REQUEST, self::SALE_CREATE, self::CASH_BLOCK_RELEASE, self::DELIVERY_RECEIVE],
             ))],
             // Les sites n'ont plus de magasinier : le gérant réceptionne et sort les rebuts. Il ne sert pas les ateliers (18/12/2026).
             'manager' => ['label' => 'Gérant', 'permissions' => [
@@ -274,6 +286,8 @@ final class Permissions
             self::DAIRY_PRODUCER_ROLE => ['label' => 'Producteur laitier', 'permissions' => [self::PRODUCT_VIEW, self::DAIRY_OPERATE]],
             'shopkeeper' => ['label' => 'Boutiquier', 'permissions' => $seller],
             'cashier' => ['label' => 'Caissière', 'permissions' => [...$seller, self::ORDER_CREATE]],
+            // Un par site (ControllerGuard), pour la caisse seulement (décision du 18/12/2026) : alertes de caisse et déblocage. Il ne vend pas.
+            self::CONTROLLER_ROLE => ['label' => 'Contrôleur', 'permissions' => [self::CASH_ALERT_VIEW, self::CASH_BLOCK_VIEW, self::CASH_BLOCK_RELEASE]],
             'driver' => ['label' => 'Livreur', 'permissions' => [self::PRODUCT_VIEW]],
         ];
     }
@@ -283,4 +297,7 @@ final class Permissions
 
     /** Code du rôle tenu par une seule personne pour tous les sites. */
     public const DAIRY_PRODUCER_ROLE = 'dairy_producer';
+
+    /** Code du rôle tenu par une seule personne par site. */
+    public const CONTROLLER_ROLE = 'cash_controller';
 }

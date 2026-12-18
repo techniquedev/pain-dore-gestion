@@ -424,3 +424,37 @@ Cette section l'emporte sur la précédente pour le traitement des alertes de pr
 **Données existantes** (migration `direct_workshop_issues`) : les bons déjà émis sans demande restent, sans motif ; l'atelier peut encore confirmer ou refuser ceux qui attendent.
 
 **Démo** : hier, une sortie directe de la direction, 10 kg de farine vers la pâtisserie de SITE-02, confirmée.
+
+## 18/12/2026 : contrôleur de caisse et caisses bloquées
+
+**Demandé.** Cette section l'emporte sur les précédentes pour la clôture avec un écart et pour la tolérance d'écart de caisse (08/12/2026).
+
+**Contrôleur** (`cash_controller`)
+
+- Un seul compte actif par site (`ControllerGuard`, contrôlé quand on attribue le rôle et quand on réactive un compte), pour la caisse seulement. Pour le remplacer : désactiver son compte, puis créer le nouveau.
+- Il lit les alertes de caisse de son site (`inventory.alert.view_cash`) : écart de clôture (`cash_gap`), de fond (`opening_gap`) et de remise (`handover_gap`), montants compris. Les traiter et les clôturer reste à la direction. L'écart de versement du gérant à la direction (`remittance_gap`) n'en fait pas partie.
+- Il ne vend pas, et n'ouvre ni les tickets, ni les sessions, ni les remises.
+
+**Blocage**
+
+- Un comptage différent de l'attendu, même d'1 FCFA, bloque aussitôt la caisse (`cash_sessions.status = blocked`) et ouvre l'alerte `cash_gap`. La recette n'est pas remise. On ne recompte plus pour clôturer avec un écart.
+- **Plus de tolérance** : le réglage « Écart de caisse toléré » et sa colonne `max_cash_gap` sont supprimés.
+- La personne qui a compté lit « Montant non conforme : caisse bloquée » et donne une explication obligatoire, une seule fois : erreur de comptage, montant mal saisi ou autre, avec un texte. Elle voit son propre montant, jamais l'écart.
+- **Caisse oubliée** : même règle pour le gérant ou la direction qui la compte ; l'explication se donne sur « Sessions de caisse ».
+- Tant que la caisse est bloquée : ni ouverture, ni vente, ni annulation de ticket, ni remise. Tous les vendeurs du site voient le blocage sur l'écran Caisse.
+
+**Déblocage**
+
+- Le contrôleur du site seulement (`sales.block.release`), jamais la direction, ni une personne qui a tenu ou compté cette caisse. Il saisit ce qui s'est passé, comment c'est résolu et le montant final constaté.
+- L'explication doit être donnée avant. **Précision ajoutée** : si le compte de la personne qui a compté est désactivé, le rapport suffit, sinon la caisse du site resterait bloquée.
+- Le montant final devient le comptage officiel (`cash_sessions.counted_amount`). La personne qui avait compté remet ensuite la recette calculée dessus. S'il diffère encore de l'attendu, l'écart reste visible de la direction, sans nouvelle alerte.
+- Le montant saisi à la clôture et son détail par coupure restent dans `cash_blocks`, sans modification. Ils figurent dans l'historique, et le montant sur la session et le rapport de clôture.
+- Le site peut ensuite ouvrir une caisse normalement, avec le contrôle du fond.
+
+**Écran « Caisses bloquées »** (`/shop/blocks`, `sales.block.view`) : le contrôleur voit son site, la direction tous les sites, avec l'historique.
+
+**Limite** : un site sans contrôleur actif ne peut pas débloquer sa caisse. Créer un compte pour chaque site avant la mise en service.
+
+**Données existantes** (migrations `cash_controller_role`, `drop_cash_gap_threshold`, `cash_blocks`) : les caisses déjà clôturées avec un écart ne changent pas.
+
+**Démo** : `controleur.site1`, `controleur.site2` et `controleur.site3`. Sur SITE-02, la caissière a saisi 10 700 FCFA au lieu de 20 700 : caisse bloquée, expliquée, à débloquer.
