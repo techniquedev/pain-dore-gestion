@@ -410,3 +410,17 @@ Cette section l'emporte sur la précédente pour le traitement des alertes de pr
 **Droits** : la permission `production.batch.view_all_sites` est supprimée (migration `production_manager_per_site`). Un compte existant garde seulement le site auquel il est rattaché : créer un compte pour chaque autre site de production.
 
 **Démo** : `responsable.production` (SITE-01) et `responsable.production.site2` (SITE-02).
+
+## 18/12/2026 : un seul circuit de sortie vers les ateliers
+
+**Demandé.** Cette section l'emporte sur toutes les précédentes qui laissaient le gérant, ou le magasinier général sans demande, servir un atelier depuis un emplacement. Elle répond au point « Sortie sans demande » de la section précédente.
+
+- **Circuit unique** : demande (`DM-`) du responsable de production ou de la direction, bon (`BS-`) du magasinier général au départ du magasin général, puis confirmation par l'atelier.
+- **Gérant** : il ne sert plus l'atelier de son site. L'écran « Sorties vers les ateliers » disparaît de son menu et le serveur le lui refuse (il perd `inventory.issue.create`).
+- **Magasinier général** : il ne sort rien vers un atelier sans demande, même depuis un emplacement du site principal.
+- **Sortie directe** (`inventory.issue.direct`, direction seulement) : pour les cas exceptionnels, sans demande, avec un motif obligatoire. Le motif est gardé sur le bon (`workshop_issues.direct_reason`), affiché aux deux côtés, et dans l'audit. L'atelier confirme comme d'habitude.
+- **Départ d'une sortie directe** : le magasin général, vers l'atelier de tout site, ou un emplacement, vers un atelier du même site. Ce second cas permet d'utiliser des matières déjà rangées dans un site.
+
+**Données existantes** (migration `direct_workshop_issues`) : les bons déjà émis sans demande restent, sans motif ; l'atelier peut encore confirmer ou refuser ceux qui attendent.
+
+**Démo** : hier, une sortie directe de la direction, 10 kg de farine vers la pâtisserie de SITE-02, confirmée.

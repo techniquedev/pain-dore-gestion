@@ -59,21 +59,24 @@ final class WorkshopIssues
             ->where('status', IssueStatus::Issued->value)->where('created_by', '<>', $userId)->count();
     }
 
-    /** @return array<string, mixed> lieux de départ (magasin général, emplacements), ateliers, matières et stock disponible des sites de l'utilisateur */
+    /** @return array<string, mixed> magasin général, matières et stock disponible ; emplacements et ateliers seulement pour qui fait une sortie directe */
     public function form(string $userId): array
     {
+        $direct = $this->storeSites($userId, Permissions::ISSUE_DIRECT);
         $warehouses = DB::table('warehouses')->whereIn('site_id', $this->storeSites($userId))->where('is_active', true)->whereNull('deleted_at')
             ->orderBy('code')->get(['id', 'site_id', 'code', 'name', 'type']);
         $map = fn (stdClass $w) => ['id' => (string) $w->id, 'code' => (string) $w->code, 'name' => (string) $w->name, 'site_id' => (string) $w->site_id, 'type' => (string) $w->type];
-        $stores = array_values($warehouses->whereIn('type', WarehouseType::stores())->map($map)->all());
+        $stores = array_values($warehouses->whereIn('type', WarehouseType::stores())
+            ->filter(fn (stdClass $w) => $w->type === WarehouseType::CentralStore->value || in_array((string) $w->site_id, $direct, true))->map($map)->all());
         $levels = [];
         foreach (DB::table('stock_levels')->whereIn('warehouse_id', array_column($stores, 'id'))->where('quantity', '>', 0)->get() as $l) {
             $levels[(string) $l->warehouse_id][(string) $l->product_id] = Decimal::trim((string) $l->quantity);
         }
 
         return [
+            'direct' => $direct !== [],
             'stores' => $stores,
-            'workshops' => array_values($warehouses->filter(fn (stdClass $w) => WarehouseType::from((string) $w->type)->line() !== null)->map($map)->all()),
+            'workshops' => array_values($warehouses->filter(fn (stdClass $w) => WarehouseType::from((string) $w->type)->line() !== null && in_array((string) $w->site_id, $direct, true))->map($map)->all()),
             'products' => array_map(fn (ProductStockInfo $p) => [
                 'id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'type' => $p->type,
                 'stock_unit_short' => $p->stockUnitShort, 'stock_unit_plural' => $p->stockUnitPlural,
@@ -85,9 +88,9 @@ final class WorkshopIssues
     }
 
     /** @return list<string> */
-    private function storeSites(string $userId): array
+    private function storeSites(string $userId, string $permission = Permissions::ISSUE_CREATE): array
     {
-        $sites = array_filter($this->sites->all(), fn (array $s) => $s['is_active'] && $this->authorizer->allows($userId, Permissions::ISSUE_CREATE, $s['id']));
+        $sites = array_filter($this->sites->all(), fn (array $s) => $s['is_active'] && $this->authorizer->allows($userId, $permission, $s['id']));
 
         return array_values(array_column($sites, 'id'));
     }
@@ -142,6 +145,7 @@ final class WorkshopIssues
             'refusal_reason' => $i->refusal_reason,
             'days' => (int) $i->days,
             'request_number' => $i->request_number,
+            'direct_reason' => $i->direct_reason,
             'bakery' => $i->workshop_type === WarehouseType::WorkshopBakery->value,
             'can_decide' => $decides && $i->status === IssueStatus::Issued->value && (string) $i->created_by !== $userId,
             'lines' => array_values($lines->where('issue_id', $i->id)->map(function (stdClass $l) use ($infos) {

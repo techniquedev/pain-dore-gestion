@@ -31,6 +31,8 @@ export interface Issue {
     /** Jours couverts par le bon. */
     days: number;
     request_number: string | null;
+    /** Motif d'une sortie directe de la direction, sans demande. */
+    direct_reason: string | null;
     can_decide: boolean;
     lines: IssueLine[];
 }

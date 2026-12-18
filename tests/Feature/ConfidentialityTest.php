@@ -60,7 +60,7 @@ it('réserve les montants en FCFA à la direction, sur tous les écrans', functi
     $screens = [
         'magasinier.central@paindore.demo' => [...$stocks, ...$products, '/stocks/deliveries', '/stocks/issues', '/stocks/shelf'],
         'achats@paindore.demo' => $stocks,
-        'gerant@paindore.demo' => [...$stocks, ...$products, '/admin/recipes/REC-0001', '/stocks/deliveries', '/stocks/issues', '/production/arrivals', '/production/dairy-requests'],
+        'gerant@paindore.demo' => [...$stocks, ...$products, '/admin/recipes/REC-0001', '/stocks/deliveries', '/production/arrivals', '/production/dairy-requests'],
         'agent.site2@paindore.demo' => [...$stocks, '/stocks/deliveries', '/stocks/deliveries/'.DB::table('stock_transfers')->where('status', 'sent')->value('id')],
         'gerant.site1@paindore.demo' => ['/production', $batch, '/stocks/shelf', '/shop/sales', '/shop/my-sales', $ticket, "{$ticket}/print", '/shop/sessions', '/shop/handovers'],
         'boulanger@paindore.demo' => ['/home', '/production/materials', '/production/todo', '/production/kneading', '/production/my-batches', '/production/stock', '/production/scraps', '/production/yields', $batch],

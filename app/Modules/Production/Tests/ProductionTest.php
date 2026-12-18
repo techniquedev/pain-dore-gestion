@@ -125,17 +125,18 @@ function prodScrap(int $quantity, string $reason = 'burnt'): array
     return ['quantity' => $quantity, 'reason' => $reason, 'photo' => UploadedFile::fake()->createWithContent('r.png', (string) file_get_contents(app_path('Modules/Production/Database/Seeders/demo-rebut.png')))];
 }
 
+/** Sortie directe de la direction, depuis un emplacement. Le circuit sur demande est dans ProductionCircuitTest. */
 function prodIssue(string $workshop = 'E05', array $lines = ['MP-0001' => '100'], int $days = 1): TestResponse
 {
     return test()->post('/stocks/issues', [
-        'from_warehouse_id' => prodWarehouse('E02'), 'workshop_id' => prodWarehouse($workshop), 'days' => $days,
+        'from_warehouse_id' => prodWarehouse('E02'), 'workshop_id' => prodWarehouse($workshop), 'days' => $days, 'reason' => 'Demande impossible',
         'lines' => array_map(fn (string $sku, string $q) => ['product_id' => prodSku($sku), 'quantity' => $q, 'unit' => 'stock'], array_keys($lines), $lines),
     ]);
 }
 
 it('sort les matières vers un atelier en double validation (US-20)', function () {
     prodStock('E02', ['MP-0001' => '150']);
-    prodAs('magasinier.central');
+    prodAs('directeur');
     prodIssue()->assertSessionHasNoErrors();
     $issue = DB::table('workshop_issues')->first();
     expect($issue->number)->toBe('BS-'.now('Africa/Porto-Novo')->format('Y').'-0001')->and($issue->status)->toBe('issued')
@@ -161,7 +162,7 @@ it('sort les matières vers un atelier en double validation (US-20)', function (
 
 it('refuse un bon de sortie avec un motif, sans mouvement', function () {
     prodStock('E02', ['MP-0001' => '150']);
-    prodAs('magasinier.central');
+    prodAs('directeur');
     prodIssue('E05', ['MP-0001' => '200'])->assertSessionHasErrors('action');   // plus que le stock
     prodIssue('E03')->assertSessionHasErrors('action');                          // pas un atelier
     prodIssue()->assertSessionHasNoErrors();
@@ -176,7 +177,7 @@ it('refuse un bon de sortie avec un motif, sans mouvement', function () {
 
 it('part d’un bon confirmé pour préremplir la pétrissée, sur plusieurs jours si le bon les couvre', function () {
     prodStock('E02', ['MP-0001' => '100']);
-    prodAs('magasinier.central');
+    prodAs('directeur');
     prodIssue(lines: ['MP-0001' => '100'], days: 2)->assertSessionHasNoErrors();
     $issue = DB::table('workshop_issues')->sole();
     expect($issue->days)->toBe(2);
@@ -352,7 +353,7 @@ it('fabrique en pâtisserie sans enfourneur : un lot par produit, DLC, écart av
 
 it('accepte une consommation au-delà du stock d’atelier : stock à 0, excédent sur le lot, alerte direction', function () {
     prodStock('E02', ['MP-0001' => '150']);
-    prodAs('magasinier.central');
+    prodAs('directeur');
     prodIssue();                                                                     // 100 kg de farine vers E05
     prodAs('boulanger');
     $this->post('/production/materials/'.DB::table('workshop_issues')->value('id').'/confirm')->assertSessionHasNoErrors();
@@ -385,7 +386,7 @@ it('accepte une consommation au-delà du stock d’atelier : stock à 0, excéde
 
 it('contrôle en fin de journée les matières sorties et consommées, sans doublon', function () {
     prodStock('E02', ['MP-0001' => '150']);
-    prodAs('magasinier.central');
+    prodAs('directeur');
     prodIssue();
     prodAs('boulanger');
     $this->post('/production/materials/'.DB::table('workshop_issues')->value('id').'/confirm')->assertSessionHasNoErrors();
@@ -409,10 +410,10 @@ it('ouvre chaque écran au bon rôle, sans montant ni alerte pour les opérateur
     $view = ['/production', "/production/batches/{$batch}"];
     $allowed = [
         'boulanger' => $baker, 'patissiere' => ['/production/materials', ...$pastry], 'magasinier.central' => ['/stocks/issues'],
-        'directeur' => [...$manager, '/stocks/issues'], 'gerant.site1' => [...$view, '/stocks/issues', '/production/arrivals'],
+        'directeur' => [...$manager, '/stocks/issues'], 'gerant.site1' => [...$view, '/production/arrivals'],
         'caissiere' => ['/production/orders'], 'achats' => [], 'enfourneur' => $oven, 'responsable.production' => $manager,
         'responsable.production.site2' => array_values(array_diff($manager, ["/production/batches/{$batch}"])), 'agent.site3' => ['/production/arrivals'],
-        'gerant' => ['/production', '/stocks/issues', '/production/arrivals'],                                                 // autre site
+        'gerant' => ['/production', '/production/arrivals'],                                                                   // autre site
     ];
     $forbidden = [...MoneyGuard::FIELDS, 'amount', 'low_yield', 'high_scrap', 'minimum', 'expected', 'alerts', 'thresholds'];
     foreach ($allowed as $name => $urls) {
@@ -464,27 +465,27 @@ it('propose le lot de la date limite la plus proche pour une sortie, et le suit 
     $lot = fn (string $number) => (string) DB::table('stock_lots')->where('lot_number', $number)->where('warehouse_id', prodWarehouse('E02'))->value('id');
     $left = fn (string $suffix) => DB::table('stock_lots')->where('warehouse_id', prodWarehouse($suffix))->orderBy('lot_number')->pluck('quantity', 'lot_number')->all();
     $issue = fn (array $line) => $this->post('/stocks/issues', [
-        'from_warehouse_id' => prodWarehouse('E02'), 'workshop_id' => prodWarehouse('E05'), 'lines' => [$line + ['product_id' => prodSku('MP-0002'), 'quantity' => '2', 'unit' => 'stock']],
+        'from_warehouse_id' => prodWarehouse('E02'), 'workshop_id' => prodWarehouse('E05'), 'reason' => 'Demande impossible', 'lines' => [$line + ['product_id' => prodSku('MP-0002'), 'quantity' => '2', 'unit' => 'stock']],
     ]);
     $confirm = function () {
         prodAs('boulanger');
         $this->post('/production/materials/'.DB::table('workshop_issues')->where('status', 'issued')->value('id').'/confirm')->assertSessionHasNoErrors();
     };
 
-    prodAs('magasinier.central');
+    prodAs('directeur');
     $this->get('/stocks/issues')->assertInertia(fn (Assert $p) => $p->where('form.lots.'.prodWarehouse('E02').'.'.prodSku('MP-0002').'.0.lot_number', 'A'));
     $issue([])->assertSessionHasNoErrors();
     $this->get('/stocks/issues')->assertInertia(fn (Assert $p) => $p->where('issues.0.lines.0.lot_number', 'A')->where('issues.0.lines.0.expires_on', '2099-01-01'));
     $confirm();
     expect($left('E02'))->toBe(['A' => '3.000', 'B' => '5.000'])->and($left('E05'))->toBe(['A' => '2.000']);
 
-    prodAs('magasinier.central');
+    prodAs('directeur');
     $issue(['lot_id' => $lot('B')])->assertSessionHasNoErrors();
     $confirm();
     expect($left('E02'))->toBe(['A' => '3.000', 'B' => '3.000'])->and($left('E05'))->toBe(['A' => '2.000', 'B' => '2.000']);
 
     // Lot périmé : refusé à l'émission, puis à la confirmation s'il se périme entre-temps.
-    prodAs('magasinier.central');
+    prodAs('directeur');
     $issue(['lot_id' => $lot('A')])->assertSessionHasNoErrors();
     DB::table('stock_lots')->where('id', $lot('A'))->update(['expires_on' => '2020-01-01']);
     $issue(['lot_id' => $lot('A')])->assertSessionHasErrors('action');

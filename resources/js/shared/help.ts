@@ -225,10 +225,10 @@ const ISSUES: HelpSection = {
             text: 'Le lot dont la date limite est la plus proche est proposé. Vous pouvez en choisir un autre. Un lot périmé ne part pas : il se met au rebut.',
         },
         {
-            text: 'Le magasin général prépare les demandes du responsable de production ou de la Direction, pour tous les sites. Un site peut aussi servir ses ateliers depuis ses emplacements.',
+            text: 'Le magasin général prépare les demandes du responsable de production ou de la Direction, pour tous les sites. Sans demande, seule la Direction peut sortir des matières, avec un motif.',
         },
         { text: 'Un bon peut couvrir plusieurs jours : ce qui n’est pas utilisé reste dans l’atelier.' },
-        { term: 'Émis', text: 'Le magasinier général ou le gérant a préparé le bon. Le stock n’a pas encore bougé.' },
+        { term: 'Émis', text: 'Le magasinier général ou la Direction a préparé le bon. Le stock n’a pas encore bougé.' },
         { term: 'Confirmé', text: 'L’atelier a vérifié et reçu les matières : elles passent dans son stock.' },
         { term: 'Refusé', text: 'L’atelier a refusé, avec un motif. Le stock n’a pas changé : il faut refaire un bon.' },
     ],

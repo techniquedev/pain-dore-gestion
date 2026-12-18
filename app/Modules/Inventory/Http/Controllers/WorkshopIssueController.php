@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Sorties vers les ateliers (magasinier général, gérant) et Réception des matières (ateliers). */
+/** Sorties vers les ateliers (magasinier général, direction) et Réception des matières (ateliers). */
 final class WorkshopIssueController extends Controller
 {
     private const OPERATORS = [Permissions::BAKERY_OPERATE, Permissions::PASTRY_OPERATE, Permissions::DAIRY_OPERATE];
@@ -38,18 +38,19 @@ final class WorkshopIssueController extends Controller
         $data = $request->validate([
             'from_warehouse_id' => ['required', 'uuid'], 'workshop_id' => ['required', 'uuid'],
             'days' => ['nullable', 'integer', 'min:1', 'max:31'], 'request_id' => ['nullable', 'uuid'],
+            'reason' => ['nullable', 'required_without:request_id', 'string', 'max:500'],
             'lines' => ['required', 'array', 'min:1', 'max:50'],
             'lines.*.product_id' => ['required', 'uuid'],
             'lines.*.quantity' => ['required', 'regex:/^\d+([.,]\d{1,3})?$/'],
             'lines.*.unit' => ['required', 'in:stock,purchase'],
             'lines.*.lot_id' => ['nullable', 'uuid'],
-        ], [], [
-            'from_warehouse_id' => 'lieu de départ', 'workshop_id' => 'atelier', 'days' => 'nombre de jours', 'request_id' => 'demande', 'lines' => 'matières',
+        ], ['reason.required_without' => 'Le motif d’une sortie sans demande est obligatoire.'], [
+            'reason' => 'motif', 'from_warehouse_id' => 'lieu de départ', 'workshop_id' => 'atelier', 'days' => 'nombre de jours', 'request_id' => 'demande', 'lines' => 'matières',
             'lines.*.product_id' => 'matière', 'lines.*.quantity' => 'quantité', 'lines.*.unit' => 'unité', 'lines.*.lot_id' => 'lot',
         ]);
         $created = $action->handle($this->currentUser($request)->id, (string) $data['from_warehouse_id'], (string) $data['workshop_id'], array_map(
             fn (array $l) => new DeliveryLine((string) $l['product_id'], (string) $l['quantity'], (string) $l['unit'], $l['lot_id'] ?? null), array_values((array) $data['lines']),
-        ), (int) ($data['days'] ?? 1), $data['request_id'] ?? null);
+        ), (int) ($data['days'] ?? 1), $data['request_id'] ?? null, $data['reason'] ?? null);
 
         return back()->with('success', "Bon {$created['number']} émis : l’atelier doit le confirmer.");
     }

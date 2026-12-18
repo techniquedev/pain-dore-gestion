@@ -22,6 +22,8 @@ import { Plus } from 'lucide-react';
 import { type FormEventHandler, useState } from 'react';
 
 interface IssueForm {
+    /** Sortie sans demande : direction seulement. */
+    direct: boolean;
     stores: Warehouse[];
     workshops: Warehouse[];
     products: ProductOption[];
@@ -32,7 +34,7 @@ interface IssueForm {
 
 const TABS: Record<Issue['status'], string> = { issued: 'À confirmer', confirmed: 'Confirmés', refused: 'Refusés' };
 
-/** Stocks › Sorties vers les ateliers : le magasinier général prépare les demandes du responsable de production ; dans un site, le gérant sert ses ateliers. L'atelier confirme. */
+/** Stocks › Sorties vers les ateliers : le magasinier général prépare les demandes de matières, l'atelier confirme. La direction seule peut sortir sans demande, avec un motif. */
 export default function Issues({ issues, requests, form }: { issues: Issue[]; requests: MaterialRequest[]; form: IssueForm }) {
     const [status, setStatus] = useState<Issue['status']>('issued');
     const [creating, setCreating] = useState<MaterialRequest | 'direct' | null>(null);
@@ -45,11 +47,13 @@ export default function Issues({ issues, requests, form }: { issues: Issue[]; re
                 title="Sorties vers les ateliers"
                 subtitle="Le stock bouge quand l’atelier confirme"
                 actions={
-                    <OnlineOnly>
-                        <Button size="lg" onClick={() => setCreating('direct')}>
-                            <Plus className="size-4" /> Sortie depuis un emplacement
-                        </Button>
-                    </OnlineOnly>
+                    form.direct && (
+                        <OnlineOnly>
+                            <Button size="lg" onClick={() => setCreating('direct')}>
+                                <Plus className="size-4" /> Sortie directe
+                            </Button>
+                        </OnlineOnly>
+                    )
                 }
             />
             {requests.length > 0 && (
@@ -89,20 +93,22 @@ export default function Issues({ issues, requests, form }: { issues: Issue[]; re
     );
 }
 
-/** Bon pour une demande (magasin général, atelier de tout site), ou sortie d'un emplacement vers un atelier du même site. */
+/** Bon pour une demande, ou sortie directe de la direction : du magasin général vers tout atelier, d'un emplacement vers un atelier du même site. */
 function CreateDialog({ form, request, onClose }: { form: IssueForm; request: MaterialRequest | null; onClose: () => void }) {
-    const stores = form.stores.filter((s) => (s.type === 'central_store') === (request !== null));
+    const stores = form.stores.filter((s) => request === null || s.type === 'central_store');
     const { data, setData, post, processing, errors } = useForm({
         from_warehouse_id: stores[0]?.id ?? '',
         workshop_id: request?.workshop_id ?? '',
         request_id: request?.id ?? null,
+        reason: '',
         days: String(request?.days ?? 1),
         lines: (request?.lines.map((l) => ({ product_id: l.product_id, quantity: l.quantity, unit: 'stock' })) ?? [
             { product_id: '', quantity: '', unit: 'stock' },
         ]) as EditableLine[],
     });
     const formErrors = errors as Record<string, string | undefined>;
-    const site = stores.find((s) => s.id === data.from_warehouse_id)?.site_id;
+    const store = stores.find((s) => s.id === data.from_warehouse_id);
+    const workshops = form.workshops.filter((w) => store?.type === 'central_store' || w.site_id === store?.site_id);
     const levels = form.levels[data.from_warehouse_id] ?? {};
     const asked = request?.lines.map((l) => l.product_id);
     const available = form.products.filter((p) => (asked ? asked.includes(p.id) : levels[p.id]));
@@ -118,11 +124,11 @@ function CreateDialog({ form, request, onClose }: { form: IssueForm; request: Ma
             <DialogContent className="max-h-[92dvh] max-w-2xl overflow-y-auto">
                 <form onSubmit={submit} className="grid gap-5">
                     <DialogHeader>
-                        <DialogTitle>{request ? `Bon pour la demande ${request.number}` : 'Sortie vers un atelier du site'}</DialogTitle>
+                        <DialogTitle>{request ? `Bon pour la demande ${request.number}` : 'Sortie directe vers un atelier'}</DialogTitle>
                         <DialogDescription>
                             {request
                                 ? 'Ajustez les quantités si le stock ne suffit pas.'
-                                : 'Depuis un emplacement du site. L’atelier devra confirmer les quantités reçues.'}
+                                : 'Cas exceptionnel, sans demande de matières. L’atelier devra confirmer les quantités reçues.'}
                         </DialogDescription>
                     </DialogHeader>
                     {request && <FromTo from={request.from} to={`${request.workshop} · ${request.site}`} />}
@@ -158,14 +164,21 @@ function CreateDialog({ form, request, onClose }: { form: IssueForm; request: Ma
                                         onChange={(e) => setData('workshop_id', e.target.value)}
                                     >
                                         <option value="">Choisir…</option>
-                                        {form.workshops
-                                            .filter((w) => w.site_id === site)
-                                            .map((w) => (
-                                                <option key={w.id} value={w.id}>
-                                                    {w.code} · {w.name}
-                                                </option>
-                                            ))}
+                                        {workshops.map((w) => (
+                                            <option key={w.id} value={w.id}>
+                                                {w.code} · {w.name}
+                                            </option>
+                                        ))}
                                     </NativeSelect>
+                                </Field>
+                                <Field id="bs-reason" label="Motif de la sortie sans demande" error={formErrors.reason} className="sm:col-span-2">
+                                    <Input
+                                        id="bs-reason"
+                                        required
+                                        maxLength={500}
+                                        value={data.reason}
+                                        onChange={(e) => setData('reason', e.target.value)}
+                                    />
                                 </Field>
                             </div>
                         )}

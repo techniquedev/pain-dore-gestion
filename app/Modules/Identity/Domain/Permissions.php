@@ -101,8 +101,11 @@ final class Permissions
     /** Demandes de matières pour les ateliers de ses sites (responsable de production, ou direction en son absence, pour tous les sites) ; le magasinier général prépare le bon. */
     public const MATERIAL_REQUEST = 'inventory.request.create';
 
-    /** Sorties de matières vers les ateliers (US-20) : ceux du site, et de tout site sur demande. */
+    /** Bons de sortie du magasin général vers les ateliers (US-20), sur demande seulement. */
     public const ISSUE_CREATE = 'inventory.issue.create';
+
+    /** Sortie directe vers un atelier, sans demande : cas exceptionnel, avec un motif (direction). */
+    public const ISSUE_DIRECT = 'inventory.issue.direct';
 
     /** Mise en rayon : du magasin général vers un emplacement du site principal. Sans effet sur les autres sites (MAIN_SITE_ONLY). */
     public const SHELF_STOCK = 'inventory.shelf.stock';
@@ -205,7 +208,8 @@ final class Permissions
             self::PRODUCTION_ALERT_VIEW => 'Voir les alertes de production de ses sites',
             self::PRODUCTION_ALERT_MANAGE => 'Traiter les alertes de production de ses sites',
             self::MATERIAL_REQUEST => 'Demander des matières pour les ateliers de ses sites',
-            self::ISSUE_CREATE => 'Sortir des matières vers les ateliers',
+            self::ISSUE_CREATE => 'Préparer les bons de sortie vers les ateliers, sur demande',
+            self::ISSUE_DIRECT => 'Sortir des matières vers un atelier sans demande, avec un motif',
             self::SHELF_STOCK => 'Mettre en rayon : sortir les produits du magasin général vers les emplacements du site principal',
             self::SHELF_MOVE => 'Déplacer un produit d’un emplacement à un autre, avec un motif',
             self::BAKERY_OPERATE => 'Boulangerie : réception des matières, pétrissées et pâtons',
@@ -240,10 +244,10 @@ final class Permissions
             'director' => ['label' => 'Directeur Général', 'permissions' => array_values(array_diff(
                 array_keys(self::all()), [self::BAKERY_OPERATE, self::OVEN_OPERATE, self::PASTRY_OPERATE, self::DAIRY_OPERATE, self::DAIRY_REQUEST, self::SALE_CREATE, self::DELIVERY_RECEIVE],
             ))],
-            // Les sites n'ont plus de magasinier : le gérant réceptionne, sert les ateliers et sort les rebuts.
+            // Les sites n'ont plus de magasinier : le gérant réceptionne et sort les rebuts. Il ne sert pas les ateliers (18/12/2026).
             'manager' => ['label' => 'Gérant', 'permissions' => [
                 self::USER_VIEW, self::SITE_VIEW, self::PRODUCT_VIEW, self::RECIPE_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::PRODUCTION_VIEW,
-                self::EXPIRY_VIEW, self::DELIVERY_RECEIVE, self::ISSUE_CREATE, self::SHELF_STOCK, self::MOVEMENT_OUT, self::SALE_VIEW, self::SALE_CANCEL, self::SESSION_CLOSE, self::HANDOVER_CONFIRM, self::DAIRY_REQUEST,
+                self::EXPIRY_VIEW, self::DELIVERY_RECEIVE, self::SHELF_STOCK, self::MOVEMENT_OUT, self::SALE_VIEW, self::SALE_CANCEL, self::SESSION_CLOSE, self::HANDOVER_CONFIRM, self::DAIRY_REQUEST,
             ]],
             // Un par site de production, limité au sien (décision du 18/12/2026) : objectifs, demandes de matières, commandes, alertes de production (lecture et traitement). Il ne fabrique pas.
             'production_manager' => ['label' => 'Responsable de production', 'permissions' => [

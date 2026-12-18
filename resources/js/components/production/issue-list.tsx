@@ -19,6 +19,7 @@ export function IssueList({ issues, actions }: { issues: Issue[]; actions?: (iss
                         {i.days > 1 && ` · pour ${i.days} jours`}
                         {i.request_number && ` · demande ${i.request_number}`}
                     </p>
+                    {i.direct_reason && <p className="mb-3 text-sm">Sortie directe, sans demande. Motif : {i.direct_reason}</p>}
                     <ul className="divide-pd-line grid divide-y">
                         {i.lines.map((l) => (
                             <li key={l.name} className="flex justify-between gap-3 py-2 text-[15px]">

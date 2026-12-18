@@ -44,6 +44,7 @@ use Illuminate\Support\Facades\Storage;
  * - J-1 : 5 pâtons non retrouvés et plus de 2 % de rebuts (deux alertes) ; croissants, répartis en partie ;
  * - aujourd'hui : un lot au four, un bon à confirmer.
  * SITE-02, aujourd'hui : pâtons remis à l'enfourneur, croissants (un envoi reste à confirmer par SITE-01), une demande à préparer.
+ * Hier, une sortie directe de la direction vers la pâtisserie de SITE-02, avec son motif : le cas exceptionnel.
  * Objectifs d'hier et d'aujourd'hui, deux commandes.
  * Produits laitiers : hier, deux demandes validées, 210 yaourts pour 200 demandés, livrés aux deux sites (SITE-02 en compte
  * 2 de moins : alerte), 10 restent à répartir ; aujourd'hui, une demande validée à produire, une demande à valider.
@@ -63,6 +64,9 @@ final class ProductionDemoSeeder extends Seeder
 
     /** Une cuve de yaourts (REC-0003) ; les matières restantes attendent dans l'atelier laitier. */
     private const YOGURT = ['MP-0004' => '1', 'MP-0005' => '1.5', 'MP-0009' => '0.05', 'MP-0010' => '100'];
+
+    /** Sortie directe de la direction, sans demande. */
+    private const DIRECT = ['MP-0001' => '10'];
 
     private const STORE = 'SITE-01/central_store';
 
@@ -126,7 +130,7 @@ final class ProductionDemoSeeder extends Seeder
             DB::transaction(function () use ($at, $now) {
                 $at(3, 5);
                 // Les bons confirmés seulement : le bon en attente et la demande à préparer ne sortent encore rien.
-                $this->supply([...array_fill(0, 5, self::DOUGH), ...array_fill(0, 2, self::CROISSANTS), ...array_fill(0, 7, self::YOGURT)]);
+                $this->supply([...array_fill(0, 5, self::DOUGH), ...array_fill(0, 2, self::CROISSANTS), ...array_fill(0, 7, self::YOGURT), self::DIRECT]);
 
                 // Un seul bon pour trois jours : le reste attend dans l'atelier.
                 $this->issued('boulanger', self::BAKERY, self::DOUGH, 3);
@@ -162,6 +166,9 @@ final class ProductionDemoSeeder extends Seeder
                 $batch = $this->croissants('patissiere', 'SITE-01/workshop_pastry', 148, 2);
                 // 48 croissants restent à répartir.
                 $this->dispatched('patissiere', $batch, ['SITE-01' => [100]], ['SITE-01' => 'gerant.site1']);
+                $direct = $this->issue->handle($this->users['directeur'], $this->warehouses[self::STORE], $this->warehouses['SITE-02/workshop_pastry'], $this->lines(self::DIRECT, 1),
+                    reason: 'Responsable de production absent, farine manquante pour la première fournée.')['id'];
+                $this->decide->confirm($this->users['patissiere.site2'], $direct);
 
                 Date::setTestNow($now);
                 $this->goals('SITE-01', ['PF-0001' => 600, 'PF-0004' => 500, 'PF-0005' => 150]);

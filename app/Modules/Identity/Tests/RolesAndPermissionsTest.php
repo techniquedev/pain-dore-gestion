@@ -65,8 +65,10 @@ it('applique la matrice B.3 de la semaine 4', function () {
         ->and(rolePermissions('central_storekeeper'))->toContain(Permissions::MOVEMENT_IN, Permissions::MOVEMENT_OUT, Permissions::COUNT_MANAGE,
             Permissions::PRODUCT_CREATE, Permissions::PRODUCT_UPDATE, Permissions::PRODUCT_DELETE, Permissions::DELIVERY_SEND, Permissions::DELIVERY_VIEW_SENT, Permissions::ISSUE_CREATE, Permissions::SHELF_STOCK)
         ->and(rolePermissions('central_storekeeper'))->not->toContain(Permissions::DELIVERY_RECEIVE)
-        // Sans magasinier de site, le gérant réceptionne, sort les matières et enregistre les sorties et rebuts de son site.
-        ->and(array_values(array_intersect(rolePermissions('manager'), $writes)))->toEqualCanonicalizing([Permissions::MOVEMENT_OUT, Permissions::ISSUE_CREATE])
+        // Sans magasinier de site, le gérant réceptionne et enregistre les sorties et rebuts de son site.
+        ->and(array_values(array_intersect(rolePermissions('manager'), $writes)))->toEqualCanonicalizing([Permissions::MOVEMENT_OUT])
+        // Sortie sans demande vers un atelier : direction seulement.
+        ->and(rolePermissions('central_storekeeper'))->not->toContain(Permissions::ISSUE_DIRECT)
         ->and(rolePermissions('manager'))->toContain(Permissions::DELIVERY_RECEIVE)
         ->and(rolePermissions('manager'))->toContain(Permissions::USER_VIEW, Permissions::SITE_VIEW, Permissions::PRODUCTION_VIEW, Permissions::SALE_VIEW, Permissions::SALE_CANCEL)
         ->and(rolePermissions('manager'))->not->toContain(Permissions::ALL_SITES)
@@ -139,7 +141,7 @@ it('calcule les écrans accessibles de chaque rôle depuis ses permissions', fun
     expect($screens['director'])->toBe([
         'Pilotage › Tableau de bord', 'Pilotage › Alertes', 'Production › Production', 'Production › Objectifs du jour', 'Production › Commandes', 'Production › Demandes de matières', 'Production › Demandes de produits laitiers', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Mes ventes', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Rôles & droits', 'Administration › Sites & emplacements',
     ])->and($screens['sales_agent'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Réception de la production', 'Stocks › Évolution'])
-        ->and($screens['manager'])->toBe(['Pilotage › Alertes', 'Production › Production', 'Production › Demandes de produits laitiers', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Réception de la production', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Mes ventes', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Sites & emplacements'])
+        ->and($screens['manager'])->toBe(['Pilotage › Alertes', 'Production › Production', 'Production › Demandes de produits laitiers', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Réception de la production', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Mes ventes', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Sites & emplacements'])
         ->and($screens['central_storekeeper'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Administration › Produits & tarifs'])
         ->and($screens['purchasing'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Évolution'])
         ->and($screens['baker'])->toBe(['Production › À produire', 'Production › Réception des matières', 'Production › Nouvelle pétrissée', 'Production › Mes lots', 'Production › Suivi des rebuts', 'Production › Historique et rendement', 'Production › Stocks d’atelier'])

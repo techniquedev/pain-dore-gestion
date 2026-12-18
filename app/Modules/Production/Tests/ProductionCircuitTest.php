@@ -124,7 +124,7 @@ it('sert l’atelier d’un autre site de production : demande, bon du magasin g
     $this->get('/stocks/issues')->assertInertia(fn (Assert $p) => $p->has('requests', 1)->where('requests.0.lines.0.requested_label', '100 kg')
         ->where('requests.0.from', 'Magasin général (SITE-01)')->where('requests.0.workshop', 'Atelier boulangerie')->where('requests.0.site', 'SITE-02 · Boutique A'));
     // Sans demande, le magasin général ne sert aucun atelier ; une demande ne s'élargit pas.
-    $this->post('/stocks/issues', ['from_warehouse_id' => $central, 'workshop_id' => $workshop, 'lines' => [['product_id' => circuitSku('MP-0001'), 'quantity' => '10', 'unit' => 'stock']]])->assertSessionHasErrors('action');
+    $this->post('/stocks/issues', ['from_warehouse_id' => $central, 'workshop_id' => $workshop, 'lines' => [['product_id' => circuitSku('MP-0001'), 'quantity' => '10', 'unit' => 'stock']], 'reason' => 'Essai'])->assertForbidden();
     circuitPrepare($request, sku: 'MP-0002')->assertSessionHasErrors('action');
     circuitPrepare($request)->assertSessionHasNoErrors();
     circuitPrepare($request)->assertSessionHasErrors('action');                      // un seul bon à la fois
@@ -149,6 +149,46 @@ it('sert l’atelier d’un autre site de production : demande, bon du magasin g
     circuitAs('responsable.production.site2');
     $this->get('/production/requests')->assertInertia(fn (Assert $p) => $p->where('requests.0.lines.0.sent_label', '80 kg')->where('form.from', 'Magasin général (SITE-01)')
         ->where('form.workshops', fn ($w) => collect($w)->pluck('site')->unique()->all() === ['SITE-02 · Boutique A'] && count($w) === 2));
+});
+
+it('réserve la sortie sans demande à la direction, avec un motif', function () {
+    $central = circuitPlace('central_store', 'SITE-01');
+    $shelf = circuitPlace('bakery_pastry');
+    $workshop = circuitPlace('workshop_bakery');
+    circuitStock($central, ['MP-0001' => '50']);
+    circuitStock($shelf, ['MP-0001' => '50']);
+    $issue = fn (string $from, string $to, ?string $reason = 'Responsable absent') => $this->post('/stocks/issues', [
+        'from_warehouse_id' => $from, 'workshop_id' => $to, 'reason' => $reason, 'lines' => [['product_id' => circuitSku('MP-0001'), 'quantity' => '10', 'unit' => 'stock']],
+    ]);
+
+    // Le gérant n'a plus l'écran ; le magasinier général ne prépare que des demandes, même depuis un emplacement du site principal.
+    circuitAs('gerant');
+    $this->get('/stocks/issues')->assertForbidden();
+    $issue($shelf, $workshop)->assertForbidden();
+    circuitAs('magasinier.central');
+    $this->get('/stocks/issues')->assertInertia(fn (Assert $p) => $p->where('form.direct', false)->has('form.stores', 1)->where('form.stores.0.id', $central)->has('form.workshops', 0));
+    $issue(circuitPlace('bakery_pastry', 'SITE-01'), circuitPlace('workshop_bakery', 'SITE-01'))->assertForbidden();
+    $issue($central, $workshop)->assertForbidden();
+
+    circuitAs('directeur');
+    $this->get('/stocks/issues')->assertInertia(fn (Assert $p) => $p->where('form.direct', true)->has('form.workshops', 5));
+    $issue($central, $workshop, null)->assertSessionHasErrors('reason');
+    $issue($central, $workshop, '   ')->assertSessionHasErrors('reason');
+    $issue($shelf, circuitPlace('workshop_bakery', 'SITE-01'))->assertSessionHasErrors('action');       // atelier d'un autre site
+    expect(DB::table('workshop_issues')->count())->toBe(0);
+    $issue($central, $workshop)->assertSessionHasNoErrors();
+    $issue($shelf, $workshop)->assertSessionHasNoErrors();
+    expect(DB::table('workshop_issues')->pluck('direct_reason')->all())->toBe(['Responsable absent', 'Responsable absent'])
+        ->and(DB::table('audit_logs')->where('action', 'inventory.issue.created')->get()->every(fn ($l) => str_contains((string) json_encode($l), 'Responsable absent')))->toBeTrue();
+
+    // L'atelier lit le motif et confirme ; le stock bouge alors seulement.
+    circuitAs('boulanger.site2');
+    $this->get('/production/materials')->assertInertia(fn (Assert $p) => $p->where('issues.0.direct_reason', 'Responsable absent')->where('issues.0.can_decide', true));
+    foreach (DB::table('workshop_issues')->pluck('id') as $id) {
+        $this->post("/production/materials/{$id}/confirm")->assertSessionHasNoErrors();
+    }
+    expect(Fixtures::level($central, circuitSku('MP-0001')))->toBe('40.000')->and(Fixtures::level($shelf, circuitSku('MP-0001')))->toBe('40.000')
+        ->and(Fixtures::level($workshop, circuitSku('MP-0001')))->toBe('20.000');
 });
 
 it('limite chaque responsable de production aux demandes, objectifs et commandes de son site ; la direction voit tout', function () {

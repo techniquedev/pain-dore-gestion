@@ -23,8 +23,8 @@ it('crée le jeu de démonstration et reste idempotent', function () {
     expect($first)->toBe([
         'sites' => 4, 'users' => 21, 'user_site_roles' => 21, 'units' => 16, 'product_categories' => 6,
         'products' => 28, 'product_prices' => 30, 'warehouses' => 15, 'stock_transfers' => 2, 'alerts' => 7,
-        'material_requests' => 8, 'workshop_issues' => 7, 'production_batches' => 8, 'production_scraps' => 6,
-        'production_dispatches' => 11, 'production_targets' => 8, 'production_orders' => 2, 'dairy_requests' => 4, 'stock_movements' => 193,
+        'material_requests' => 8, 'workshop_issues' => 8, 'production_batches' => 8, 'production_scraps' => 6,
+        'production_dispatches' => 11, 'production_targets' => 8, 'production_orders' => 2, 'dairy_requests' => 4, 'stock_movements' => 195,
         'cash_sessions' => 7, 'sales' => 9,
     ])->and(demoCounts())->toBe($first)
         ->and(DB::table('products')->where('type', 'raw')->count())->toBe(12)
@@ -77,7 +77,7 @@ it('part d’une base vide sans aucune trace de l’ancien site COT01, et le dir
         ->map(fn (object $col) => "{$col->t}.{$col->c}")->values()->all();
 
     expect($traces)->toBe([])
-        ->and(DB::table('stock_movements')->count())->toBe(193);
+        ->and(DB::table('stock_movements')->count())->toBe(195);
 
     $this->post('/login', ['email' => 'directeur@paindore.demo', 'password' => 'Demo@2026'])
         ->assertRedirect('/dashboard');
@@ -109,6 +109,8 @@ it('prépare trois jours de production sur SITE-01 et une journée sur SITE-02, 
         ->and($batches[4])->line->toBe('pastry')->expires_on->toBeGreaterThan($batches[4]->manufactured_on)
         ->and(DB::table('alerts')->where('subject_type', 'production_batch')->orderBy('number')->pluck('type')->all())->toBe(['low_yield', 'dispatch_gap', 'dough_gap', 'scrap_rate', 'dispatch_gap'])
         ->and(DB::table('workshop_issues')->where('status', 'issued')->count())->toBe(1)
+        // Une seule sortie sans demande : celle de la direction, avec son motif.
+        ->and(DB::table('workshop_issues')->whereNull('request_id')->sole())->status->toBe('confirmed')->direct_reason->not->toBeNull()
         ->and(Storage::exists((string) DB::table('production_scraps')->value('photo_path')))->toBeTrue()
         ->and(DB::table('material_requests')->where('status', 'requested')->count())->toBe(1)
         // Un envoi attend SITE-01 ; les deux sites de production ont leur enfourneur.

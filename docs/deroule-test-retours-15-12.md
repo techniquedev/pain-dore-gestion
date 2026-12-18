@@ -92,7 +92,7 @@ La démo contient déjà des bons, des commandes, des demandes et des alertes. Q
 |---|---|
 | **Aller sur** | `/stocks/issues` |
 | **Faire** | 1. Sous « Demandes à préparer au magasin général », prenez celle de l'**Atelier boulangerie, SITE-01**. L'autre (pâtisserie, SITE-02) vient de la démo.<br>2. **Préparer le bon**, puis **Émettre le bon**, sans rien changer. |
-| **Vérifier** | La demande et le bon affichent « Depuis : Magasin général (SITE-01) » et « Vers : » l'atelier et son site.<br>Le bon reprend les matières demandées ; la farine est en kg (100 kg = 2 sacs). Il passe dans « À confirmer ». |
+| **Vérifier** | La demande et le bon affichent « Depuis : Magasin général (SITE-01) » et « Vers : » l'atelier et son site.<br>Le bon reprend les matières demandées ; la farine est en kg (100 kg = 2 sacs). Il passe dans « À confirmer ».<br>Aucun bouton « Sortie directe » : il est réservé à la direction, avec un motif. Dans la démo, le bon de 10 kg de farine vers la pâtisserie de SITE-02, sous « Confirmés », en est un exemple. |
 
 | Étape 10 | Compte : **boulanger@paindore.demo** |
 |---|---|

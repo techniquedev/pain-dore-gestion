@@ -22,7 +22,7 @@ use stdClass;
 
 /**
  * US-20, seconde validation : la personne responsable de l'atelier confirme le bon
- * (magasin du site -> atelier) ou le refuse avec un motif, sans mouvement.
+ * (magasin général, ou emplacement pour une sortie directe de la direction -> atelier) ou le refuse avec un motif, sans mouvement.
  * La même personne ne peut pas émettre et confirmer.
  */
 final class DecideIssue
