@@ -38,6 +38,12 @@ final class Permissions
 
     public const PRODUCT_UPDATE = 'catalog.product.update';
 
+    /** Supprimer un article jamais utilisé, archiver les autres (direction, magasinier général). */
+    public const PRODUCT_DELETE = 'catalog.product.delete';
+
+    /** Voir les articles archivés et les réactiver (direction). */
+    public const PRODUCT_RESTORE = 'catalog.product.restore';
+
     public const PRICE_UPDATE = 'catalog.price.update';
 
     /** Prix, coûts et valeurs en FCFA : sans elle, le serveur n'envoie aucun montant (voir MoneyGuard). */
@@ -176,6 +182,8 @@ final class Permissions
             self::PRODUCT_VIEW => 'Consulter les produits',
             self::PRODUCT_CREATE => 'Créer des produits',
             self::PRODUCT_UPDATE => 'Modifier des produits',
+            self::PRODUCT_DELETE => 'Supprimer ou archiver des produits',
+            self::PRODUCT_RESTORE => 'Voir et réactiver les produits archivés',
             self::PRICE_UPDATE => 'Modifier les prix et les coûts de référence',
             self::VALUE_VIEW => 'Voir les prix, coûts et valeurs en FCFA',
             self::CATEGORY_MANAGE => 'Ajouter des catégories de produits',
@@ -252,7 +260,7 @@ final class Permissions
             ]],
             'central_storekeeper' => ['label' => 'Magasinier général', 'permissions' => [
                 self::PRODUCT_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::MOVEMENT_IN, self::MOVEMENT_OUT, self::COUNT_MANAGE, self::TRANSFER_MANAGE,
-                self::PRODUCT_CREATE, self::PRODUCT_UPDATE, self::DELIVERY_SEND, self::DELIVERY_VIEW_SENT, self::ISSUE_CREATE, self::SHELF_STOCK,
+                self::PRODUCT_CREATE, self::PRODUCT_UPDATE, self::PRODUCT_DELETE, self::DELIVERY_SEND, self::DELIVERY_VIEW_SENT, self::ISSUE_CREATE, self::SHELF_STOCK,
             ]],
             // Un ou plusieurs par site : réception à l'aveugle, stock de son site en quantités seulement. Il ne vend pas en caisse (17/12/2026).
             'sales_agent' => ['label' => 'Agent commercial', 'permissions' => [

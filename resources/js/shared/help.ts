@@ -79,7 +79,12 @@ const PRODUCTS: HelpSection = {
         { text: 'Le code d’un produit est attribué automatiquement, il ne change jamais.' },
         { text: 'Chaque produit a un prix détail et un prix gros. Seule la Direction peut les changer, et chaque changement est daté.' },
         { text: 'Le coût de revient d’un produit vient de sa fiche technique : quantité de chaque matière × son coût de référence.' },
-        { text: 'Un produit inactif n’est plus proposé, mais son historique est gardé.' },
+        { text: 'À la création, la catégorie coche les emplacements habituels ; vous pouvez les changer.' },
+        {
+            text: 'Si un nom ressemble à celui d’un article existant, l’écran demande une confirmation. Un nom identique à un article actif est refusé.',
+        },
+        { text: 'Supprimer (direction, magasinier général) : seulement un article jamais utilisé. Son code n’est pas réutilisé.' },
+        { term: 'Archiver', text: 'Pour un article déjà utilisé : il n’est plus proposé, son historique est gardé. La Direction peut le réactiver.' },
     ],
 };
 

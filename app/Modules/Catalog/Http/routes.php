@@ -12,6 +12,9 @@ Route::middleware(['web', 'auth'])->prefix('admin')->name('admin.')->group(funct
     Route::get('products/{product}/photo', [ProductController::class, 'photo'])->whereUuid('product')->name('products.photo');
     Route::get('products/{product}', [ProductController::class, 'show'])->whereUuid('product')->name('products.show');
     Route::put('products/{product}', [ProductController::class, 'update'])->whereUuid('product')->name('products.update');
+    Route::delete('products/{product}', [ProductController::class, 'destroy'])->whereUuid('product')->name('products.destroy');
+    Route::post('products/{product}/archive', [ProductController::class, 'archive'])->whereUuid('product')->name('products.archive');
+    Route::post('products/{product}/restore', [ProductController::class, 'restore'])->whereUuid('product')->name('products.restore');
     Route::post('products/{product}/prices', [ProductController::class, 'price'])->whereUuid('product')->name('products.price');
     Route::post('products/{product}/reference-cost', [ProductController::class, 'referenceCost'])->whereUuid('product')->name('products.reference-cost');
     Route::post('categories', [ProductController::class, 'storeCategory'])->name('categories.store');

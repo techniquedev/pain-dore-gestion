@@ -92,7 +92,7 @@ it('modifie un produit, ses prix et le coût de référence d’une matière', f
     $this->get("/admin/products/{$f['pf01']}")->assertInertia(fn (Assert $page) => $page
         ->component('admin/products/show')->where('product.sku', 'PF-0001')->has('product.price_history', 2));
 
-    $this->put("/admin/products/{$f['pf01']}", ['version' => 1, 'name' => 'Pain standard 150', 'format' => '150 g', 'unit_weight_grams' => '150', 'recipe_code' => 'REC-0001', 'locations' => ['bakery_pastry'], 'main_location' => 'bakery_pastry'])
+    $this->put("/admin/products/{$f['pf01']}", ['version' => 1, 'name' => 'Pain standard 150', 'confirm_similar' => 1, 'format' => '150 g', 'unit_weight_grams' => '150', 'recipe_code' => 'REC-0001', 'locations' => ['bakery_pastry'], 'main_location' => 'bakery_pastry'])
         ->assertSessionHasNoErrors()->assertSessionHas('success', 'Produit enregistré.');
     $this->from("/admin/products/{$f['pf01']}")->put("/admin/products/{$f['pf01']}", ['version' => 1, 'name' => 'Conflit', 'locations' => ['bakery_pastry'], 'main_location' => 'bakery_pastry'])
         ->assertSessionHasErrors(['action' => 'Ce produit a été modifié entre-temps, rechargez la page.']);
@@ -131,7 +131,7 @@ it('laisse le magasinier général créer et modifier un produit, sans aucun mon
     $f = catalogRoutesFixture();
     actAs(Fixtures::user('central_storekeeper', $f['site']));
     $kg = (string) DB::table('units')->where('code', 'kg')->value('id');
-    $payload = ['type' => 'raw', 'name' => 'Cacao', 'stock_unit_id' => $kg, 'minimum' => '5', 'is_perishable' => '1', 'locations' => ['bakery_pastry', 'dairy'], 'main_location' => 'dairy'];
+    $payload = ['type' => 'raw', 'name' => 'Cacao', 'confirm_similar' => 1, 'stock_unit_id' => $kg, 'minimum' => '5', 'is_perishable' => '1', 'locations' => ['bakery_pastry', 'dairy'], 'main_location' => 'dairy'];
 
     $this->post('/admin/products', $payload + ['reference_cost' => 5000])->assertSessionHasErrors('reference_cost');
     $this->post('/admin/products', $payload + ['photo' => UploadedFile::fake()->image('cacao.jpg')])
@@ -142,7 +142,7 @@ it('laisse le magasinier général créer et modifier un produit, sans aucun mon
         ->where('can.update', true)->where('can.price', false)->where('product.has_photo', true)
         ->missing('product.reference_cost')->missing('product.price_history'));
     $this->get("/admin/products/{$product->id}/photo")->assertOk();
-    $this->put("/admin/products/{$product->id}", ['version' => 1, 'name' => 'Cacao amer', 'locations' => ['bakery_pastry'], 'main_location' => 'bakery_pastry'])->assertSessionHas('success', 'Produit enregistré.');
+    $this->put("/admin/products/{$product->id}", ['version' => 1, 'name' => 'Cacao amer', 'confirm_similar' => 1, 'locations' => ['bakery_pastry'], 'main_location' => 'bakery_pastry'])->assertSessionHas('success', 'Produit enregistré.');
     $this->post("/admin/products/{$product->id}/reference-cost", ['amount' => 10])->assertForbidden();
     expect(DB::table('products')->where('sku', 'MP-0013')->first())->name->toBe('Cacao amer')->photo_path->toBe($product->photo_path);
 });
@@ -161,7 +161,7 @@ it('demande au moins un emplacement autorisé et un emplacement principal parmi 
     $f = catalogRoutesFixture();
     actAs($f['admin']);
     $kg = (string) DB::table('units')->where('code', 'kg')->value('id');
-    $post = fn (array $locations) => $this->post('/admin/products', ['type' => 'raw', 'name' => 'Arôme fraise', 'stock_unit_id' => $kg] + $locations);
+    $post = fn (array $locations) => $this->post('/admin/products', ['type' => 'raw', 'name' => 'Arôme fraise', 'confirm_similar' => 1, 'stock_unit_id' => $kg] + $locations);
 
     $post([])->assertSessionHasErrors(['locations', 'main_location']);
     $post(['locations' => [], 'main_location' => 'dairy'])->assertSessionHasErrors('locations');
@@ -185,7 +185,7 @@ it('refuse de retirer un emplacement où il reste du stock', function () {
     $level = Id::generate();
     DB::table('stock_levels')->insert(['id' => $level, 'site_id' => $f['site'], 'warehouse_id' => $warehouse, 'product_id' => $f['mp01'], 'quantity' => '2', 'created_at' => $now, 'updated_at' => $now]);
     $move = fn () => $this->put("/admin/products/{$f['mp01']}", [
-        'version' => DB::table('products')->where('id', $f['mp01'])->value('version'), 'name' => 'Farine', 'locations' => ['grocery'], 'main_location' => 'grocery',
+        'version' => DB::table('products')->where('id', $f['mp01'])->value('version'), 'name' => 'Farine de blé type 55', 'locations' => ['grocery'], 'main_location' => 'grocery',
     ]);
 
     $move()->assertSessionHasErrors(['action' => 'Impossible de retirer « Boulangerie-Pâtisserie » : il y reste du stock, ou une livraison y est attendue.']);

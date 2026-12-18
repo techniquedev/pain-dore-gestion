@@ -356,3 +356,28 @@ Cette section l'emporte sur la précédente pour le traitement des alertes de pr
 - **Déplacement d'un emplacement à un autre** (`inventory.shelf.move`, migration `shelf_move_permission`) : correction d'un mauvais rangement, sur tout site, réservée à la direction, avec un motif obligatoire. Le motif est gardé dans le journal des mouvements (« Changement d'emplacement : … ») et dans l'audit. Un lot périmé ne se déplace pas : il se met au rebut.
 - **Sites sans magasin général** : la mise en rayon n'y a plus d'usage, car les livraisons et la production y entrent directement dans l'emplacement de chaque article. L'écran disparaît du menu de leur gérant et lui est refusé. Le rôle « Gérant » garde le droit, qui ne sert que sur le site principal (`Permissions::MAIN_SITE_ONLY`) : le tableau « Rôles & droits » affiche donc toujours cet écran pour ce rôle.
 - Comme avant, ces deux opérations ne comptent ni en entrée ni en sortie dans l'évolution du stock d'un site.
+
+## 18/12/2026 : création, suppression et archivage des articles
+
+**Demandé.** « Article » désigne un produit fini ou une matière première.
+
+**Doublons**, à la création et au renommage seulement
+
+- Comparaison sans majuscules, accents ni espaces en trop, produits finis et matières confondus, articles archivés compris.
+- **Nom proche** : un nom contenu dans l'autre (au début d'un mot), ou au moins la moitié des mots du nom le plus court en commun. Les nombres, les mots de moins de 3 lettres et les mots de liaison ne comptent pas. L'écran affiche « Un article proche existe déjà : nom, code » (3 au plus) et demande une confirmation.
+- **Nom identique à un article actif** : refusé par l'Action, même confirmé. Les fiches existantes de même nom (les « Pain standard » de 150, 100 et 50 g) restent modifiables ; un nouveau format doit porter un nom distinct, par exemple « Pain standard 200 g ».
+
+**Emplacements proposés par catégorie** (`product_categories.default_locations`, migration `category_default_locations`)
+
+- Choisir la catégorie coche ses emplacements à la création d'un article ; le premier est proposé comme principal. Tout reste modifiable. Les fiches existantes ne changent pas.
+- Reprise : catégories de l'atelier laitier, ou dont le nom contient lait, yaourt ou glace, en Produits laitiers ; épicerie, boisson ou alimentation en Alimentation générale ; le reste en Boulangerie-Pâtisserie. Ils se choisissent à la création d'une catégorie ; il n'y a pas encore d'écran pour les changer ensuite.
+
+**Suppression et archivage** (migration `product_removal_permissions`)
+
+- `catalog.product.delete` (direction, magasinier général) : supprimer ou archiver. `catalog.product.restore` (direction) : voir les articles archivés et les réactiver.
+- **Article jamais utilisé** : suppression réelle, avec ses prix, ses coûts, ses minimums et sa photo. La fiche supprimée est gardée dans le journal d'audit. Son code n'est jamais réutilisé.
+- **Article utilisé** (mouvement, lot, stock, vente, bon, demande, recette, production, commande, objectif) : suppression refusée, l'écran propose d'archiver. Un produit fini lié à une fiche technique compte comme utilisé ; pour supprimer une erreur de saisie, retirer d'abord la recette de sa fiche.
+- **Archivé** = `is_active` à faux : il remplace « inactif » et la case « Produit actif » de la fiche. L'article disparaît des listes et des choix, sa fiche n'est plus modifiable, son historique reste.
+- **Précision ajoutée** : l'archivage est refusé tant qu'il reste du stock, ou un bon, une demande, un lot, une réception ou une commande en cours, car un article archivé ne peut plus bouger. Le message dit ce qui bloque.
+- Une réactivation est refusée si un article actif porte le même nom et le même format.
+- Chaque module déclare ce qu'il sait d'un article par le contrat `ProductUsage` ; les clés étrangères restent le dernier filet. Un test échoue si une nouvelle table cite un article sans être déclarée.

@@ -56,6 +56,8 @@ export interface Category {
     code: string;
     name: string;
     kind: 'finished' | 'raw';
+    /** Emplacements pré-cochés à la création d'un article ; le premier est proposé comme principal. */
+    default_locations: string[];
 }
 
 export interface RecipeSummary {
@@ -68,6 +70,10 @@ export interface RecipeSummary {
 export interface CatalogAbilities {
     create: boolean;
     update: boolean;
+    /** Supprimer ou archiver. */
+    delete: boolean;
+    /** Voir et réactiver les articles archivés. */
+    restore: boolean;
     price: boolean;
     category: boolean;
     recipe: boolean;

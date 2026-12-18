@@ -63,6 +63,7 @@ class PwaTest extends TestCase
             ->all();
 
         $expected = [
+            'DELETE admin/products/{product}',
             'GET|HEAD admin/products',
             'GET|HEAD admin/products/{product}',
             'GET|HEAD admin/products/{product}/photo',
@@ -127,8 +128,10 @@ class PwaTest extends TestCase
             'PATCH settings/profile',
             'POST admin/categories',
             'POST admin/products',
+            'POST admin/products/{product}/archive',
             'POST admin/products/{product}/prices',
             'POST admin/products/{product}/reference-cost',
+            'POST admin/products/{product}/restore',
             'POST admin/recipes',
             'POST admin/sites',
             'POST admin/sites/{site}/deactivate',

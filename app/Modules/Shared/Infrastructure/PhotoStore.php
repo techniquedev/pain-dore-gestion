@@ -47,6 +47,11 @@ final class PhotoStore
         }
     }
 
+    public function delete(string $path): void
+    {
+        Storage::delete($path);
+    }
+
     public function response(?string $path): StreamedResponse
     {
         abort_if($path === null || ! Storage::exists($path), 404);

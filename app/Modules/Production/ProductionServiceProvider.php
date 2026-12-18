@@ -6,7 +6,9 @@ namespace App\Modules\Production;
 
 use App\Modules\Production\Application\Thresholds;
 use App\Modules\Production\Infrastructure\Console\CheckConsumptionCommand;
+use App\Modules\Production\Infrastructure\ProductionProductUsage;
 use App\Modules\Shared\Application\Contracts\CashTolerance;
+use App\Modules\Shared\Application\Contracts\ProductUsage;
 use App\Modules\Shared\Infrastructure\ModuleServiceProvider;
 use Illuminate\Console\Scheduling\Schedule;
 
@@ -19,6 +21,7 @@ final class ProductionServiceProvider extends ModuleServiceProvider
 
     public function register(): void
     {
+        $this->app->tag(ProductionProductUsage::class, ProductUsage::TAG);
         $this->app->bind(CashTolerance::class, Thresholds::class);
     }
 

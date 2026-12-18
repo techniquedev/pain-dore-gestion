@@ -40,7 +40,7 @@ final class RecipeController extends Controller
 
         return Inertia::render('admin/recipes/form', $money->filter($this->currentUser($request)->id, [
             'recipe' => $recipe,
-            'materials' => $catalog->rawMaterials(),
+            'materials' => CatalogQueries::active($catalog->rawMaterials()),
             'units' => $catalog->units(),
         ]));
     }

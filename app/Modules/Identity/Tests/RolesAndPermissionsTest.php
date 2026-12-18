@@ -63,7 +63,7 @@ it('applique la matrice B.3 de la semaine 4', function () {
         ->and(rolePermissions('manager'))->toContain(Permissions::DAIRY_REQUEST)->not->toContain(Permissions::DAIRY_REQUEST_DECIDE)
         ->and(rolePermissions('sales_agent'))->toEqualCanonicalizing([Permissions::PRODUCT_VIEW, Permissions::STOCK_VIEW, Permissions::STOCK_VIEW_FINISHED, Permissions::DELIVERY_RECEIVE])
         ->and(rolePermissions('central_storekeeper'))->toContain(Permissions::MOVEMENT_IN, Permissions::MOVEMENT_OUT, Permissions::COUNT_MANAGE,
-            Permissions::PRODUCT_CREATE, Permissions::PRODUCT_UPDATE, Permissions::DELIVERY_SEND, Permissions::DELIVERY_VIEW_SENT, Permissions::ISSUE_CREATE, Permissions::SHELF_STOCK)
+            Permissions::PRODUCT_CREATE, Permissions::PRODUCT_UPDATE, Permissions::PRODUCT_DELETE, Permissions::DELIVERY_SEND, Permissions::DELIVERY_VIEW_SENT, Permissions::ISSUE_CREATE, Permissions::SHELF_STOCK)
         ->and(rolePermissions('central_storekeeper'))->not->toContain(Permissions::DELIVERY_RECEIVE)
         // Sans magasinier de site, le gérant réceptionne, sort les matières et enregistre les sorties et rebuts de son site.
         ->and(array_values(array_intersect(rolePermissions('manager'), $writes)))->toEqualCanonicalizing([Permissions::MOVEMENT_OUT, Permissions::ISSUE_CREATE])
@@ -235,6 +235,17 @@ it('donne le déplacement entre emplacements à la direction seule, par migratio
     (require base_path('app/Modules/Identity/Database/migrations/2026_12_18_100000_shelf_move_permission.php'))->up();
     foreach (array_keys(Permissions::defaultRoles()) as $role) {
         expect(in_array(Permissions::SHELF_MOVE, rolePermissions($role), true))->toBe($role === 'director', $role);
+    }
+});
+
+it('donne la suppression à la direction et au magasinier général, la réactivation à la direction seule, par migration', function () {
+    (new IdentitySeeder)->run();
+    DB::table('permissions')->whereIn('name', [Permissions::PRODUCT_DELETE, Permissions::PRODUCT_RESTORE])->delete();
+
+    (require base_path('app/Modules/Identity/Database/migrations/2026_12_18_200000_product_removal_permissions.php'))->up();
+    foreach (array_keys(Permissions::defaultRoles()) as $role) {
+        expect(in_array(Permissions::PRODUCT_DELETE, rolePermissions($role), true))->toBe(in_array($role, ['director', 'central_storekeeper'], true), $role)
+            ->and(in_array(Permissions::PRODUCT_RESTORE, rolePermissions($role), true))->toBe($role === 'director', $role);
     }
 });
 

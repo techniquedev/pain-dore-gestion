@@ -213,13 +213,14 @@ it('ne réutilise jamais un code, et annule tout si un prix est refusé', functi
     $f = catalogFixture();
     $create = app(CreateProduct::class);
     $sheet = new ProductSheet('Essai');
+    $other = new ProductSheet('Autre essai');
 
     $first = $create->handle($f['admin'], new ProductData('raw', unitId('kg'), $sheet));
     DB::table('products')->where('id', $first['id'])->delete();
     expect($create->handle($f['admin'], new ProductData('raw', unitId('kg'), $sheet))['sku'])->toBe('MP-0014');
 
     $storekeeper = Fixtures::user('central_storekeeper', $f['site']);
-    expect($create->handle($storekeeper, new ProductData('raw', unitId('kg'), $sheet))['sku'])->toBe('MP-0015')
+    expect($create->handle($storekeeper, new ProductData('raw', unitId('kg'), $other))['sku'])->toBe('MP-0015')
         ->and(fn () => $create->handle($storekeeper, new ProductData('raw', unitId('kg'), $sheet, referenceCost: 100)))->toThrow(AuthorizationException::class)
         ->and(fn () => $create->handle($f['cashier'], new ProductData('raw', unitId('kg'), $sheet)))->toThrow(AuthorizationException::class)
         ->and(DB::table('products')->where('sku', 'MP-0016')->exists())->toBeFalse();

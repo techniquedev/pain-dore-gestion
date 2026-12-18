@@ -1,5 +1,7 @@
 import { ProductDialog, type ProductType } from '@/components/admin/product-form';
+import { ProductRemovalDialog } from '@/components/admin/product-removal';
 import { SCREEN_ICONS } from '@/components/app/navigation';
+import { FormError } from '@/components/delivery/form-error';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -11,13 +13,15 @@ import { EmptyState } from '@/shared/empty-state';
 import { FilterTabs } from '@/shared/filter-tabs';
 import { Field, NativeSelect } from '@/shared/form';
 import { formatFcfa, formatUnits } from '@/shared/format';
+import { STOCK_LOCATIONS } from '@/shared/locations';
 import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
 import { PageHeader } from '@/shared/page-header';
 import { SegmentedControl } from '@/shared/segmented-control';
 import { type Tone } from '@/shared/tone';
+import { type SharedData } from '@/types';
 import { type CatalogAbilities, type Category, type FinishedProduct, type RawMaterial, type RecipeSummary, type Unit } from '@/types/catalog';
-import { Link, router, useForm } from '@inertiajs/react';
-import { Package, Plus, Wheat } from 'lucide-react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
+import { ArchiveRestore, Package, Plus, Trash2, Wheat } from 'lucide-react';
 import { type FormEventHandler, useState } from 'react';
 
 interface Props {
@@ -30,22 +34,23 @@ interface Props {
     can: CatalogAbilities;
 }
 
-type ActiveFilter = 'all' | 'active' | 'inactive';
+type Article = FinishedProduct | RawMaterial;
 
-const activeTone = (row: { is_active: boolean }): Tone => (row.is_active ? 'success' : 'danger');
+type ActiveFilter = 'active' | 'archived';
 
-function activeTabs(rows: { is_active: boolean }[]): { value: ActiveFilter; label: string; count: number }[] {
+const activeTone = (row: Article): Tone => (row.is_active ? 'success' : 'danger');
+
+function activeTabs(rows: Article[]): { value: ActiveFilter; label: string; count: number }[] {
     const active = rows.filter((r) => r.is_active).length;
 
     return [
-        { value: 'all', label: 'Tous', count: rows.length },
         { value: 'active', label: 'Actifs', count: active },
-        { value: 'inactive', label: 'Inactifs', count: rows.length - active },
+        { value: 'archived', label: 'Archivés', count: rows.length - active },
     ];
 }
 
-function byActive<T extends { is_active: boolean }>(rows: T[], filter: ActiveFilter): T[] {
-    return filter === 'all' ? rows : rows.filter((r) => r.is_active === (filter === 'active'));
+function byActive<T extends Article>(rows: T[], filter: ActiveFilter): T[] {
+    return rows.filter((r) => r.is_active === (filter === 'active'));
 }
 
 const money = (amount: number | null | undefined) => (amount == null ? <span className="text-pd-muted">—</span> : formatFcfa(amount));
@@ -61,7 +66,7 @@ const productColumns = (canOpenRecipe: boolean): Column<FinishedProduct>[] => [
         cell: (p) => (
             <Link href={route('admin.products.show', p.id)} className="text-pd-ink hover:text-pd-accent-strong font-medium">
                 {p.name}
-                {!p.is_active && <Badge className="ml-2">Inactif</Badge>}
+                {!p.is_active && <Badge className="ml-2">Archivé</Badge>}
             </Link>
         ),
     },
@@ -104,6 +109,7 @@ const materialColumns: Column<RawMaterial>[] = [
         cell: (m) => (
             <Link href={route('admin.products.show', m.id)} className="text-pd-ink hover:text-pd-accent-strong font-medium">
                 {m.name}
+                {!m.is_active && <Badge className="ml-2">Archivé</Badge>}
             </Link>
         ),
     },
@@ -157,9 +163,50 @@ const materialColumns: Column<RawMaterial>[] = [
 
 export default function ProductsIndex({ tab, products, materials, categories, units, recipes, can }: Props) {
     const [creating, setCreating] = useState<ProductType | null>(null);
-    const visible = <T,>(columns: Column<T>[]) => (can.view_values ? columns : columns.filter((c) => !MONEY_COLUMNS.includes(c.key)));
+    const [removing, setRemoving] = useState<Article | null>(null);
+    const [restoring, setRestoring] = useState<string | null>(null);
+    const { errors } = usePage<SharedData>().props;
+    const restore = (article: Article) =>
+        router.post(
+            route('admin.products.restore', article.id),
+            {},
+            { preserveScroll: true, onStart: () => setRestoring(article.id), onFinish: () => setRestoring(null) },
+        );
+    const actions = <T extends Article>(): Column<T> => ({
+        key: 'actions',
+        header: <span className="sr-only">Actions</span>,
+        align: 'right',
+        cell: (article) => (
+            <div className="flex justify-end gap-2">
+                {can.restore && !article.is_active && (
+                    <OnlineOnly>
+                        <Button variant="outline" size="sm" disabled={restoring === article.id} onClick={() => restore(article)}>
+                            <ArchiveRestore className="size-4" /> Réactiver
+                        </Button>
+                    </OnlineOnly>
+                )}
+                {can.delete && (
+                    <OnlineOnly>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Supprimer ${article.sku} · ${article.name}`}
+                            title="Supprimer"
+                            onClick={() => setRemoving(article)}
+                        >
+                            <Trash2 className="size-4" />
+                        </Button>
+                    </OnlineOnly>
+                )}
+            </div>
+        ),
+    });
+    const visible = <T extends Article>(columns: Column<T>[]) => [
+        ...columns.filter((c) => can.view_values || !MONEY_COLUMNS.includes(c.key)),
+        ...(can.delete || can.restore ? [actions<T>()] : []),
+    ];
     const [categoryOpen, setCategoryOpen] = useState(false);
-    const [activeFilter, setActiveFilter] = useState<ActiveFilter>('all');
+    const [activeFilter, setActiveFilter] = useState<ActiveFilter>('active');
     const filtered = (all: number) => (all === 0 ? null : 'Aucun élément dans cet état.');
 
     return (
@@ -212,8 +259,8 @@ export default function ProductsIndex({ tab, products, materials, categories, un
                 label="Catalogue"
                 className="mb-4"
                 options={[
-                    { value: 'finished', label: `Produits finis (${products.length})` },
-                    { value: 'raw', label: `Matières premières (${materials.length})` },
+                    { value: 'finished', label: `Produits finis (${products.filter((p) => p.is_active).length})` },
+                    { value: 'raw', label: `Matières premières (${materials.filter((m) => m.is_active).length})` },
                 ]}
                 value={tab}
                 onChange={(value) =>
@@ -221,12 +268,19 @@ export default function ProductsIndex({ tab, products, materials, categories, un
                 }
             />
 
-            <FilterTabs
-                label="Filtrer par état"
-                options={activeTabs(tab === 'finished' ? products : materials)}
-                value={activeFilter}
-                onChange={setActiveFilter}
-            />
+            {can.restore && (
+                <FilterTabs
+                    label="Filtrer par état"
+                    options={activeTabs(tab === 'finished' ? products : materials)}
+                    value={activeFilter}
+                    onChange={setActiveFilter}
+                />
+            )}
+            {errors.action && !removing && !creating && !categoryOpen && (
+                <div className="mb-4">
+                    <FormError>{errors.action}</FormError>
+                </div>
+            )}
             {tab === 'finished' ? (
                 <DataTable
                     columns={visible(productColumns(can.view_recipe))}
@@ -262,14 +316,20 @@ export default function ProductsIndex({ tab, products, materials, categories, un
                     onClose={() => setCreating(null)}
                 />
             )}
+            {removing && <ProductRemovalDialog product={removing} onClose={() => setRemoving(null)} />}
             {categoryOpen && <CategoryDialog kind={tab} onClose={() => setCategoryOpen(false)} />}
         </AppLayout>
     );
 }
 
 function CategoryDialog({ kind, onClose }: { kind: ProductType; onClose: () => void }) {
-    const { data, setData, post, processing, errors } = useForm({ name: '', kind, production_line: 'pastry' });
-    const formErrors = errors as Partial<Record<'name' | 'action', string>>;
+    const { data, setData, post, processing, errors } = useForm({
+        name: '',
+        kind,
+        production_line: 'pastry',
+        locations: ['bakery_pastry'] as string[],
+    });
+    const formErrors = errors as Partial<Record<'name' | 'locations' | 'action', string>>;
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
@@ -294,7 +354,13 @@ function CategoryDialog({ kind, onClose }: { kind: ProductType; onClose: () => v
                                 <NativeSelect
                                     id="category-line"
                                     value={data.production_line}
-                                    onChange={(e) => setData('production_line', e.target.value)}
+                                    onChange={(e) =>
+                                        setData((d) => ({
+                                            ...d,
+                                            production_line: e.target.value,
+                                            locations: [e.target.value === 'dairy' ? 'dairy' : 'bakery_pastry'],
+                                        }))
+                                    }
                                 >
                                     <option value="bakery">Atelier boulangerie</option>
                                     <option value="pastry">Atelier pâtisserie</option>
@@ -302,6 +368,28 @@ function CategoryDialog({ kind, onClose }: { kind: ProductType; onClose: () => v
                                 </NativeSelect>
                             </Field>
                         )}
+                        <fieldset className="grid gap-2">
+                            <legend className="text-pd-neutral mb-2 text-[13px] font-medium">Emplacements proposés à la création d’un article</legend>
+                            {STOCK_LOCATIONS.map((l) => (
+                                <label key={l.value} className="flex items-center gap-2.5 text-sm">
+                                    <input
+                                        type="checkbox"
+                                        checked={data.locations.includes(l.value)}
+                                        onChange={(e) =>
+                                            setData(
+                                                'locations',
+                                                STOCK_LOCATIONS.map((o) => o.value as string).filter((o) =>
+                                                    o === l.value ? e.target.checked : data.locations.includes(o),
+                                                ),
+                                            )
+                                        }
+                                        className="accent-pd-accent size-4"
+                                    />
+                                    {l.label}
+                                </label>
+                            ))}
+                            {formErrors.locations && <p className="text-pd-danger text-xs font-medium">{formErrors.locations}</p>}
+                        </fieldset>
                     </OnlineFieldset>
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" onClick={onClose}>

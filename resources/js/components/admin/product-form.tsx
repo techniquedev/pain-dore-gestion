@@ -1,3 +1,4 @@
+import { SimilarProductNotice } from '@/components/admin/similar-product';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -6,7 +7,7 @@ import { locationLabel, STOCK_LOCATIONS } from '@/shared/locations';
 import { OnlineFieldset, OnlineOnly } from '@/shared/online-only';
 import { type Category, type RecipeSummary, type Unit } from '@/types/catalog';
 import { useForm } from '@inertiajs/react';
-import { type FormEventHandler } from 'react';
+import { type FormEventHandler, useState } from 'react';
 
 export type ProductType = 'finished' | 'raw';
 
@@ -276,6 +277,15 @@ export function ProductDialog({ type, units, categories, recipes, canPrice, onCl
         reference_cost: '',
     });
     const formErrors = errors as Record<string, string | undefined>;
+    // Nom pour lequel le serveur a signalé un article proche : le renvoyer tel quel vaut confirmation.
+    const [warnedName, setWarnedName] = useState<string | null>(null);
+    const similar = warnedName === data.name ? formErrors.similar : undefined;
+    const set = (key: keyof SheetData, value: string | boolean | string[] | File | null) =>
+        setData((d) => {
+            const proposed = key === 'category_id' ? categories.find((c) => c.id === value)?.default_locations : undefined;
+
+            return { ...d, [key]: value, ...(proposed ? { locations: proposed, main_location: proposed[0] } : {}) };
+        });
     const prices: { key: 'retail_price' | 'wholesale_price' | 'reference_cost'; label: string; hint?: string }[] = finished
         ? [
               { key: 'retail_price', label: 'Prix détail (FCFA)' },
@@ -288,9 +298,13 @@ export function ProductDialog({ type, units, categories, recipes, canPrice, onCl
         transform((d) => {
             const { retail_price, wholesale_price, reference_cost, ...sheet } = sheetPayload(d);
 
-            return { ...sheet, ...(canPrice ? (finished ? { retail_price, wholesale_price } : { reference_cost }) : {}) } as unknown as typeof d;
+            return {
+                ...sheet,
+                confirm_similar: similar ? 1 : 0,
+                ...(canPrice ? (finished ? { retail_price, wholesale_price } : { reference_cost }) : {}),
+            } as unknown as typeof d;
         });
-        post(route('admin.products.store'), { forceFormData: true });
+        post(route('admin.products.store'), { forceFormData: true, onError: (e) => setWarnedName('similar' in e ? data.name : null) });
     };
 
     return (
@@ -318,7 +332,7 @@ export function ProductDialog({ type, units, categories, recipes, canPrice, onCl
                         <ProductSheetFields
                             type={type}
                             data={data}
-                            set={(key, value) => setData((d) => ({ ...d, [key]: value }))}
+                            set={set}
                             errors={formErrors}
                             stockUnit={units.find((u) => u.id === data.stock_unit_id)}
                             units={units}
@@ -339,6 +353,7 @@ export function ProductDialog({ type, units, categories, recipes, canPrice, onCl
                                 ))}
                             </div>
                         )}
+                        <SimilarProductNotice message={similar} />
                         {formErrors.action && (
                             <p role="alert" className="bg-pd-danger-soft text-pd-danger rounded-[10px] px-4 py-2.5 text-sm font-medium">
                                 {formErrors.action}
@@ -351,7 +366,7 @@ export function ProductDialog({ type, units, categories, recipes, canPrice, onCl
                         </Button>
                         <OnlineOnly>
                             <Button type="submit" disabled={processing}>
-                                Créer
+                                {similar ? 'Créer quand même' : 'Créer'}
                             </Button>
                         </OnlineOnly>
                     </DialogFooter>

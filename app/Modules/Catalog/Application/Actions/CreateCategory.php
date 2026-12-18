@@ -12,6 +12,7 @@ use App\Modules\Shared\Application\Contracts\Outbox;
 use App\Modules\Shared\Application\Transaction;
 use App\Modules\Shared\Domain\BusinessRuleViolation;
 use App\Modules\Shared\Domain\Id;
+use App\Modules\Shared\Domain\StockLocation;
 use Illuminate\Support\Facades\DB;
 
 /** Ajoute une catégorie de produits, sans développement (US-05 critère 2). */
@@ -24,7 +25,8 @@ final class CreateCategory
         private readonly CodeGenerator $codes,
     ) {}
 
-    public function handle(string $actorId, string $name, string $kind = 'finished', string $line = 'pastry'): string
+    /** @param list<string>|null $locations emplacements proposés à la création d'un article ; null : d'après l'atelier */
+    public function handle(string $actorId, string $name, string $kind = 'finished', string $line = 'pastry', ?array $locations = null): string
     {
         $this->authorizer->ensure($actorId, Permissions::CATEGORY_MANAGE);
         $name = trim($name);
@@ -39,14 +41,20 @@ final class CreateCategory
             throw new BusinessRuleViolation('Atelier de production invalide.');
         }
 
-        return Transaction::run(function () use ($actorId, $name, $kind, $line) {
+        $locations ??= [$kind === 'finished' && $line === 'dairy' ? StockLocation::Dairy->value : StockLocation::BakeryPastry->value];
+        if ($locations === [] || array_diff($locations, StockLocation::values()) !== []) {
+            throw new BusinessRuleViolation('Choisir au moins un emplacement proposé parmi ceux des sites.');
+        }
+        $locations = json_encode(array_values(array_intersect(StockLocation::values(), $locations)), JSON_THROW_ON_ERROR);
+
+        return Transaction::run(function () use ($actorId, $name, $kind, $line, $locations) {
             $exists = DB::table('product_categories')->whereNull('deleted_at')
                 ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->lockForUpdate()->exists();
             if ($exists) {
                 throw new BusinessRuleViolation("La catégorie « {$name} » existe déjà.");
             }
             $id = Id::generate();
-            $values = ['code' => $this->codes->category(), 'name' => $name, 'kind' => $kind, 'production_line' => $line];
+            $values = ['code' => $this->codes->category(), 'name' => $name, 'kind' => $kind, 'production_line' => $line, 'default_locations' => $locations];
             $now = now('UTC');
             DB::table('product_categories')->insert([
                 'id' => $id, 'version' => 1, 'created_at' => $now, 'updated_at' => $now, 'created_by' => $actorId,

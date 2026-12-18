@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Catalog\Application\Actions;
 
 use App\Modules\Catalog\Application\Data\ProductSheet;
+use App\Modules\Catalog\Application\ProductNames;
 use App\Modules\Catalog\Application\ProductRules;
 use App\Modules\Identity\Application\AuditTrail;
 use App\Modules\Identity\Application\Authorizer;
@@ -18,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Modifie la fiche d'un produit. Le code, le type et l'unité de stock ne changent
- * pas (le journal des stocks en dépend) ; les prix ont leurs propres Actions.
+ * pas (le journal des stocks en dépend) ; les prix et l'archivage ont leurs propres Actions.
  *
  * Verrouillage optimiste : l'écran envoie la version qu'il a lue ; si le produit
  * a été modifié entre-temps, rien n'est écrit.
@@ -32,14 +33,15 @@ final class UpdateProduct
         private readonly Outbox $outbox,
         private readonly AuditTrail $audit,
         private readonly ProductRules $rules,
+        private readonly ProductNames $names,
         private readonly StorageLocations $locations,
     ) {}
 
-    public function handle(string $actorId, string $productId, int $expectedVersion, ProductSheet $sheet, bool $isActive = true): void
+    public function handle(string $actorId, string $productId, int $expectedVersion, ProductSheet $sheet): void
     {
         $this->authorizer->ensure($actorId, Permissions::PRODUCT_UPDATE);
 
-        Transaction::run(function () use ($actorId, $productId, $expectedVersion, $sheet, $isActive) {
+        Transaction::run(function () use ($actorId, $productId, $expectedVersion, $sheet) {
             $product = DB::table('products')->where('id', $productId)->whereNull('deleted_at')->lockForUpdate()->first();
             if ($product === null) {
                 throw new BusinessRuleViolation('Produit inconnu.');
@@ -47,8 +49,14 @@ final class UpdateProduct
             if ((int) $product->version !== $expectedVersion) {
                 throw new BusinessRuleViolation(self::CONFLICT);
             }
+            if (! $product->is_active) {
+                throw new BusinessRuleViolation('Cet article est archivé : la direction doit le réactiver avant de le modifier.');
+            }
+            if ($this->names->isRenamed($productId, $sheet->name)) {
+                $this->names->ensureFree($sheet->name, $productId);
+            }
 
-            $values = $this->rules->values($actorId, $sheet, (string) $product->type, (string) $product->stock_unit_id) + ['is_active' => $isActive];
+            $values = $this->rules->values($actorId, $sheet, (string) $product->type, (string) $product->stock_unit_id);
             $this->ensureRemovable($productId, (string) $product->locations, $sheet);
             $version = $expectedVersion + 1;
             DB::table('products')->where('id', $productId)->update($values + ['version' => $version, 'updated_at' => now('UTC')]);

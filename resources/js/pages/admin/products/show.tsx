@@ -1,4 +1,5 @@
 import { ProductSheetFields, sheetPayload } from '@/components/admin/product-form';
+import { SimilarProductNotice } from '@/components/admin/similar-product';
 import { SCREEN_ICONS } from '@/components/app/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -70,10 +71,23 @@ export default function ProductShow({ product, categories, units, recipes, can }
                         : `Matière première · unité de stock : ${product.stock_unit_label}`
                 }
             />
+            {!product.is_active && (
+                <p className="bg-pd-neutral-soft text-pd-neutral mb-4 rounded-[10px] px-4 py-2.5 text-sm font-medium">
+                    Article archivé : il n’est plus proposé nulle part, son historique reste. La direction peut le réactiver depuis la liste des
+                    produits.
+                </p>
+            )}
             {errors.action && <p className="bg-pd-danger-soft text-pd-danger mb-4 rounded-[10px] px-4 py-2.5 text-sm font-medium">{errors.action}</p>}
 
             <div className="grid gap-5 xl:grid-cols-[1fr_1fr]">
-                <ProductForm key={product.version} product={product} categories={categories} units={units} recipes={recipes} canEdit={can.update} />
+                <ProductForm
+                    key={product.version}
+                    product={product}
+                    categories={categories}
+                    units={units}
+                    recipes={recipes}
+                    canEdit={can.update && product.is_active}
+                />
                 {can.view_values && (
                     <div className="grid content-start gap-5">
                         {isFinished ? <PriceCard product={product} canEdit={can.price} /> : <CostCard product={product} canEdit={can.price} />}
@@ -130,14 +144,21 @@ function ProductForm({
         recipe_code: product.type === 'finished' ? (product.recipe_code ?? '') : '',
         locations: product.locations,
         main_location: product.main_location,
-        is_active: product.is_active,
     });
+    const formErrors = errors as Record<string, string | undefined>;
+    // Nom pour lequel le serveur a signalé un article proche : le renvoyer tel quel vaut confirmation.
+    const [warnedName, setWarnedName] = useState<string | null>(null);
+    const similar = warnedName === data.name ? formErrors.similar : undefined;
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-        transform((d) => ({ ...sheetPayload(d), is_active: d.is_active ? 1 : 0 }) as unknown as typeof d);
+        transform((d) => ({ ...sheetPayload(d), confirm_similar: similar ? 1 : 0 }) as unknown as typeof d);
         // Un fichier ne passe qu'en POST ; _method=put désigne la modification.
-        post(route('admin.products.update', product.id), { preserveScroll: true, forceFormData: true });
+        post(route('admin.products.update', product.id), {
+            preserveScroll: true,
+            forceFormData: true,
+            onError: (e) => setWarnedName('similar' in e ? data.name : null),
+        });
     };
 
     return (
@@ -155,27 +176,19 @@ function ProductForm({
                         type={product.type}
                         data={data}
                         set={(key, value) => setData((d) => ({ ...d, [key]: value }))}
-                        errors={errors as Record<string, string | undefined>}
+                        errors={formErrors}
                         stockUnit={units.find((u) => u.code === product.stock_unit)}
                         units={units}
                         categories={categories}
                         recipes={recipes}
                     />
-                    <label className="flex items-center gap-2.5 text-sm">
-                        <input
-                            type="checkbox"
-                            checked={data.is_active}
-                            onChange={(e) => setData('is_active', e.target.checked)}
-                            className="accent-pd-accent size-4"
-                        />
-                        Produit actif
-                    </label>
+                    <SimilarProductNotice message={similar} />
                 </OnlineFieldset>
                 {canEdit && (
                     <div>
                         <OnlineOnly>
                             <Button type="submit" disabled={processing}>
-                                Enregistrer
+                                {similar ? 'Enregistrer quand même' : 'Enregistrer'}
                             </Button>
                         </OnlineOnly>
                     </div>

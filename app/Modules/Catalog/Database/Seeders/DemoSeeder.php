@@ -152,7 +152,8 @@ final class DemoSeeder extends Seeder
             foreach (array_keys(self::CATEGORIES) as $i => $name) {
                 if ($this->existingId($this->categoryQuery($name)) === null) {
                     DB::table('product_categories')->insert(['id' => Id::generate(), 'code' => CodeGenerator::CATEGORY.sprintf('%04d', $i + 1),
-                        'name' => $name, 'kind' => self::CATEGORIES[$name], 'production_line' => self::LINES[$name] ?? 'pastry'] + $common);
+                        'name' => $name, 'kind' => self::CATEGORIES[$name], 'production_line' => self::LINES[$name] ?? 'pastry',
+                        'default_locations' => (self::LINES[$name] ?? null) === 'dairy' ? '["dairy"]' : '["bakery_pastry"]'] + $common);
                 }
             }
             CodeGenerator::reserve(CodeGenerator::CATEGORY, count(self::CATEGORIES));

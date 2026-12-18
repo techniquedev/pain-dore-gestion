@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Modules\Catalog\Http\Requests;
 
+use App\Modules\Catalog\Application\ProductNames;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Shared\Domain\StockLocation;
 use App\Modules\Shared\Infrastructure\PhotoStore;
+use Closure;
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -24,6 +27,7 @@ final class SaveProductRequest extends FormRequest
         $decimal = 'regex:/^\d+([.,]\d{1,3})?$/';
         $rules = [
             'name' => ['required', 'string', 'max:255'],
+            'confirm_similar' => ['boolean'],
             'description' => ['nullable', 'string', 'max:2000'],
             'category_id' => ['nullable', 'uuid'],
             'purchase_unit_id' => ['nullable', 'uuid'],
@@ -42,7 +46,7 @@ final class SaveProductRequest extends FormRequest
             'recipe_code' => ['nullable', 'string', 'max:20'],
         ];
         if (! $this->creating()) {
-            return $rules + ['version' => ['required', 'integer', 'min:1'], 'is_active' => ['boolean']];
+            return $rules + ['version' => ['required', 'integer', 'min:1']];
         }
 
         // Les montants n'existent dans ce formulaire que pour la direction.
@@ -55,6 +59,26 @@ final class SaveProductRequest extends FormRequest
             'wholesale_price' => [...$amount, 'prohibited_if:type,raw'],
             'reference_cost' => [...$amount, 'prohibited_if:type,finished'],
         ];
+    }
+
+    /**
+     * Doublon probable : à la création et au renommage, l'écran demande une confirmation (confirm_similar).
+     *
+     * @return list<Closure(Validator): void>
+     */
+    public function after(ProductNames $names): array
+    {
+        return [function (Validator $validator) use ($names) {
+            if ($validator->errors()->isNotEmpty() || $this->boolean('confirm_similar')) {
+                return;
+            }
+            $name = $this->string('name')->toString();
+            $productId = $this->creating() ? null : (string) $this->route('product');
+            $warning = $productId === null || $names->isRenamed($productId, $name) ? $names->warning($name, $productId) : null;
+            if ($warning !== null) {
+                $validator->errors()->add('similar', $warning);
+            }
+        }];
     }
 
     /** @return array<string, string> */

@@ -34,13 +34,14 @@ final class CatalogQueries
             ])->all());
     }
 
-    /** @return list<array{id: string, code: string, name: string, kind: string}> */
+    /** @return list<array{id: string, code: string, name: string, kind: string, default_locations: list<string>}> */
     public function categories(?string $kind = null): array
     {
         return array_values(DB::table('product_categories')->whereNull('deleted_at')
             ->when($kind !== null, fn ($q) => $q->where('kind', $kind))
-            ->orderBy('name')->get(['id', 'code', 'name', 'kind'])
-            ->map(fn (object $c) => ['id' => (string) $c->id, 'code' => (string) $c->code, 'name' => (string) $c->name, 'kind' => (string) $c->kind])->all());
+            ->orderBy('name')->get(['id', 'code', 'name', 'kind', 'default_locations'])
+            ->map(fn (object $c) => ['id' => (string) $c->id, 'code' => (string) $c->code, 'name' => (string) $c->name, 'kind' => (string) $c->kind,
+                'default_locations' => json_decode((string) $c->default_locations, true, 4, JSON_THROW_ON_ERROR)])->all());
     }
 
     /**
@@ -81,6 +82,17 @@ final class CatalogQueries
         return array_values($this->productRows('raw')->map(fn (object $p) => $this->sheet($p) + [
             'reference_cost' => isset($costs[$p->id]) ? (int) $costs[$p->id] : null,
         ])->all());
+    }
+
+    /**
+     * Sans les articles archivés : listes et choix des écrans.
+     *
+     * @param  list<array<string, mixed>>  $products
+     * @return list<array<string, mixed>>
+     */
+    public static function active(array $products): array
+    {
+        return array_values(array_filter($products, fn (array $p) => $p['is_active'] === true));
     }
 
     /** Chemin de la photo d'un produit sur le disque privé, ou null. */
@@ -208,7 +220,7 @@ final class CatalogQueries
         $authors = DB::table('users')->whereIn('id', $revisions->pluck('created_by')->filter()->all())->pluck('name', 'id');
 
         $batchCost = $this->batchCostOf($recipe);
-        $products = DB::table('products')->where('recipe_code', $code)->whereNull('deleted_at')->orderBy('sku')
+        $products = DB::table('products')->where('recipe_code', $code)->where('is_active', true)->whereNull('deleted_at')->orderBy('sku')
             ->get(['id', 'sku', 'name', 'format', 'unit_weight_grams']);
 
         return [

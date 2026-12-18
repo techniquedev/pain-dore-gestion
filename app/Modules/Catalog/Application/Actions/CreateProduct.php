@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Catalog\Application\Actions;
 
 use App\Modules\Catalog\Application\Data\ProductData;
+use App\Modules\Catalog\Application\ProductNames;
 use App\Modules\Catalog\Application\ProductRules;
 use App\Modules\Catalog\Domain\PriceType;
 use App\Modules\Identity\Application\AuditTrail;
@@ -30,6 +31,7 @@ final class CreateProduct
         private readonly AuditTrail $audit,
         private readonly CodeGenerator $codes,
         private readonly ProductRules $rules,
+        private readonly ProductNames $names,
         private readonly ChangeProductPrice $prices,
         private readonly ChangeReferenceCost $costs,
     ) {}
@@ -47,6 +49,7 @@ final class CreateProduct
 
         return Transaction::run(function () use ($actorId, $data) {
             $sheet = $this->rules->values($actorId, $data->sheet, $data->type, $data->stockUnitId);
+            $this->names->ensureFree($data->sheet->name);
             $id = Id::generate();
             $sku = $this->codes->product($data->type);
             $now = now('UTC');
