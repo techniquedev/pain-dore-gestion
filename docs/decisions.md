@@ -474,3 +474,9 @@ Cette section l'emporte sur la précédente pour le traitement des alertes de pr
 **Décision** : en plus du contrôleur, la Directrice Générale (tous les sites) et le gérant (son site) débloquent une caisse bloquée, avec le même rapport et le même montant final. Le gérant voit aussi l'écran « Caisses bloquées ». La règle de la décision du 18/12 ne change pas : la caisse est débloquée par une autre personne que celle qui l'a tenue ou comptée, après son explication.
 
 **Bases existantes** : la migration `cash_block_release_director_manager` relance IdentitySeeder.
+
+## 24/12/2026 : connexion par PIN sur un poste activé
+
+**Décision** : après une connexion par e-mail et mot de passe (case « Me connecter avec mon PIN la prochaine fois sur ce poste », cochée par défaut), le poste propose les noms des comptes activés et demande le PIN seul. Le PIN ne sert que sur un poste activé : la liste vit dans un cookie chiffré, et sans lui le PIN ne permet rien depuis Internet.
+
+**Règles** : 5 erreurs verrouillent le compte, comme pour le mot de passe. Le compte sort du poste si son mot de passe ou son PIN change, s'il est désactivé, ou par « Retirer de ce poste ». 8 comptes au plus par poste.

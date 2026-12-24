@@ -64,6 +64,7 @@ class PwaTest extends TestCase
 
         $expected = [
             'DELETE admin/products/{product}',
+            'DELETE login/pin/{account}',
             'GET|HEAD admin/products',
             'GET|HEAD admin/products/{product}',
             'GET|HEAD admin/products/{product}/photo',
@@ -148,6 +149,7 @@ class PwaTest extends TestCase
             'POST demo/account',
             'POST forgot-password',
             'POST login',
+            'POST login/pin',
             'POST logout',
             'POST production/batches/{batch}/bake',
             'POST production/batches/{batch}/dispatch',

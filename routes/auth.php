@@ -7,6 +7,7 @@ use App\Http\Controllers\Auth\ConfirmablePasswordController;
 use App\Http\Controllers\Auth\DemoAccountController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
+use App\Http\Controllers\Auth\PinSessionController;
 use Illuminate\Support\Facades\Route;
 
 // Pas d'inscription publique ni de vérification d'e-mail : les comptes sont
@@ -19,6 +20,9 @@ Route::middleware('guest')->group(function () {
         ->name('login');
 
     Route::post('login', [AuthenticatedSessionController::class, 'store']);
+
+    Route::post('login/pin', [PinSessionController::class, 'store'])->middleware('throttle:20,1')->name('login.pin');
+    Route::delete('login/pin/{account}', [PinSessionController::class, 'destroy'])->whereUuid('account')->name('login.pin.forget');
 
     Route::get('forgot-password', [PasswordResetLinkController::class, 'create'])
         ->name('password.request');

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Auth;
 
+use App\Http\Auth\PinDevices;
 use App\Models\User;
 use App\Modules\Identity\Application\Actions\RecordLoginAttempt;
 use Illuminate\Auth\Events\Lockout;
@@ -74,6 +75,9 @@ class LoginRequest extends FormRequest
         Auth::login($user, $this->boolean('remember'));
         RateLimiter::clear($this->throttleKey());
         $attempts->succeeded($user->id);
+        if ($this->boolean('remember_pin')) {
+            PinDevices::remember($this, $user);
+        }
     }
 
     /** @throws ValidationException */
