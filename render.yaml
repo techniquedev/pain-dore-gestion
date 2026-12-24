@@ -16,6 +16,11 @@ services:
         value: "false"
       - key: APP_KEY
         sync: false
+      # Mot de passe et PIN des comptes de démo : à saisir dans Render, jamais dans le dépôt.
+      - key: DEMO_PASSWORD
+        sync: false
+      - key: DEMO_PIN
+        sync: false
       - key: APP_URL
         value: https://paindore.onrender.com
       - key: APP_ROLE

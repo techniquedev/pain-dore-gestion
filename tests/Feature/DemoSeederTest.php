@@ -2,11 +2,13 @@
 
 declare(strict_types=1);
 
+use App\Modules\Identity\Database\Seeders\DemoSeeder as IdentityDemoSeeder;
 use App\Modules\Identity\Domain\Permissions;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /** @return array<string, int> */
 function demoCounts(): array
@@ -55,15 +57,15 @@ it('crée les 4 sites typés et les emplacements des sites 1 à 3', function () 
         ->toBe(['SITE-03-E01' => 'Boulangerie-Pâtisserie', 'SITE-03-E02' => 'Alimentation générale', 'SITE-03-E03' => 'Produits laitiers']);
 });
 
-it('crée un compte par rôle et un agent commercial par boutique, mot de passe Demo@2026 et PIN hachés', function () {
+it('crée un compte par rôle et un agent commercial par boutique, mot de passe et PIN de DEMO_PASSWORD et DEMO_PIN hachés', function () {
     $this->seed(DemoSeeder::class);
 
     $roles = DB::table('user_site_roles as usr')->join('roles as r', 'r.id', '=', 'usr.role_id')->pluck('r.code')->unique()->sort()->values()->all();
     $director = DB::table('users')->where('email', 'directeur@paindore.demo')->first();
 
     expect($roles)->toBe(collect(Permissions::defaultRoles())->keys()->sort()->values()->all())
-        ->and(Hash::check('Demo@2026', $director->password))->toBeTrue()
-        ->and(Hash::check('2026', $director->pin_hash))->toBeTrue()
+        ->and(Hash::check(IdentityDemoSeeder::password(), $director->password))->toBeTrue()
+        ->and(Hash::check(IdentityDemoSeeder::pin(), $director->pin_hash))->toBeTrue()
         ->and(app(App\Modules\Identity\Infrastructure\Auth\PermissionResolver::class)
             ->has((string) $director->id, Permissions::SITE_MANAGE))->toBeTrue();
 });
@@ -79,7 +81,7 @@ it('part d’une base vide sans aucune trace de l’ancien site COT01, et le dir
     expect($traces)->toBe([])
         ->and(DB::table('stock_movements')->count())->toBe(196);
 
-    $this->post('/login', ['email' => 'directeur@paindore.demo', 'password' => 'Demo@2026'])
+    $this->post('/login', ['email' => 'directeur@paindore.demo', 'password' => IdentityDemoSeeder::password()])
         ->assertRedirect('/dashboard');
     $this->assertAuthenticated();
     $this->get('/dashboard')->assertRedirect('/overview');
@@ -168,4 +170,30 @@ it('laisse une caisse bloquée et expliquée sur SITE-02, que son contrôleur pe
     expect((array) $block)->toBe(['code' => 'SITE-02', 'status' => 'blocked', 'expected_amount' => 20700, 'counted_amount' => 10700, 'explanation_kind' => 'typing', 'released_at' => null])
         ->and(DB::table('users')->where('email', 'like', 'controleur.%')->orderBy('email')->pluck('email')->all())
         ->toBe(['controleur.site1@paindore.demo', 'controleur.site2@paindore.demo', 'controleur.site3@paindore.demo']);
+});
+
+it('ne crée pas de comptes de démo sans DEMO_PASSWORD ni DEMO_PIN hors des tests', function () {
+    config(['pain_dore.demo_password' => null, 'pain_dore.demo_pin' => null]);
+    app()['env'] = 'production';
+
+    expect(IdentityDemoSeeder::hasSecrets())->toBeFalse()
+        ->and(fn () => IdentityDemoSeeder::password())->toThrow(RuntimeException::class, 'DEMO_PASSWORD manquant')
+        ->and(fn () => IdentityDemoSeeder::pin())->toThrow(RuntimeException::class, 'DEMO_PIN manquant');
+});
+
+it('applique un nouveau DEMO_PASSWORD et DEMO_PIN aux seuls comptes de démo existants', function () {
+    $this->seed(DemoSeeder::class);
+    [$kept, $password, $pin] = [Str::password(16), Str::password(16), (string) random_int(1000, 9999)];
+    DB::table('users')->insert([
+        'id' => '0190c2a0-0000-7000-8000-0000000000aa', 'name' => 'Hors démo', 'email' => 'vrai@client.bj',
+        'password' => Hash::make($kept), 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    config(['pain_dore.demo_password' => $password, 'pain_dore.demo_pin' => $pin]);
+
+    $this->artisan('demo:passwords')->assertSuccessful();
+
+    $director = DB::table('users')->where('email', 'directeur@paindore.demo')->first();
+    expect(Hash::check($password, $director->password))->toBeTrue()
+        ->and(Hash::check($pin, $director->pin_hash))->toBeTrue()
+        ->and(Hash::check($kept, (string) DB::table('users')->where('email', 'vrai@client.bj')->value('password')))->toBeTrue();
 });

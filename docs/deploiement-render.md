@@ -26,7 +26,7 @@ docs/serveur-production.md). En attendant, la recette tourne sur Render.
 
 1. `php artisan migrate --force` ;
 2. si **DEMO_RESET** porte un nouveau jeton, remise à zéro de la démo (voir plus bas) ;
-3. **DemoSeeder seulement si la base est vide** (aucun utilisateur) : comptes de démo, mot de passe `Demo@2026` ;
+3. **DemoSeeder seulement si la base est vide** (aucun utilisateur) : comptes de démo, mot de passe et PIN tirés de `DEMO_PASSWORD` et `DEMO_PIN` (variables à renseigner dans Render, jamais dans le dépôt) ;
    une démo d'avant le 08/12/2026 (sans caissière sur SITE-01) est complétée une fois par le même seeder ;
 4. `storage:link`, `config:cache`, `route:cache`, `view:cache`.
 
@@ -54,7 +54,7 @@ en base (table `demo_resets`), et tant qu'il ne change pas, les redémarrages su
 1. Render → `paindore` → **Environment** → ajouter ou modifier **DEMO_RESET** avec une valeur jamais utilisée,
    par exemple la date et l'heure : `2026-12-10-1600`.
 2. **Save, Rebuild and Deploy** (ou **Save and Deploy**). Toutes les données sont effacées et la démo est rechargée
-   (comptes de démo, mot de passe `Demo@2026`).
+   (comptes de démo, mot de passe `DEMO_PASSWORD`).
 3. Vérifier dans **Logs** : `[pain-dore] Démo réinitialisée.`
 
 Pour une nouvelle remise à zéro, changer encore la valeur. La variable peut rester en place, ou être vidée ou supprimée.

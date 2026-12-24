@@ -21,6 +21,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property int $failed_login_count
  * @property \Illuminate\Support\Carbon|null $last_login_at
  * @property \Illuminate\Support\Carbon|null $locked_at
+ * @property int $version
  * @property string|null $created_by
  */
 class User extends Authenticatable

@@ -10,6 +10,13 @@ return [
     'demo_boutique_scope' => env('PAIN_DORE_DEMO_BOUTIQUE_SCOPE', false),
     'demo_login' => env('PAIN_DORE_DEMO_LOGIN', false),
 
+    /*
+    | Mot de passe et PIN des comptes de démonstration : dans le .env du serveur seulement, jamais dans le dépôt.
+    | Sans valeur, le DemoSeeder refuse de créer les comptes (sauf en test : valeurs tirées au hasard).
+    */
+    'demo_password' => env('DEMO_PASSWORD'),
+    'demo_pin' => env('DEMO_PIN'),
+
     'role' => env('APP_ROLE', 'site'),
 
     /* Identifiant UUIDv7 du site, écrit par `php artisan site:register`. */

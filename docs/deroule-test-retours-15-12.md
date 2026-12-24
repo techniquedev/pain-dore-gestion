@@ -1,6 +1,6 @@
 # Déroulé de test : retours du 15/12
 
-Le Pain Doré · blocs 1 à 4 · <https://paindore.onrender.com> · mot de passe de tous les comptes : **Demo@2026**
+Le Pain Doré · blocs 1 à 4 · <https://paindore.onrender.com> · mot de passe de tous les comptes : variable `DEMO_PASSWORD` du serveur (demander à l'équipe)
 
 Version corrigée du PDF `Deroule-test_retours-15-12.pdf`, d'après le code et les données de démo. Les saisies de la première version ont été rejouées dans l'ordre sur une démo neuve, par un test automatique. Depuis le 18/12, chaque site de production a son responsable : les étapes 8, 16 et 20 ont changé ; l'étape 7 commence aussi par le déblocage de la caisse de SITE-02 (7a à 7c). Ces règles sont couvertes par les tests de l'application, sans nouveau passage complet du déroulé. L'affichage dans le navigateur, lui, n'a pas été contrôlé. Les corrections sont résumées à la fin ; ce qui n'existe pas dans l'application est dans [non-developpe-15-12.md](non-developpe-15-12.md).
 

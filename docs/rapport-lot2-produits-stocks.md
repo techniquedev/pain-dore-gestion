@@ -89,7 +89,7 @@ Date : 01/12/2026. Références : `docs/maquette-reference.md`, cahier des charg
 | Nouvelle fiche, nouvelle version | `/admin/recipes/create`, `/admin/recipes/{code}/new-version` | `catalog.recipe.manage` |
 | Sites & emplacements | `/admin/sites` | inchangé, plus la gestion des emplacements |
 
-Pour tester en local, comme au lot 1, il faut lancer avec `APP_ROLE=central PAIN_DORE_SITE_ID=` (Git Bash), puis `php artisan migrate` et `php artisan db:seed --class="Database\Seeders\DemoSeeder"`, avec la même surcharge de variables. Comptes `…@paindore.demo`, mot de passe `Demo@2026`.
+Pour tester en local, comme au lot 1, il faut lancer avec `APP_ROLE=central PAIN_DORE_SITE_ID=` (Git Bash), puis `php artisan migrate` et `php artisan db:seed --class="Database\Seeders\DemoSeeder"`, avec la même surcharge de variables. Comptes `…@paindore.demo`, mot de passe `DEMO_PASSWORD` de votre `.env`.
 
 **Vérifié dans le navigateur** (compte du directeur de démo) : le tableau de bord DG et Magasin & stocks. Les autres écrans sont couverts par les tests de routes.
 

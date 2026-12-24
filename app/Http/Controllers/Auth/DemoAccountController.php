@@ -38,6 +38,7 @@ final class DemoAccountController extends Controller
     {
         return app()->environment('local')
             && config('pain_dore.demo_login') === true
+            && DemoSeeder::hasSecrets()
             && in_array($request->server('REMOTE_ADDR'), ['127.0.0.1', '::1'], true)
             && in_array($request->getHost(), ['localhost', '127.0.0.1', '::1', '[::1]'], true);
     }
@@ -66,7 +67,7 @@ final class DemoAccountController extends Controller
         abort_unless(self::enabled($request) && self::eligible()->exists(), 404);
         $data = $request->validate(['account' => ['required', 'uuid']]);
         $target = self::eligible()->whereKey($data['account'])->first();
-        if ($target === null || ! password_verify(DemoSeeder::PASSWORD, $target->getAuthPassword())) {
+        if ($target === null || ! password_verify(DemoSeeder::password(), $target->getAuthPassword())) {
             throw ValidationException::withMessages(['account' => 'Ce compte de démonstration est indisponible.']);
         }
 

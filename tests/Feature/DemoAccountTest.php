@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Modules\Identity\Database\Seeders\DemoSeeder as IdentityDemoSeeder;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +22,8 @@ beforeEach(function () {
 
 function demoAccountEnvironment(string $environment): void
 {
+    // Hors « testing », le mot de passe de démo vient du .env : on y reporte celui tiré pour ce test.
+    config(['pain_dore.demo_password' => IdentityDemoSeeder::password(), 'pain_dore.demo_pin' => IdentityDemoSeeder::pin()]);
     app()->detectEnvironment(fn () => $environment);
 }
 
