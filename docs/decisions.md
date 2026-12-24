@@ -484,3 +484,9 @@ Cette section l'emporte sur la précédente pour le traitement des alertes de pr
 ## 24/12/2026 : identifiant de connexion court
 
 **Décision** : on se connecte avec son identifiant (`directrice`, `magasinier`, `caissiere`, `gerant`) ou son adresse e-mail complète. L'identifiant est la partie de l'adresse avant « @ » ; si deux comptes la partagent, seule l'adresse complète est acceptée. Les adresses ne changent pas en base.
+
+## 24/12/2026 : écran d'inventaire
+
+**Décision** : « Stocks › Inventaire ». Le magasinier compte le magasin général ou un rayon, à l'aveugle (ni stock théorique ni écart). La directrice voit les écarts, puis valide ou annule. La validation applique au stock actuel l'écart constaté au comptage (compté − théorique) : les ventes faites entre-temps restent. Un article laissé vide n'est pas compté. Un seul inventaire en attente par emplacement. L'auteur peut annuler le sien.
+
+**Limite** : en ligne ou sur le central seulement, comme les autres écrans de stock ; un inventaire ne crée pas de lots datés.

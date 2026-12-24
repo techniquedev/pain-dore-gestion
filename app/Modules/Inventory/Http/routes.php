@@ -7,6 +7,7 @@ use App\Modules\Inventory\Http\Controllers\DeliveryController;
 use App\Modules\Inventory\Http\Controllers\MaterialRequestController;
 use App\Modules\Inventory\Http\Controllers\ShelfController;
 use App\Modules\Inventory\Http\Controllers\StockController;
+use App\Modules\Inventory\Http\Controllers\StockCountController;
 use App\Modules\Inventory\Http\Controllers\WorkshopIssueController;
 use Illuminate\Support\Facades\Route;
 
@@ -48,6 +49,12 @@ Route::middleware(['web', 'auth'])->group(function () {
     Route::get('stocks/shelf', [ShelfController::class, 'index'])->name('stocks.shelf.index');
     Route::post('stocks/shelf', [ShelfController::class, 'store'])->name('stocks.shelf.store');
     Route::post('stocks/shelf/move', [ShelfController::class, 'move'])->name('stocks.shelf.move');
+
+    // Stocks › Inventaire.
+    Route::get('stocks/counts', [StockCountController::class, 'index'])->name('stocks.counts.index');
+    Route::post('stocks/counts', [StockCountController::class, 'store'])->name('stocks.counts.store');
+    Route::post('stocks/counts/{count}/validate', [StockCountController::class, 'validateCount'])->whereUuid('count')->name('stocks.counts.validate');
+    Route::post('stocks/counts/{count}/cancel', [StockCountController::class, 'cancel'])->whereUuid('count')->name('stocks.counts.cancel');
 
     // Pilotage › Alertes.
     Route::get('alerts', [AlertController::class, 'index'])->name('alerts.index');
