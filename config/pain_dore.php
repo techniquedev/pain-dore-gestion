@@ -17,6 +17,9 @@ return [
     'demo_password' => env('DEMO_PASSWORD'),
     'demo_pin' => env('DEMO_PIN'),
 
+    /* Nom du site affiché sur la page de connexion (livraison pilote sur un seul site). Vide : rien d'affiché. */
+    'site_label' => env('PAIN_DORE_SITE_LABEL'),
+
     'role' => env('APP_ROLE', 'site'),
 
     /* Identifiant UUIDv7 du site, écrit par `php artisan site:register`. */
