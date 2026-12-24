@@ -1,28 +1,31 @@
 # Serveur de production : PlanetHoster N0C
 
-> **État au 03/12/2026 : déploiement suspendu.** Deux blocages : `paindore.aho-dev.com` n'a pas d'enregistrement
-> DNS, et le web du compte est en PHP 7.3 (N0C ne permet pas de choisir PHP par domaine ; aucun `.htaccess` testé
-> n'a forcé PHP 8.4). La recette tourne sur Render en attendant : docs/deploiement-render.md.
-> Fait sur le serveur : clé SSH du poste, clé de déploiement GitHub dans `~/pain-dore/.deploy/`. Rien d'autre.
+> **État au 24/12/2026 : en ligne avec les données de démonstration**, sur le compte N0C `utktmuez` (serveur
+> `node173-eu.n0c.com`). Avant l'installation chez la cliente : `demo:purge`, puis `user:create-admin` (voir en bas).
+> L'ancien compte (`ahodxant`, `node17-eu`, `paindore.aho-dev.com`) est abandonné : domaine inexistant, PHP 7.3.
 
 Aucun secret dans ce document : mots de passe et clés sont dans le gestionnaire de mots de passe de l'équipe et dans
 `~/pain-dore/.env` (droits 600) sur le serveur.
 
 ## Adresse et accès
 
-- Adresse : https://paindore.aho-dev.com (racine du document : `~/pain-dore/public`, HTTPS par N0C).
-- SSH : `ssh -p 5022 -i ~/.ssh/n0c-pain-dore ahodxant@node17-eu.n0c.com` (clé ajoutée dans `~/.ssh/authorized_keys`).
-- Base : PostgreSQL 16, base `ahodxant_paindore`, utilisateur `ahodxant_paindore_app`, **hôte `localhost`, port 5432**
-  (`node17-eu.n0c.com:5432` refuse la connexion ; 5022 est le port SSH).
-- Compte partagé : ne rien modifier hors de `~/pain-dore`, de la base `ahodxant_paindore` et des lignes cron Pain Doré.
+- Adresse : https://paindore.horygin.com. La racine du sous-domaine, `~/paindore`, est un lien vers
+  `~/pain-dore/public` : seul `public/` est servi, le code et le `.env` restent hors du web.
+- SSH : `ssh -p 5022 -i ~/.ssh/n0c-pain-dore utktmuez@node173-eu.n0c.com` (clé ajoutée et autorisée dans N0C).
+- Base : PostgreSQL 16, base `utktmuez_boulangerie`, utilisateur `utktmuez_paindore`, **hôte `localhost`, port 5432**.
+  L'utilisateur ne peut pas créer de base : toute base (test de restauration…) se crée dans le panneau N0C.
+- Compte partagé avec d'autres sites : ne rien modifier hors de `~/pain-dore`, `~/paindore`, `~/pain-dore-backup.sh`,
+  `~/backups/pain-dore`, de la base `utktmuez_boulangerie` et des lignes cron Pain Doré.
+- `.env` de production : `APP_ENV=production`, `APP_DEBUG=false`, `APP_ROLE=central`, `SESSION_LIFETIME=480`
+  (session de 8 h), `SESSION_SECURE_COOKIE=true`, `LOG_LEVEL=warning`.
 
-## PHP 8.4 sur un compte resté en 7.3
+## PHP 8.4
 
-La commande `php` du compte est en 7.3. Toujours appeler PHP 8.4 par son chemin, avec les extensions cochées dans
-le sélecteur N0C :
+Le compte est en PHP 8.4 (sélecteur N0C), pour le web comme pour la ligne de commande, avec `pdo_pgsql`, `bcmath`,
+`intl` et `pcntl`. Les scripts appellent tout de même PHP 8.4 par son chemin, pour ne pas dépendre du sélecteur.
+Ne pas définir `PHP_INI_SCAN_DIR` (utile sur l'ancien compte) : les extensions seraient chargées deux fois.
 
 ```bash
-export PHP_INI_SCAN_DIR=/opt/alt/php84/link/conf:/etc/cl.php.d/alt-php84
 /opt/alt/php84/usr/bin/php artisan …
 ```
 
@@ -30,8 +33,7 @@ Composer : `~/pain-dore/composer.phar` (ignoré par git), lancé avec ce même P
 
 ## Code
 
-Dépôt cloné dans `~/pain-dore` avec la clé de déploiement en lecture seule `~/pain-dore/.deploy/github`
-(dossier 700, clé 600, ignoré par git, hors de `public/` donc jamais servi).
+Dépôt public cloné en HTTPS dans `~/pain-dore`. Composer : `~/pain-dore/composer.phar` (ignoré par git).
 
 ## Mise à jour
 
@@ -49,19 +51,18 @@ Pas de script de remise à zéro en production.
 ## Sauvegardes et restauration
 
 - Script : `scripts/n0c/pain-dore-backup.sh`, copié dans `~/pain-dore-backup.sh` (chmod 700). `pg_dump` compressé
-  dans `~/backups/pain-dore`, conservé 14 jours. Mot de passe dans `~/pain-dore/.pgpass` (600) :
-  `localhost:5432:ahodxant_paindore:ahodxant_paindore_app:<mot de passe>`.
+  dans `~/backups/pain-dore`, conservé 14 jours. Identifiants lus dans `~/pain-dore/.env` : rien à recopier.
 - Lignes cron à ajouter dans N0C (Avancé → Tâches cron) :
 
 ```
-* * * * * cd ~/pain-dore && PHP_INI_SCAN_DIR=/opt/alt/php84/link/conf:/etc/cl.php.d/alt-php84 /opt/alt/php84/usr/bin/php artisan schedule:run >> /dev/null 2>&1
+* * * * * cd ~/pain-dore && /opt/alt/php84/usr/bin/php artisan schedule:run >> /dev/null 2>&1
 0 2 * * * ~/pain-dore-backup.sh >> ~/backups/pain-dore/backup.log 2>&1
 ```
 
 - Restauration (base vidée au préalable par `demo:purge` ou par N0C) :
 
 ```bash
-gunzip -c ~/backups/pain-dore/paindore-AAAAMMJJ-HHMMSS.sql.gz | PGPASSFILE=~/pain-dore/.pgpass psql -h localhost -U ahodxant_paindore_app ahodxant_paindore
+gunzip -c ~/backups/pain-dore/paindore-AAAAMMJJ-HHMMSS.sql.gz | PGPASSWORD='<mot de passe>' psql -h localhost -U utktmuez_paindore utktmuez_boulangerie
 ```
 
 - **Essai de restauration** (fait en local le 23/12/2026 sur la démo, 64 tables, 1 610 lignes) : sauvegarde avec les
