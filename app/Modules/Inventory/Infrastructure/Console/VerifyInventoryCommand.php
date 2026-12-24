@@ -9,8 +9,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Recalcule chaque niveau de stock depuis le journal et signale tout écart.
- * Lecture seule. Planifiée chaque nuit sur chaque site.
+ * Recalcule chaque niveau de stock depuis le journal et signale tout écart. Contrôle aussi les lots :
+ * aucun reste négatif, et jamais plus de quantité en lots que dans l'emplacement (du stock sans lot peut
+ * s'y ajouter, le pain par exemple). Lecture seule. Planifiée chaque nuit, sur le central et sur les sites.
  * Code retour 1 s'il y a au moins un écart.
  */
 final class VerifyInventoryCommand extends Command
@@ -38,8 +39,19 @@ final class VerifyInventoryCommand extends Command
             )
             SQL);
 
-        if ($rows === []) {
-            $this->info('Stocks cohérents : chaque niveau correspond au journal.');
+        $lots = DB::select(<<<'SQL'
+            SELECT t.warehouse_id, t.product_id, t.lots_qty, t.lowest, COALESCE(l.quantity, 0) AS level_qty
+            FROM (
+                SELECT warehouse_id, product_id, SUM(quantity) AS lots_qty, MIN(quantity) AS lowest
+                FROM stock_lots
+                GROUP BY warehouse_id, product_id
+            ) t
+            LEFT JOIN stock_levels l ON l.warehouse_id = t.warehouse_id AND l.product_id = t.product_id
+            WHERE t.lowest < 0 OR t.lots_qty > COALESCE(l.quantity, 0)
+            SQL);
+
+        if ($rows === [] && $lots === []) {
+            $this->info('Stocks cohérents : chaque niveau correspond au journal, et les lots à leur emplacement.');
 
             return self::SUCCESS;
         }
@@ -47,10 +59,19 @@ final class VerifyInventoryCommand extends Command
         $report = array_map(fn ($r) => [
             $r->warehouse_id, $r->product_id, $r->journal_qty, $r->level_qty,
         ], $rows);
+        $lotReport = array_map(fn ($r) => [
+            $r->warehouse_id, $r->product_id, $r->lots_qty, $r->lowest, $r->level_qty,
+        ], $lots);
 
-        $this->error(count($rows).' écart(s) détecté(s).');
-        $this->table(['Entrepôt', 'Produit', 'Journal', 'Niveau'], $report);
-        Log::critical('inventory:verify a détecté des écarts', ['ecarts' => $report]);
+        if ($report !== []) {
+            $this->error(count($report).' écart(s) entre niveau et journal.');
+            $this->table(['Entrepôt', 'Produit', 'Journal', 'Niveau'], $report);
+        }
+        if ($lotReport !== []) {
+            $this->error(count($lotReport).' écart(s) entre lots et niveau.');
+            $this->table(['Entrepôt', 'Produit', 'Total des lots', 'Plus petit lot', 'Niveau'], $lotReport);
+        }
+        Log::critical('inventory:verify a détecté des écarts', ['ecarts' => $report, 'lots' => $lotReport]);
 
         return self::FAILURE;
     }

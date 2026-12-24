@@ -14,6 +14,7 @@ use App\Modules\Shared\Domain\BusinessRuleViolation;
 use App\Modules\Shared\Domain\Id;
 use App\Modules\Shared\Domain\StockLocation;
 use Illuminate\Support\Facades\DB;
+use LogicException;
 use stdClass;
 
 /**
@@ -34,6 +35,10 @@ final class ArrangeSite
     /** @param list<string> $lines bakery, pastry, dairy */
     public function handle(?string $actorId, string $siteId, string $siteCode, bool $main, bool $stocked, array $lines): void
     {
+        // Les verrous et l'atomicité viennent de la transaction de l'appelant : hors transaction, rien ne s'écrit.
+        if (DB::transactionLevel() === 0) {
+            throw new LogicException('ArrangeSite s’appelle dans la transaction de SaveSite.');
+        }
         $wanted = $main ? [WarehouseType::CentralStore] : [];
         if ($main || $stocked || $lines !== []) {
             array_push($wanted, ...array_map(fn (StockLocation $l) => WarehouseType::from($l->value), StockLocation::cases()));
