@@ -1,5 +1,8 @@
 * text=auto eol=lf
 
+# Paquet d'installation Windows : fins de ligne CRLF et BOM UTF-8 conservés tels quels.
+installation/windows/** -text
+
 *.blade.php diff=html
 *.css diff=css
 *.html diff=html

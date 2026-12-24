@@ -1,0 +1,84 @@
+﻿LE PAIN DORÉ : INSTALLATION D'UN POSTE WINDOWS (MODE EN LIGNE)
+=================================================================
+
+Ce paquet installe l'accès à l'application Le Pain Doré sur un poste Windows 10 ou 11.
+L'application tourne en ligne, à l'adresse https://paindore.horygin.com : le poste a besoin d'Internet.
+Rien n'est installé en dehors de raccourcis et d'un dossier de l'utilisateur. Aucun droit administrateur requis.
+
+
+1. AVANT DE COMMENCER
+---------------------
+- Le poste doit avoir Microsoft Edge (présent d'office sur Windows 10 et 11) ou Google Chrome.
+- Le poste doit être connecté à Internet.
+- Ouvrir la session Windows de la personne qui utilisera l'application : l'installation vaut pour elle seule.
+  Pour plusieurs sessions Windows sur le même poste, installer dans chacune.
+
+
+2. INSTALLER
+------------
+1. Copier le fichier PainDore-Installation-Windows.zip sur le poste.
+2. Clic droit sur le fichier zip > « Extraire tout… » > Extraire.
+   (Ne pas lancer l'installation depuis l'intérieur du zip sans l'extraire.)
+3. Dans le dossier extrait, double-cliquer « Installer.cmd ».
+   Si Windows affiche « Windows a protégé votre ordinateur » : « Informations complémentaires » > « Exécuter quand même ».
+4. Répondre aux deux questions :
+   - Impression directe : O pour un poste de caisse avec imprimante de tickets, N sinon (voir point 3).
+   - Ouverture à la connexion : O pour que l'application s'ouvre seule au démarrage de la session.
+5. L'application s'ouvre dans sa propre fenêtre. Se connecter avec son identifiant.
+
+Résultat :
+- un raccourci « Le Pain Doré » sur le bureau et dans le menu Démarrer ;
+- au choix, un raccourci dans l'ouverture de session ;
+- « Désinstaller Le Pain Doré » dans le menu Démarrer ;
+- le dossier %LOCALAPPDATA%\PainDore (session, cache, journal d'installation installation.log).
+
+La fenêtre Le Pain Doré utilise son propre profil de navigateur : la connexion à l'application est séparée
+du navigateur personnel, et se déconnecter de l'un ne déconnecte pas l'autre.
+
+Relancer Installer.cmd sert aussi à changer les réponses (impression directe, ouverture à la connexion).
+
+
+3. IMPRIMANTE DE TICKETS 80 MM (postes de caisse)
+-------------------------------------------------
+Les tickets et rapports de clôture sont imprimés au format 80 mm.
+
+Une seule fois, dans Windows :
+1. Installer le pilote de l'imprimante de tickets (fourni par le fabricant) et imprimer une page de test.
+2. Paramètres > Bluetooth et appareils > Imprimantes et scanners :
+   - désactiver « Laisser Windows gérer mon imprimante par défaut » ;
+   - choisir l'imprimante de tickets > « Définir par défaut ».
+3. Dans les préférences de l'imprimante : papier 80 mm (rouleau), marges à 0 si le pilote le propose.
+
+Avec l'impression directe (réponse O à l'installation) : le bouton « Imprimer » envoie le ticket aussitôt à
+l'imprimante par défaut, sans fenêtre. Faire un ticket d'essai après l'installation.
+
+Sans l'impression directe : la fenêtre d'impression s'ouvre. Choisir l'imprimante de tickets, puis dans
+« Plus de paramètres » : Marges « Aucune », décocher « En-têtes et pieds de page ». Edge s'en souvient ensuite.
+
+
+4. VÉRIFIER APRÈS L'INSTALLATION
+--------------------------------
+[ ] Le raccourci « Le Pain Doré » est sur le bureau, avec le logo.
+[ ] L'application s'ouvre dans une fenêtre sans barre d'adresse.
+[ ] Aucune alerte de sécurité (« Votre connexion n'est pas privée »). Sinon, voir point 6.
+[ ] Connexion avec un compte de l'utilisateur.
+[ ] Caisse : un ticket d'essai sort sur l'imprimante de tickets, au bon format.
+[ ] Après redémarrage du poste : l'application s'ouvre seule (si ce choix a été fait).
+
+
+5. DÉSINSTALLER
+---------------
+Menu Démarrer > Le Pain Doré > « Désinstaller Le Pain Doré » (ou double-cliquer Desinstaller.cmd).
+Les données de l'application restent en ligne : seuls le poste et sa session sont nettoyés.
+
+
+6. EN CAS DE PROBLÈME
+---------------------
+- « Votre connexion n'est pas privée » / alerte de certificat : le certificat HTTPS du site n'est pas encore
+  valide. Prévenir l'équipe technique : ne pas contourner l'alerte.
+- « Ce site est inaccessible » : vérifier la connexion Internet du poste.
+- Sans Internet, l'application affiche seulement les pages déjà consultées, en lecture : aucune vente ni
+  saisie n'est possible tant que la connexion n'est pas revenue.
+- Le ticket s'imprime sur la mauvaise imprimante : vérifier l'imprimante par défaut (point 3).
+- Toute autre erreur : envoyer à l'équipe technique le fichier %LOCALAPPDATA%\PainDore\installation.log
+  (le coller dans la barre d'adresse de l'Explorateur de fichiers pour l'ouvrir).
