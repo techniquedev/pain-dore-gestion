@@ -349,7 +349,7 @@ it('ne montre une caisse bloquée au vendeur que sans attendu ni écart, et ses 
     $site = propsFor('controleur.site1@paindore.demo', '/alerts')['alerts'];
     expect(array_column($site, 'type'))->toBe(['handover_gap'])
         ->and(array_column(propsFor('controleur.site2@paindore.demo', '/alerts')['alerts'], 'type'))->toBe(['cash_gap']);
-    foreach (['gerant', 'caissiere', 'responsable.production', 'achats'] as $name) {
+    foreach (['caissiere', 'responsable.production', 'achats'] as $name) {
         $this->actingAs(User::query()->where('email', "{$name}@paindore.demo")->firstOrFail())->get('/shop/blocks')->assertForbidden();
     }
 });

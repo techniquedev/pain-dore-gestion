@@ -48,9 +48,9 @@ it('applique la matrice B.3 de la semaine 4', function () {
     ];
 
     expect(array_values(array_diff(array_keys(Permissions::all()), rolePermissions('director'))))->toEqualCanonicalizing([
-        Permissions::BAKERY_OPERATE, Permissions::OVEN_OPERATE, Permissions::PASTRY_OPERATE, Permissions::DAIRY_OPERATE, Permissions::DAIRY_REQUEST, Permissions::SALE_CREATE, Permissions::CASH_BLOCK_RELEASE, Permissions::DELIVERY_RECEIVE,
+        Permissions::BAKERY_OPERATE, Permissions::OVEN_OPERATE, Permissions::PASTRY_OPERATE, Permissions::DAIRY_OPERATE, Permissions::DAIRY_REQUEST, Permissions::SALE_CREATE, Permissions::DELIVERY_RECEIVE,
     ])
-        // Le contrôleur : la caisse seulement ; il débloque, la direction non.
+        // Le contrôleur : la caisse seulement. La direction et le gérant débloquent aussi (24/12/2026).
         ->and(rolePermissions('cash_controller'))->toEqualCanonicalizing([Permissions::CASH_ALERT_VIEW, Permissions::CASH_BLOCK_VIEW, Permissions::CASH_BLOCK_RELEASE])
         // La direction peut tout ce que font les achats.
         ->and(array_diff(rolePermissions('purchasing'), rolePermissions('director')))->toBe([])
@@ -147,7 +147,7 @@ it('calcule les écrans accessibles de chaque rôle depuis ses permissions', fun
     expect($screens['director'])->toBe([
         'Pilotage › Tableau de bord', 'Pilotage › Alertes', 'Production › Production', 'Production › Objectifs du jour', 'Production › Commandes', 'Production › Demandes de matières', 'Production › Demandes de produits laitiers', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Mes ventes', 'Boutique › Sessions de caisse', 'Boutique › Caisses bloquées', 'Boutique › Remise des recettes', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Rôles & droits', 'Administration › Sites & emplacements',
     ])->and($screens['sales_agent'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Réception de la production', 'Stocks › Évolution'])
-        ->and($screens['manager'])->toBe(['Pilotage › Alertes', 'Production › Production', 'Production › Demandes de produits laitiers', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Réception de la production', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Mes ventes', 'Boutique › Sessions de caisse', 'Boutique › Remise des recettes', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Sites & emplacements'])
+        ->and($screens['manager'])->toBe(['Pilotage › Alertes', 'Production › Production', 'Production › Demandes de produits laitiers', 'Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Réception de la production', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Boutique › Tickets', 'Boutique › Mes ventes', 'Boutique › Sessions de caisse', 'Boutique › Caisses bloquées', 'Boutique › Remise des recettes', 'Administration › Produits & tarifs', 'Administration › Utilisateurs', 'Administration › Sites & emplacements'])
         ->and($screens['central_storekeeper'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Bons de livraison', 'Stocks › Sorties vers les ateliers', 'Stocks › Mise en rayon', 'Stocks › Évolution', 'Administration › Produits & tarifs'])
         ->and($screens['purchasing'])->toBe(['Stocks › Magasin & stocks', 'Stocks › Mouvements', 'Stocks › Évolution'])
         ->and($screens['baker'])->toBe(['Production › À produire', 'Production › Réception des matières', 'Production › Nouvelle pétrissée', 'Production › Mes lots', 'Production › Suivi des rebuts', 'Production › Historique et rendement', 'Production › Stocks d’atelier'])
@@ -287,7 +287,7 @@ it('crée le contrôleur et ses droits par migration, sans relancer le seeder', 
 
     (require base_path('app/Modules/Identity/Database/migrations/2026_12_18_600000_cash_controller_role.php'))->up();
     expect(rolePermissions('cash_controller'))->toContain(Permissions::CASH_BLOCK_RELEASE)
-        ->and(rolePermissions('director'))->toContain(Permissions::CASH_BLOCK_VIEW)->not->toContain(Permissions::CASH_BLOCK_RELEASE);
+        ->and(rolePermissions('director'))->toContain(Permissions::CASH_BLOCK_VIEW)->toContain(Permissions::CASH_BLOCK_RELEASE);
 });
 
 it('n’accepte qu’un contrôleur actif par site', function () {
