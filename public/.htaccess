@@ -5,6 +5,12 @@
 
     RewriteEngine On
 
+    # En ligne, tout passe par HTTPS : en HTTP le navigateur refuse les cookies sécurisés (erreur 419).
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP_HOST} ^paindore\.horygin\.com$ [NC]
+    RewriteCond %{REQUEST_URI} !^/\.well-known/
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
