@@ -28,11 +28,11 @@ function pilotSiteCredentials(string $output): array
 it('crée le site pilote, ses emplacements et ses 4 comptes, mots de passe tirés au hasard', function () {
     Fixtures::central();
 
-    expect(Artisan::call('site:pilote', ['nom' => 'Vodjè', '--domaine' => 'paindore.test']))->toBe(0);
+    expect(Artisan::call('site:pilote', ['--domaine' => 'paindore.test']))->toBe(0);
     $credentials = pilotSiteCredentials(Artisan::output());
 
     $site = DB::table('sites')->sole();
-    expect($site->name)->toBe('Vodjè')
+    expect($site->name)->toBe('VODJE')
         ->and($site->type)->toBe(SiteType::Main->value)
         ->and(DB::table('warehouses')->where('site_id', $site->id)->count())->toBe(4)
         ->and(array_keys($credentials))->toBe(['directrice@paindore.test', 'magasinier@paindore.test', 'caissiere@paindore.test', 'gerant@paindore.test']);
@@ -92,8 +92,8 @@ it('parcours pilote : le magasinier entre le stock et le met en rayon, la caissi
 
 it('affiche le nom du site sur la page de connexion', function () {
     $this->withoutVite();
-    config(['pain_dore.site_label' => ' Vodjè ']);
-    $this->get('/login')->assertInertia(fn (Assert $page) => $page->where('siteLabel', 'Vodjè'));
+    config(['pain_dore.site_label' => ' VODJE ']);
+    $this->get('/login')->assertInertia(fn (Assert $page) => $page->where('siteLabel', 'VODJE'));
 
     config(['pain_dore.site_label' => null]);
     $this->get('/login')->assertInertia(fn (Assert $page) => $page->where('siteLabel', null));

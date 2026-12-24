@@ -38,7 +38,7 @@ final class PilotSiteCommand extends Command
     ];
 
     protected $signature = 'site:pilote
-        {nom=Vodjè : nom du site}
+        {nom=VODJE : nom du site}
         {--domaine=paindore.horygin.com : domaine des adresses e-mail de connexion}';
 
     protected $description = 'Crée le site pilote (magasin général + 3 emplacements) et ses 4 comptes';

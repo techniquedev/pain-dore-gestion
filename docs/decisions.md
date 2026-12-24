@@ -459,9 +459,9 @@ Cette section l'emporte sur la précédente pour le traitement des alertes de pr
 
 **Démo** : `controleur.site1`, `controleur.site2` et `controleur.site3`. Sur SITE-02, la caissière a saisi 10 700 FCFA au lieu de 20 700 : caisse bloquée, expliquée, à débloquer.
 
-## 24/12/2026 : livraison pilote sur un seul site, Vodjè
+## 24/12/2026 : livraison pilote sur un seul site, VODJE
 
-**Décision** : la première livraison chez la cliente porte sur un seul site, Vodjè. Le central en ligne (paindore.horygin.com) ne garde que ce site et ses 4 comptes : Directrice Générale, magasinier, caissière et gérant (pour les essais). La démo multi-sites reste pour le développement local.
+**Décision** : la première livraison chez la cliente porte sur un seul site, VODJE. Le central en ligne (paindore.horygin.com) ne garde que ce site et ses 4 comptes : Directrice Générale, magasinier, caissière et gérant (pour les essais). La démo multi-sites reste pour le développement local.
 
 **Mise en place** : `php artisan site:pilote` sur une base vierge (`migrate:fresh`, puis le catalogue : `db:seed --class="App\Modules\Catalog\Database\Seeders\DemoSeeder"`). La commande crée le site comme site principal (magasin général et 3 emplacements, sans atelier de production) et les 4 comptes. Les mots de passe et les PIN sont tirés au hasard et affichés une seule fois, jamais dans le dépôt. Elle refuse de tourner s'il existe déjà un site.
 
