@@ -39,7 +39,9 @@ Dépôt cloné dans `~/pain-dore` avec la clé de déploiement en lecture seule 
 cd ~/pain-dore && ./deploy.sh
 ```
 
-`deploy.sh` : `git pull`, `composer install --no-dev`, `migrate --force`, caches. **Les assets ne sont jamais compilés
+`deploy.sh` : sauvegarde (`~/pain-dore-backup.sh`, la mise à jour est annulée s'il manque), maintenance (`artisan down`),
+`git pull`, `composer install --no-dev`, `migrate --force`, caches, contrôles `inventory:verify` et `sales:verify`,
+puis `artisan up`. En cas d'échec, le site reste en maintenance : vérifier, restaurer la sauvegarde si besoin, puis `artisan up`. **Les assets ne sont jamais compilés
 sur le serveur** : depuis un poste, `npm run build`, puis envoyer `public/build`, `public/sw.js`,
 `public/workbox-*.js` et `public/manifest.webmanifest` par `scp` (la commande est rappelée à la fin de `deploy.sh`).
 Pas de script de remise à zéro en production.
@@ -61,6 +63,18 @@ Pas de script de remise à zéro en production.
 ```bash
 gunzip -c ~/backups/pain-dore/paindore-AAAAMMJJ-HHMMSS.sql.gz | PGPASSFILE=~/pain-dore/.pgpass psql -h localhost -U ahodxant_paindore_app ahodxant_paindore
 ```
+
+- **Essai de restauration** (fait en local le 23/12/2026 sur la démo, 64 tables, 1 610 lignes) : sauvegarde avec les
+  options du script, restauration dans une base vierge, comparaison table par table (identiques), puis
+  `inventory:verify` et `sales:verify` sur la base restaurée. À refaire sur N0C avant la mise en service, dans une
+  base de test, et chronométrer.
+- Les sauvegardes restent sur le serveur : **prévoir une copie hors du serveur** (autre machine ou stockage externe).
+
+## Contrôles de cohérence
+
+Chaque nuit, sur le central comme sur les sites : `inventory:verify` (02:30 ; stock = journal, lots ≤ stock) et
+`sales:verify` (02:40 ; tickets, sessions, remises et versements = leur détail). Lecture seule. Un écart écrit une
+ligne `CRITICAL` dans `laravel.log` et rend le code 1. Les contrôles d'une même ligne sont des contraintes CHECK.
 
 ## Journaux
 

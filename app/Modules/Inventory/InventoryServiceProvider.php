@@ -46,9 +46,8 @@ final class InventoryServiceProvider extends ModuleServiceProvider
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
-            if (config('pain_dore.role') === 'site') {
-                $schedule->command('inventory:verify')->dailyAt('02:30')->withoutOverlapping();
-            }
+            // Sur le central comme sur les sites : le central porte le stock de tous les sites.
+            $schedule->command('inventory:verify')->dailyAt('02:30')->withoutOverlapping();
         });
     }
 }
