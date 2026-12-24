@@ -11,7 +11,11 @@ interface SegmentedControlProps<T extends string> {
 /** Choix exclusif : l'option active est en #C96A12 sur #FFF3E6, rayon 10px. */
 export function SegmentedControl<T extends string>({ options, value, onChange, label, className }: SegmentedControlProps<T>) {
     return (
-        <div role="radiogroup" aria-label={label} className={cn('border-pd-line inline-flex gap-1 rounded-[12px] border bg-white p-1', className)}>
+        <div
+            role="radiogroup"
+            aria-label={label}
+            className={cn('border-pd-line inline-flex max-w-full flex-wrap gap-1 rounded-[12px] border bg-white p-1', className)}
+        >
             {options.map((o) => {
                 const active = o.value === value;
 

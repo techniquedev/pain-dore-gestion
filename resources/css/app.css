@@ -114,3 +114,27 @@
         @apply bg-pd-page text-pd-ink;
     }
 }
+
+/*
+ * Téléphone : rien ne doit élargir la page. Une grille et un fieldset refusent par défaut de
+ * passer sous la largeur de leur contenu (liste déroulante longue, tableau, ligne sans retour).
+ */
+@layer base {
+    fieldset,
+    .grid > * {
+        min-width: 0;
+    }
+
+    body {
+        overflow-wrap: break-word;
+    }
+}
+
+/* iOS zoome sur un champ dont la police fait moins de 16 px, et la page reste décalée à droite. */
+@media (pointer: coarse) {
+    input:not([class*='text-2xl']),
+    select,
+    textarea {
+        font-size: 16px;
+    }
+}
