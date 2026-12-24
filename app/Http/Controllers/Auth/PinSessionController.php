@@ -29,7 +29,7 @@ final class PinSessionController extends Controller
 
         $user = PinDevices::find($request, $data['account']);
         if ($user === null) {
-            $this->fail('Ce compte n’est plus activé sur ce poste : connectez-vous avec l’e-mail et le mot de passe.');
+            $this->fail('Ce compte n’est plus activé sur ce poste : connectez-vous avec l’identifiant et le mot de passe.');
         }
         if ($user->locked_at !== null) {
             $this->fail(LoginRequest::lockedMessage());

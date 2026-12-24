@@ -112,10 +112,10 @@ final class PilotSiteCommand extends Command
         $this->line("Site {$site['code']} ({$name}) : magasin général, Boulangerie-Pâtisserie, Alimentation générale, Produits laitiers.");
         $this->line("À mettre dans .env : PAIN_DORE_SITE_LABEL=\"{$name}\"");
         $this->line('');
-        $this->line('| Rôle | E-mail | Mot de passe | PIN |');
+        $this->line('| Rôle | Identifiant | Mot de passe | PIN |');
         $this->line('|---|---|---|---|');
         foreach ($credentials as [$label, $email, $password, $pin]) {
-            $this->line("| {$label} | {$email} | `{$password}` | {$pin} |");
+            $this->line("| {$label} | ".strstr($email, '@', true)." | `{$password}` | {$pin} |");
         }
 
         return self::SUCCESS;

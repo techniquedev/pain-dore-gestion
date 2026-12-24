@@ -33,7 +33,7 @@ it('verrouille le compte au 5e échec, même avec le bon mot de passe ensuite', 
     Fixtures::user('baker', $f['site'], 'koffi@paindore.test');
 
     foreach (range(1, 4) as $i) {
-        loginAs('koffi@paindore.test', 'mauvais')->assertSessionHasErrors(['email' => 'Adresse e-mail ou mot de passe incorrect.']);
+        loginAs('koffi@paindore.test', 'mauvais')->assertSessionHasErrors(['email' => 'Identifiant ou mot de passe incorrect.']);
     }
     loginAs('koffi@paindore.test', 'mauvais')->assertSessionHasErrors(['email' => 'Compte verrouillé après 5 tentatives incorrectes. Adressez-vous au Directeur Général.']);
     loginAs('koffi@paindore.test')->assertSessionHasErrors('email');

@@ -73,3 +73,15 @@ it('retire le compte du poste si son mot de passe change, s’il est désactivé
     DB::table('users')->where('id', pinUser()->id)->update(['is_active' => true, 'password' => 'autre-hachage']);
     $page()->assertInertia(fn (Assert $p) => $p->has('pinAccounts', 0));
 });
+
+it('connecte avec l’identifiant court, accents et majuscules compris', function () {
+    $this->post('/login', ['email' => ' Caissière ', 'password' => DemoSeeder::password()])->assertRedirect(route('dashboard'));
+    $this->assertAuthenticatedAs(pinUser());
+});
+
+it('refuse un identifiant court partagé par deux comptes', function () {
+    DB::table('users')->where('email', 'achats@paindore.demo')->update(['email' => 'caissiere@autre.test']);
+
+    $this->post('/login', ['email' => 'caissiere', 'password' => DemoSeeder::password()])->assertSessionHasErrors('email');
+    $this->assertGuest();
+});

@@ -480,3 +480,7 @@ Cette section l'emporte sur la précédente pour le traitement des alertes de pr
 **Décision** : après une connexion par e-mail et mot de passe (case « Me connecter avec mon PIN la prochaine fois sur ce poste », cochée par défaut), le poste propose les noms des comptes activés et demande le PIN seul. Le PIN ne sert que sur un poste activé : la liste vit dans un cookie chiffré, et sans lui le PIN ne permet rien depuis Internet.
 
 **Règles** : 5 erreurs verrouillent le compte, comme pour le mot de passe. Le compte sort du poste si son mot de passe ou son PIN change, s'il est désactivé, ou par « Retirer de ce poste ». 8 comptes au plus par poste.
+
+## 24/12/2026 : identifiant de connexion court
+
+**Décision** : on se connecte avec son identifiant (`directrice`, `magasinier`, `caissiere`, `gerant`) ou son adresse e-mail complète. L'identifiant est la partie de l'adresse avant « @ » ; si deux comptes la partagent, seule l'adresse complète est acceptée. Les adresses ne changent pas en base.

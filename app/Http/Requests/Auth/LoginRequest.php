@@ -16,7 +16,8 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Connexion par e-mail et mot de passe.
+ * Connexion par identifiant et mot de passe. L'identifiant est l'adresse e-mail, ou sa partie
+ * avant « @ » (« caissiere ») quand un seul compte la porte ; le champ garde le nom « email ».
  * - 5 échecs consécutifs sur un compte le verrouillent jusqu'au déverrouillage
  *   par le directeur (RecordLoginAttempt / UnlockUser) ;
  * - un compte désactivé ne peut pas se connecter ;
@@ -36,7 +37,7 @@ class LoginRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'email' => ['required', 'string', 'email'],
+            'email' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string'],
         ];
     }
@@ -44,7 +45,7 @@ class LoginRequest extends FormRequest
     /** @return array<string, string> */
     public function attributes(): array
     {
-        return ['email' => 'adresse e-mail', 'password' => 'mot de passe'];
+        return ['email' => 'identifiant', 'password' => 'mot de passe'];
     }
 
     /** @throws ValidationException */
@@ -52,8 +53,7 @@ class LoginRequest extends FormRequest
     {
         $this->ensureIsNotRateLimited();
 
-        $email = $this->string('email')->trim()->lower()->toString();
-        $user = User::query()->where('email', $email)->first();
+        $user = $this->identifiedUser();
         $attempts = app(RecordLoginAttempt::class);
 
         if ($user !== null && $user->locked_at !== null) {
@@ -65,7 +65,7 @@ class LoginRequest extends FormRequest
             if ($user !== null && $attempts->failed($user->id)) {
                 $this->fail(self::lockedMessage());
             }
-            $this->fail('Adresse e-mail ou mot de passe incorrect.');
+            $this->fail('Identifiant ou mot de passe incorrect.');
         }
 
         if (! $user->is_active) {
@@ -78,6 +78,18 @@ class LoginRequest extends FormRequest
         if ($this->boolean('remember_pin')) {
             PinDevices::remember($this, $user);
         }
+    }
+
+    /** « Caissière » et « caissiere » désignent le même compte ; ambigu (deux domaines) : aucun. */
+    private function identifiedUser(): ?User
+    {
+        $identifier = $this->string('email')->trim()->lower()->toString();
+        if (str_contains($identifier, '@')) {
+            return User::query()->where('email', $identifier)->first();
+        }
+        $matches = User::query()->whereRaw("split_part(email, '@', 1) = ?", [Str::ascii($identifier)])->limit(2)->get();
+
+        return $matches->count() === 1 ? $matches->first() : null;
     }
 
     /** @throws ValidationException */

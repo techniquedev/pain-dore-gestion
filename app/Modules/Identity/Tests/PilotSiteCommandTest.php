@@ -17,7 +17,7 @@ use Tests\Support\Fixtures;
 
 uses(RefreshDatabase::class);
 
-/** @return array<string, array{0: string, 1: string}> e-mail => [mot de passe, PIN], lus dans le tableau affiché */
+/** @return array<string, array{0: string, 1: string}> identifiant => [mot de passe, PIN], lus dans le tableau affiché */
 function pilotSiteCredentials(string $output): array
 {
     preg_match_all('/^\| [^|]+ \| (\S+) \| `([^`]+)` \| (\d+) \|$/m', $output, $rows, PREG_SET_ORDER);
@@ -35,7 +35,7 @@ it('crée le site pilote, ses emplacements et ses 4 comptes, mots de passe tiré
     expect($site->name)->toBe('VODJE')
         ->and($site->type)->toBe(SiteType::Main->value)
         ->and(DB::table('warehouses')->where('site_id', $site->id)->count())->toBe(4)
-        ->and(array_keys($credentials))->toBe(['directrice@paindore.test', 'magasinier@paindore.test', 'caissiere@paindore.test', 'gerant@paindore.test']);
+        ->and(array_keys($credentials))->toBe(['directrice', 'magasinier', 'caissiere', 'gerant']);
 
     $roles = DB::table('user_site_roles as usr')->join('roles as r', 'r.id', '=', 'usr.role_id')->join('users as u', 'u.id', '=', 'usr.user_id')
         ->where('usr.site_id', $site->id)->orderBy('u.email')->pluck('r.code', 'u.email')->all();
@@ -44,8 +44,8 @@ it('crée le site pilote, ses emplacements et ses 4 comptes, mots de passe tiré
         'gerant@paindore.test' => 'manager', 'magasinier@paindore.test' => 'central_storekeeper',
     ]);
 
-    foreach ($credentials as $email => [$password, $pin]) {
-        $user = DB::table('users')->where('email', $email)->first();
+    foreach ($credentials as $identifier => [$password, $pin]) {
+        $user = DB::table('users')->where('email', "{$identifier}@paindore.test")->first();
         expect(Hash::check($password, $user->password))->toBeTrue()
             ->and(Hash::check($pin, $user->pin_hash))->toBeTrue();
     }

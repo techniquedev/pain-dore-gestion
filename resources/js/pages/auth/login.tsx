@@ -43,7 +43,7 @@ export default function Login({ status, canResetPassword, pinAccounts = [] }: Lo
     }
 
     return (
-        <AuthLayout title="Connexion" description="Saisissez votre adresse e-mail et votre mot de passe.">
+        <AuthLayout title="Connexion" description="Saisissez votre identifiant et votre mot de passe.">
             {status && <div className="bg-pd-success-soft text-pd-success mb-6 rounded-[10px] px-4 py-3 text-sm font-medium">{status}</div>}
 
             {demoAccounts.length > 0 && (
@@ -55,11 +55,13 @@ export default function Login({ status, canResetPassword, pinAccounts = [] }: Lo
             <form className="grid gap-5" onSubmit={submit} noValidate>
                 <div className="grid gap-1.5">
                     <label htmlFor="email" className="text-sm font-medium">
-                        Adresse e-mail
+                        Identifiant
                     </label>
                     <input
                         id="email"
-                        type="email"
+                        type="text"
+                        autoCapitalize="none"
+                        spellCheck={false}
                         required
                         autoFocus
                         autoComplete="username"
@@ -198,7 +200,7 @@ function PinLogin({ accounts, onUsePassword }: { accounts: PinAccount[]; onUsePa
 
             <div className="flex flex-wrap justify-center gap-x-5 gap-y-2">
                 <button type="button" className={linkClass} onClick={onUsePassword}>
-                    Utiliser l’e-mail et le mot de passe
+                    Utiliser l’identifiant et le mot de passe
                 </button>
                 {account && (
                     <Link href={route('login.pin.forget', account.id)} method="delete" as="button" className={linkClass}>
