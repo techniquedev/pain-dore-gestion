@@ -458,3 +458,35 @@ Cette section l'emporte sur la précédente pour le traitement des alertes de pr
 **Données existantes** (migrations `cash_controller_role`, `drop_cash_gap_threshold`, `cash_blocks`) : les caisses déjà clôturées avec un écart ne changent pas.
 
 **Démo** : `controleur.site1`, `controleur.site2` et `controleur.site3`. Sur SITE-02, la caissière a saisi 10 700 FCFA au lieu de 20 700 : caisse bloquée, expliquée, à débloquer.
+
+## 24/12/2026 : livraison pilote sur un seul site, VODJE
+
+**Décision** : la première livraison chez la cliente porte sur un seul site, VODJE. Le central en ligne (paindore.horygin.com) ne garde que ce site et ses 4 comptes : Directrice Générale, magasinier, caissière et gérant (pour les essais). La démo multi-sites reste pour le développement local.
+
+**Mise en place** : `php artisan site:pilote` sur une base vierge (`migrate:fresh`, puis le catalogue : `db:seed --class="App\Modules\Catalog\Database\Seeders\DemoSeeder"`). La commande crée le site comme site principal (magasin général et 3 emplacements, sans atelier de production) et les 4 comptes. Les mots de passe et les PIN sont tirés au hasard et affichés une seule fois, jamais dans le dépôt. Elle refuse de tourner s'il existe déjà un site.
+
+**Page de connexion** : `PAIN_DORE_SITE_LABEL` dans `.env` affiche « Site de … ». Sans valeur, rien n'est affiché.
+
+**Parcours visé** : le magasinier entre le stock au magasin général et le met en rayon, la caissière vend, la directrice voit tout, de partout.
+
+## 24/12/2026 : la directrice et le gérant débloquent les caisses
+
+**Décision** : en plus du contrôleur, la Directrice Générale (tous les sites) et le gérant (son site) débloquent une caisse bloquée, avec le même rapport et le même montant final. Le gérant voit aussi l'écran « Caisses bloquées ». La règle de la décision du 18/12 ne change pas : la caisse est débloquée par une autre personne que celle qui l'a tenue ou comptée, après son explication.
+
+**Bases existantes** : la migration `cash_block_release_director_manager` relance IdentitySeeder.
+
+## 24/12/2026 : connexion par PIN sur un poste activé
+
+**Décision** : après une connexion par e-mail et mot de passe (case « Me connecter avec mon PIN la prochaine fois sur ce poste », cochée par défaut), le poste propose les noms des comptes activés et demande le PIN seul. Le PIN ne sert que sur un poste activé : la liste vit dans un cookie chiffré, et sans lui le PIN ne permet rien depuis Internet.
+
+**Règles** : 5 erreurs verrouillent le compte, comme pour le mot de passe. Le compte sort du poste si son mot de passe ou son PIN change, s'il est désactivé, ou par « Retirer de ce poste ». 8 comptes au plus par poste.
+
+## 24/12/2026 : identifiant de connexion court
+
+**Décision** : on se connecte avec son identifiant (`directrice`, `magasinier`, `caissiere`, `gerant`) ou son adresse e-mail complète. L'identifiant est la partie de l'adresse avant « @ » ; si deux comptes la partagent, seule l'adresse complète est acceptée. Les adresses ne changent pas en base.
+
+## 24/12/2026 : écran d'inventaire
+
+**Décision** : « Stocks › Inventaire ». Le magasinier compte le magasin général ou un rayon, à l'aveugle (ni stock théorique ni écart). La directrice voit les écarts, puis valide ou annule. La validation applique au stock actuel l'écart constaté au comptage (compté − théorique) : les ventes faites entre-temps restent. Un article laissé vide n'est pas compté. Un seul inventaire en attente par emplacement. L'auteur peut annuler le sien.
+
+**Limite** : en ligne ou sur le central seulement, comme les autres écrans de stock ; un inventaire ne crée pas de lots datés.

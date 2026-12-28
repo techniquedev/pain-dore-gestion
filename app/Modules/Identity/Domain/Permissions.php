@@ -252,14 +252,15 @@ final class Permissions
         $seller = [self::PRODUCT_VIEW, self::SALE_CREATE];
 
         return [
-            // Tout, sauf la saisie de production, les demandes laitières des sites (elle les valide), la vente, le déblocage des caisses et la réception des bons (B.3 : lecture et validation).
+            // Tout, sauf la saisie de production, les demandes laitières des sites (elle les valide), la vente et la réception des bons (B.3 : lecture et validation). Elle débloque les caisses (24/12/2026).
             'director' => ['label' => 'Directeur Général', 'permissions' => array_values(array_diff(
-                array_keys(self::all()), [self::BAKERY_OPERATE, self::OVEN_OPERATE, self::PASTRY_OPERATE, self::DAIRY_OPERATE, self::DAIRY_REQUEST, self::SALE_CREATE, self::CASH_BLOCK_RELEASE, self::DELIVERY_RECEIVE],
+                array_keys(self::all()), [self::BAKERY_OPERATE, self::OVEN_OPERATE, self::PASTRY_OPERATE, self::DAIRY_OPERATE, self::DAIRY_REQUEST, self::SALE_CREATE, self::DELIVERY_RECEIVE],
             ))],
             // Les sites n'ont plus de magasinier : le gérant réceptionne et sort les rebuts. Il ne sert pas les ateliers (18/12/2026).
             'manager' => ['label' => 'Gérant', 'permissions' => [
                 self::USER_VIEW, self::SITE_VIEW, self::PRODUCT_VIEW, self::RECIPE_VIEW, self::STOCK_VIEW, self::STOCK_VIEW_FINISHED, self::PRODUCTION_VIEW,
                 self::EXPIRY_VIEW, self::DELIVERY_RECEIVE, self::SHELF_STOCK, self::MOVEMENT_OUT, self::SALE_VIEW, self::SALE_CANCEL, self::SESSION_CLOSE, self::HANDOVER_CONFIRM, self::DAIRY_REQUEST,
+                self::CASH_BLOCK_VIEW, self::CASH_BLOCK_RELEASE, // débloque les caisses de son site (24/12/2026)
             ]],
             // Un par site de production, limité au sien (décision du 18/12/2026) : objectifs, demandes de matières, commandes, alertes de production (lecture et traitement). Il ne fabrique pas.
             'production_manager' => ['label' => 'Responsable de production', 'permissions' => [

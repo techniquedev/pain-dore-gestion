@@ -3,7 +3,8 @@ import '@fontsource/dm-sans/400.css';
 import '@fontsource/dm-sans/500.css';
 import '@fontsource/dm-sans/700.css';
 
-import { Head } from '@inertiajs/react';
+import { type SharedData } from '@/types';
+import { Head, usePage } from '@inertiajs/react';
 import { Eye, EyeOff } from 'lucide-react';
 import { type InputHTMLAttributes, type ReactNode, useState } from 'react';
 import fournil from '../../images/fournil.webp';
@@ -18,6 +19,8 @@ const APP_ICON = '/pwa-192x192.png';
  * < 1024 px : pas de photo, logo puis carte sur fond crème.
  */
 export default function AuthLayout({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+    const { siteLabel } = usePage<SharedData>().props;
+
     return (
         <div className="font-brand text-pd-ink grid min-h-svh bg-[#FAF7F3] lg:grid-cols-2">
             <Head title={title} />
@@ -29,6 +32,7 @@ export default function AuthLayout({ title, description, children }: { title: st
                 <div className="relative flex items-center gap-3">
                     <img src={APP_ICON} alt="" aria-hidden className="size-10 rounded-xl" />
                     <span className="text-lg font-medium tracking-wide">Le Pain Doré</span>
+                    {siteLabel && <span className="rounded-full bg-white/15 px-3 py-1 text-sm font-semibold">Site de {siteLabel}</span>}
                 </div>
 
                 <div className="relative max-w-lg">
@@ -47,6 +51,13 @@ export default function AuthLayout({ title, description, children }: { title: st
                         <img src={APP_ICON} alt="" aria-hidden className="size-9 rounded-[10px]" />
                         <span className="text-base font-medium text-[#3B2A1F]">Le Pain Doré</span>
                     </div>
+                    {siteLabel && (
+                        <p className="mb-6 text-center">
+                            <span className="bg-pd-cream border-pd-line inline-block rounded-full border px-4 py-1.5 text-sm font-semibold text-[#9A4F1C]">
+                                Site de {siteLabel}
+                            </span>
+                        </p>
+                    )}
 
                     <div className="rounded-2xl border border-[#ECE5DA] bg-white p-8 shadow-[0_1px_2px_rgba(59,42,31,0.04),0_8px_24px_rgba(59,42,31,0.06)]">
                         <h2 className="text-[28px] leading-tight font-bold text-[#9A4F1C]">{title}</h2>

@@ -42,6 +42,8 @@ export interface SharedData {
     demoFocus?: { id: string; code: string; name: string } | null;
     demoAccounts?: DemoAccount[];
     name: string;
+    /** Nom du site de l'instance (PAIN_DORE_SITE_LABEL), affiché à la connexion. */
+    siteLabel?: string | null;
     auth: Auth;
     navigation: NavGroup[];
     flash: { success: string | null };

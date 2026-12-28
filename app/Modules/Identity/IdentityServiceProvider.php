@@ -6,6 +6,7 @@ namespace App\Modules\Identity;
 
 use App\Modules\Identity\Infrastructure\Auth\PermissionResolver;
 use App\Modules\Identity\Infrastructure\Console\CreateAdminCommand;
+use App\Modules\Identity\Infrastructure\Console\PilotSiteCommand;
 use App\Modules\Shared\Infrastructure\ModuleServiceProvider;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Gate;
@@ -27,7 +28,7 @@ final class IdentityServiceProvider extends ModuleServiceProvider
         parent::boot();
 
         if ($this->app->runningInConsole()) {
-            $this->commands([CreateAdminCommand::class]);
+            $this->commands([CreateAdminCommand::class, PilotSiteCommand::class]);
         }
 
         // Toute permission déclarée est une ability Gate : $this->authorize('inventory.movement.in').

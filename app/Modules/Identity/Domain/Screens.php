@@ -54,6 +54,7 @@ final class Screens
             ['key' => 'deliveries', 'group' => 'stocks', 'label' => 'Bons de livraison', 'route' => 'stocks.deliveries.index', 'permissions' => [Permissions::DELIVERY_CREATE, Permissions::DELIVERY_SEND, Permissions::DELIVERY_RECEIVE]],
             ['key' => 'arrivals', 'group' => 'stocks', 'label' => 'Réception de la production', 'route' => 'production.arrivals', 'permissions' => [Permissions::DELIVERY_RECEIVE]],
             ['key' => 'issues', 'group' => 'stocks', 'label' => 'Sorties vers les ateliers', 'route' => 'stocks.issues.index', 'permissions' => [Permissions::ISSUE_CREATE]],
+            ['key' => 'counts', 'group' => 'stocks', 'label' => 'Inventaire', 'route' => 'stocks.counts.index', 'permissions' => [Permissions::COUNT_MANAGE, Permissions::MOVEMENT_ADJUST]],
             ['key' => 'shelf', 'group' => 'stocks', 'label' => 'Mise en rayon', 'route' => 'stocks.shelf.index', 'permissions' => [Permissions::SHELF_STOCK, Permissions::SHELF_MOVE]],
             ['key' => 'evolution', 'group' => 'stocks', 'label' => 'Évolution', 'route' => 'stocks.evolution', 'permissions' => [Permissions::STOCK_VIEW]],
             ['key' => 'register', 'group' => 'shop', 'label' => 'Caisse', 'route' => 'shop.register', 'permissions' => [Permissions::SALE_CREATE]],

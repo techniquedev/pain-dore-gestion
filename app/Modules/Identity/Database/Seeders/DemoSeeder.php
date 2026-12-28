@@ -11,19 +11,58 @@ use App\Modules\Shared\Application\CodeGenerator;
 use App\Modules\Shared\Domain\Id;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use RuntimeException;
 
 /**
  * Démonstration : les 4 sites de l'enseigne, un compte par rôle
  * et, par boutique, un agent commercial (réception), un contrôleur et de quoi tenir la caisse.
- * Mot de passe commun Demo@2026, PIN 2026. Idempotent : un site (même code)
+ * Mot de passe et PIN communs lus dans DEMO_PASSWORD et DEMO_PIN (.env du serveur, jamais dans le dépôt).
+ * Idempotent : un site (même code)
  * ou un compte (même e-mail) existant est conservé tel quel.
  * Les comptes passent par CreateUser (hachage, audit, outbox).
  */
 final class DemoSeeder extends Seeder
 {
-    public const PASSWORD = 'Demo@2026';
+    private static ?string $testPassword = null;
 
-    public const PIN = '2026';
+    private static ?string $testPin = null;
+
+    /** Mot de passe commun des comptes de démo : DEMO_PASSWORD, ou tiré au hasard en test. */
+    public static function password(): string
+    {
+        $value = config('pain_dore.demo_password');
+        if (is_string($value) && $value !== '') {
+            return $value;
+        }
+        if (app()->environment('testing')) {
+            return self::$testPassword ??= Str::password(16);
+        }
+
+        throw new RuntimeException('DEMO_PASSWORD manquant dans .env : mot de passe des comptes de démo (jamais dans le dépôt).');
+    }
+
+    /** PIN commun des comptes de démo : DEMO_PIN, ou tiré au hasard en test. */
+    public static function pin(): string
+    {
+        $value = config('pain_dore.demo_pin');
+        if (is_string($value) && $value !== '') {
+            return $value;
+        }
+        if (app()->environment('testing')) {
+            return self::$testPin ??= (string) random_int(100000, 999999);
+        }
+
+        throw new RuntimeException('DEMO_PIN manquant dans .env : PIN des comptes de démo (4 à 6 chiffres, jamais dans le dépôt).');
+    }
+
+    /** Vrai si les comptes de démo peuvent être créés ou vérifiés ici. */
+    public static function hasSecrets(): bool
+    {
+        return app()->environment('testing')
+            || (is_string(config('pain_dore.demo_password')) && config('pain_dore.demo_password') !== ''
+                && is_string(config('pain_dore.demo_pin')) && config('pain_dore.demo_pin') !== '');
+    }
 
     /** code => [nom, type, productions] : deux sites produisent la boulangerie et la pâtisserie (décision du 17/12/2026) */
     public const SITES = [
@@ -82,7 +121,7 @@ final class DemoSeeder extends Seeder
             if (DB::table('users')->where('email', $email)->exists() || ! isset($roleIds[$role])) {
                 continue;
             }
-            $user = $this->createUser->handle(null, new UserData($name, $email, self::PASSWORD, pin: self::PIN));
+            $user = $this->createUser->handle(null, new UserData($name, $email, self::password(), pin: self::pin()));
             DB::table('user_site_roles')->insert([
                 'id' => Id::generate(), 'user_id' => $user->id,
                 'site_id' => $siteIds[$site], 'role_id' => $roleIds[$role],

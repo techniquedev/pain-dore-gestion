@@ -73,6 +73,7 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'name' => config('app.name'),
+            'siteLabel' => is_string(config('pain_dore.site_label')) && trim(config('pain_dore.site_label')) !== '' ? trim(config('pain_dore.site_label')) : null,
             'auth' => ['user' => $profile],
             'demoFocus' => $focus,
             'demoAccounts' => fn () => DemoAccountController::options($request),

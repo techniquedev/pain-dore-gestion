@@ -1,13 +1,15 @@
 #!/bin/bash
 # Mise à jour du central sur PlanetHoster N0C (à lancer dans ~/pain-dore).
-# Le compte reste en PHP 7.3 : on appelle PHP 8.4 par son chemin, avec les extensions du sélecteur.
+# PHP 8.4 appelé par son chemin, pour ne pas dépendre du sélecteur N0C du compte.
 # Les assets ne sont PAS compilés ici : envoyer public/build depuis un poste (voir docs/serveur-production.md).
 set -euo pipefail
 cd "$(dirname "$0")"
 
 PHP="/opt/alt/php84/usr/bin/php"
-export PHP_INI_SCAN_DIR="/opt/alt/php84/link/conf:/etc/cl.php.d/alt-php84"
-export GIT_SSH_COMMAND="ssh -i $PWD/.deploy/github -o IdentitiesOnly=yes -o UserKnownHostsFile=$PWD/.deploy/known_hosts"
+# Dépôt public, cloné en HTTPS : la clé de déploiement ne sert que si le dépôt redevient privé.
+if [ -f "$PWD/.deploy/github" ]; then
+    export GIT_SSH_COMMAND="ssh -i $PWD/.deploy/github -o IdentitiesOnly=yes -o UserKnownHostsFile=$PWD/.deploy/known_hosts"
+fi
 
 # 1. Sauvegarde juste avant : si une migration échoue, c'est elle qu'on restaure (docs/serveur-production.md).
 BACKUP="$HOME/pain-dore-backup.sh"
@@ -37,4 +39,4 @@ git pull --ff-only
 
 echo
 echo "Rappel : envoyer les assets construits en local si le front a changé :"
-echo "  npm run build && scp -P 5022 -i ~/.ssh/n0c-pain-dore -r public/build public/sw.js public/workbox-*.js public/manifest.webmanifest ahodxant@node17-eu.n0c.com:pain-dore/public/"
+echo "  npm run build && rsync -az -e 'ssh -p 5022 -i ~/.ssh/n0c-pain-dore' public/build public/sw.js public/workbox-*.js public/manifest.webmanifest utktmuez@node173-eu.n0c.com:pain-dore/public/"

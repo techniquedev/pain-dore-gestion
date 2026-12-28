@@ -39,7 +39,7 @@ Recette : `https://paindore.onrender.com`, suivi du chemin. Ces écrans y seront
 | Tableau de bord | `/overview` | direction |
 | Alertes | `/alerts` | direction (écarts de caisse et de remise) |
 
-## Comptes de démo (mot de passe `Demo@2026`)
+## Comptes de démo (mot de passe : variable `DEMO_PASSWORD` du serveur)
 
 | Compte | À essayer |
 |---|---|

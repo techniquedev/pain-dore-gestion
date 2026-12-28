@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Modules\Identity\Database\Seeders\DemoSeeder as IdentityDemoSeeder;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -176,6 +177,6 @@ it('déconnecte un compte désactivé par le directeur et l’empêche de reveni
     $this->get('/home')->assertRedirect('/login')->assertSessionHasErrors(['email' => 'Ce compte a été désactivé.']);
     $this->assertGuest();
 
-    $this->post('/login', ['email' => 'caissiere@paindore.demo', 'password' => 'Demo@2026'])->assertSessionHasErrors('email');
+    $this->post('/login', ['email' => 'caissiere@paindore.demo', 'password' => IdentityDemoSeeder::password()])->assertSessionHasErrors('email');
     $this->assertGuest();
 });

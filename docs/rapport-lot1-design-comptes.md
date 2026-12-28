@@ -80,7 +80,7 @@ php artisan db:seed --class="Database\Seeders\DemoSeeder"
 
 Puis, dans `.env` : `APP_ROLE=central` et `PAIN_DORE_SITE_ID=` (vide), et lancer `php artisan serve`. Pour ne pas toucher au `.env`, depuis Git Bash : `APP_ROLE=central PAIN_DORE_SITE_ID= php artisan serve`. Les variables du processus priment sur le `.env`.
 
-Comptes de démonstration (mot de passe `Demo@2026`, PIN `2026`) : `directeur@`, `controleur@`, `achats@`, `gerant@`, `magasinier.central@`, `magasinier.site@`, `boulanger@`, `enfourneur@`, `patissiere@`, `boutiquier@`, `caissiere@`, `livreur@` suivis de `paindore.demo`.
+Comptes de démonstration (mot de passe et PIN : variables `DEMO_PASSWORD` et `DEMO_PIN` du serveur) : `directeur@`, `controleur@`, `achats@`, `gerant@`, `magasinier.central@`, `magasinier.site@`, `boulanger@`, `enfourneur@`, `patissiere@`, `boutiquier@`, `caissiere@`, `livreur@` suivis de `paindore.demo`.
 
 En mode `site`, les écrans restent consultables, mais « Nouveau compte » est remplacé par une mention, et les Actions refusent avec « … uniquement en ligne, sur le central. »
 

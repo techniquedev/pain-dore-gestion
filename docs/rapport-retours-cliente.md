@@ -26,7 +26,7 @@ Recette : `https://paindore.onrender.com`, suivi du chemin.
 | Évolution | `/stocks/evolution` | tous les rôles du stock |
 | Alertes | `/alerts` | direction |
 
-## Comptes de démo (mot de passe `Demo@2026`)
+## Comptes de démo (mot de passe : variable `DEMO_PASSWORD` du serveur)
 
 | Compte | Rôle dans le parcours |
 |---|---|

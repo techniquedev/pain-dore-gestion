@@ -18,7 +18,7 @@ use Illuminate\Database\Seeder;
  * Jeu de démonstration complet, idempotent :
  *   php artisan db:seed --class="Database\Seeders\DemoSeeder"
  * Sites (SITE-01 à SITE-04), un compte par rôle et un agent commercial par
- * boutique (mot de passe Demo@2026, PIN 2026), catalogue de la maquette,
+ * boutique (mot de passe et PIN : DEMO_PASSWORD et DEMO_PIN du .env), catalogue de la maquette,
  * emplacements des sites 1 à 3, stocks initiaux (par mouvements d'entrée), deux
  * bons de livraison (un en cours, un reçu avec écart), trois jours de production et une
  * caisse ouverte avec quelques ventes.

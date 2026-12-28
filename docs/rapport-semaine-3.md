@@ -33,7 +33,7 @@ Recette : `https://paindore.onrender.com`, suivi du chemin.
 | Sorties vers les ateliers | `/stocks/issues` | magasinier de site, direction |
 | Alertes | `/alerts` | direction, gérant (péremptions de son site, lecture) |
 
-## Comptes de démo (mot de passe `Demo@2026`)
+## Comptes de démo (mot de passe : variable `DEMO_PASSWORD` du serveur)
 
 | Compte | À essayer |
 |---|---|

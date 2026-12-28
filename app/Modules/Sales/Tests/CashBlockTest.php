@@ -102,11 +102,16 @@ it('refuse ouverture, vente, annulation, remise et nouvelle clôture sur une cai
     expect(DB::table('cash_sessions')->where('status', 'open')->count())->toBe(1);
 });
 
-it('réserve le déblocage au contrôleur du site, après l’explication, avec un rapport et le montant final', function () {
+it('réserve le déblocage au contrôleur, à la direction et au gérant du site, après l’explication, avec un rapport et le montant final', function () {
     $session = cashBlockMade(explained: false);
-    foreach (['directeur', 'gerant', 'caissiere', 'controleur.site1'] as $name) {
+    foreach (['caissiere', 'controleur.site1', 'gerant.site1'] as $name) {
         saleAs($name);
         cashBlockRelease($session)->assertForbidden();
+    }
+    // Direction et gérant du site ont le droit (24/12/2026) : seule l'explication manque.
+    foreach (['directeur', 'gerant'] as $name) {
+        saleAs($name);
+        cashBlockRelease($session)->assertSessionHasErrors('action');
     }
     saleAs('controleur.site2');
     $this->get('/shop/blocks')->assertInertia(fn (Assert $page) => $page->where('blocks.0.can_release', false)->where('blocks.0.explanation', null));
@@ -156,14 +161,14 @@ it('calcule la recette sur le montant final, garde le montant saisi et libère l
     expect(DB::table('alerts')->where('type', 'opening_gap')->count())->toBe(0);
 })->with(['compte juste' => [11500, 0], 'vrai manquant' => [11200, -300]]);
 
-it('montre tout à la direction et au contrôleur du site, et rien aux autres', function () {
+it('montre tout à la direction, au contrôleur et au gérant du site, et rien aux autres', function () {
     $session = cashBlockMade();
     saleAs('controleur.site2');
     cashBlockRelease($session)->assertSessionHasNoErrors();
 
-    foreach (['controleur.site2', 'directeur'] as $name) {
+    foreach (['controleur.site2', 'directeur', 'gerant'] as $name) {
         saleAs($name);
-        $this->get('/shop/blocks')->assertInertia(fn (Assert $page) => $page->component('shop/blocks')->has('blocks', 1)->where('can.release', $name !== 'directeur')
+        $this->get('/shop/blocks')->assertInertia(fn (Assert $page) => $page->component('shop/blocks')->has('blocks', 1)->where('can.release', true)
             ->where('blocks.0.expected_amount', 11500)->where('blocks.0.counted_amount', 11000)->where('blocks.0.gap_amount', -500)
             ->where('blocks.0.explanation.kind', 'Erreur de comptage')->where('blocks.0.explanation.text', 'Une pièce de 500 oubliée')
             ->where('blocks.0.report.cause', 'Pièce sous le tiroir')->where('blocks.0.report.resolution', 'Recompté à deux')->where('blocks.0.report.final_amount', 11500)
@@ -171,7 +176,7 @@ it('montre tout à la direction et au contrôleur du site, et rien aux autres', 
     }
     saleAs('controleur.site1');
     $this->get('/shop/blocks')->assertInertia(fn (Assert $page) => $page->has('blocks', 0));
-    foreach (['gerant', 'caissiere', 'boutiquier', 'agent.site2'] as $name) {
+    foreach (['caissiere', 'boutiquier', 'agent.site2'] as $name) {
         saleAs($name);
         $this->get('/shop/blocks')->assertForbidden();
     }
